@@ -12,6 +12,7 @@ from ..models import AiCredential, AiProposal, ProjectFile, Source, User
 from ..models.entities import utcnow
 from ..security import current_user, require_csrf
 from ..services.ai import agent, engine, sections as section_service
+from ..services import assets as asset_service
 from ..services import sources as source_service
 from ..services.ai import quotas
 from ..services.ai import pricing
@@ -655,6 +656,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
         raise HTTPException(409, "Configura un proveedor gratuito y confirma un modelo antes de generar")
     files = list(db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id)))
     snapshot = {row.path: {"content": row.content, "version": row.version} for row in files}
+    images = asset_service.for_prompt(asset_service.assets_for(db, project_id))
     current = snapshot.get(engine.SITUATION_PATH, {}).get("content", "")
     source_ids = list(db.scalars(select(Source.id).where(Source.project_id == project_id).order_by(Source.created_at)))
     language = brief.get("language") if brief.get("language") in ("es", "ca", "va", "en") else "es"
@@ -681,7 +683,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                 passages = source_service.retrieve(db, project_id, source_ids, query, budget=SECTION_PASSAGE_BUDGET,
                                                    whole_if_fits=True)
             document = section_service.join(title, preamble, parts_by_section, language)
-            prompt = section_service.section_prompt(brief, section, document, passages, data.request)
+            prompt = section_service.section_prompt(brief, section, document, passages, data.request, images=images or None)
             db.rollback()
             done = False
             for _attempt in range(SECTION_ATTEMPTS):

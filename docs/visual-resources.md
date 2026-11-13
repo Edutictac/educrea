@@ -26,6 +26,10 @@ Después de la beta se podrá probar un cursor con IA **solo para el docente dur
 
 El panel «Imágenes del proyecto» incluye una pestaña de bancos libres. La búsqueda, las miniaturas y la descarga las hace la API de EduCrea, nunca el navegador: así no se amplía la CSP ni se exponen claves. ARASAAC devuelve pictogramas en PNG; al importarlos se guardan en la biblioteca del proyecto como una imagen más, con texto alternativo y el crédito «Sergio Palao / ARASAAC / CC BY-NC-SA 4.0» más el enlace al pictograma. La licencia exige atribución y no permite uso comercial; la interfaz lo advierte antes de añadir. Las exportaciones HTML, DOCX y PDF incluyen un bloque visible «Créditos de las imágenes»; el ZIP añade `imagenes/CREDITOS.txt`. El PNG estático queda pendiente de un pie de créditos visible.
 
+### Sugerencias en el encargo
+
+El formulario docente incluye un bloque plegable «Imágenes para esta actividad» justo antes de generar. Sus sugerencias son deterministas: se extraen términos del título, el área, el reto y las instrucciones (sin llamada de IA), se buscan en ARASAAC en el idioma del contenido y se muestran solo como propuesta. Nada se importa hasta que el docente pulsa «Añadir». Las imágenes añadidas entran en la biblioteca del proyecto y pasan a `available_images`; el flujo de situaciones por secciones también las recibe desde el 2026-11-13.
+
 ## Vídeo BYOK (desactivado en esta iteración)
 
 La generación de clips cortos con Gemini Omni Flash se conserva como prototipo BYOK en el código, pero la herramienta y sus rutas dejan de estar disponibles desde el 2026-11-13. Ver [video-models.md](video-models.md).

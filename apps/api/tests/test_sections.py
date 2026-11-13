@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -98,6 +99,18 @@ def test_sections_are_grounded_in_the_teachers_material(client: TestClient):
     assert "FUENTES DE REFERENCIA" in fake.prompts[0] and "instrumentos de percusión" in fake.prompts[0]
     assert proposal["grounding"]["verified"] >= 1 and proposal["grounding"]["unverified"] == 0
     assert proposal["status"] == "applied"
+
+
+def test_section_prompt_includes_project_images(client: TestClient):
+    headers, base = situation(client, content="")
+    png = (Path(__file__).parent / "fixtures" / "trompeta.png").read_bytes()
+    assert client.post(f"{base}/assets", headers={**headers, "Content-Type": "application/octet-stream"},
+                       params={"filename": "trompeta.png", "alt": "Trompeta"}, content=png).status_code == 201
+    fake = PerSection()
+    app.dependency_overrides[get_gemini_provider] = lambda: fake
+    stream_events(client.post(f"{base}/ai/sections/stream", headers=headers, json={"sections": ["Evaluación"]}))
+    assert "imagenes/trompeta.png" in fake.prompts[0] and "Trompeta" in fake.prompts[0]
+    assert "base64" not in fake.prompts[0]
 
 
 def test_split_and_join_keep_order_and_tolerate_translated_headings():

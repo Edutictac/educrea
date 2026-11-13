@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/auth'
 import { useFilesStore, type ProjectFile } from '../stores/files'
 import { listTemplates, templateStatus, updateTemplateEngine, type TemplateInfo } from '../services/templates'
 import StartingMaterial from './StartingMaterial.vue'
+import BriefImages from './BriefImages.vue'
 import AudioPanel from './AudioPanel.vue'
 import AiProgress from './AiProgress.vue'
 import { choiceBody } from '../services/aiChoice'
@@ -241,6 +242,8 @@ async function generateFirstVersion() {
       <div class="full actions"><button type="submit" :disabled="!dirty && !!file">{{ t('saveActivity') }}</button>
         <span v-if="dirty">{{ t('unsaved') }}</span><span v-else-if="file" role="status">{{ t('saved') }}</span></div>
     </form>
+    <BriefImages v-if="!loading && !blocked && file" :project-id="projectId" :brief="activity" :disabled="generating"
+      @changed="emit('resourceChanged')" />
     <div v-if="!dirty && file" class="actions first-version"><span class="badge">{{ t('nextStep') }}</span>
       <button type="button" :disabled="generating" @click="generateFirstVersion">
         {{ generating ? t('generatingFirstVersion') : generated ? t('regenerateFirstVersion')

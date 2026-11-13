@@ -3,11 +3,13 @@ import type { Asset } from './assets'
 
 // Free image banks searched server-side. The browser only talks to EduCrea; the API contacts the provider,
 // validates the image and stores it in the project library with its attribution.
-export type BankProvider = 'arasaac' | 'openverse'
+export type BankProvider = 'arasaac' | 'openverse' | 'wikimedia' | 'met'
 
 export const IMAGE_BANKS: { id: BankProvider; name: string }[] = [
   { id: 'arasaac', name: 'ARASAAC' },
   { id: 'openverse', name: 'Openverse' },
+  { id: 'wikimedia', name: 'Wikimedia Commons' },
+  { id: 'met', name: 'The Met' },
 ]
 
 export interface BankItem {

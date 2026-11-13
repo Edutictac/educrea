@@ -26,6 +26,7 @@ Lista acordada con el usuario el 2026-11-06 para ir implementando poco a poco. M
 
 ## 4. Nuevas funciones
 
+- [x] (2026-11-13) **Wikimedia Commons y The Met integrados:** tercer y cuarto bancos además de ARASAAC y Openverse; búsqueda por API en el servidor, filtro a licencias adecuadas, importación con atribución y selector de proveedor. The Met usa la búsqueda paginada `v1.1` y solo dominio público.
 - [x] (2026-11-13) **Openverse integrado:** segundo banco de imágenes en el panel y en las sugerencias del encargo, con búsqueda por idioma, filtro a CC0/BY/BY-SA, importación con atribución visible y selector de proveedor. Pixabay queda pospuesto para más adelante.
 - [x] (2026-11-13) **Imágenes en el encargo con sugerencias deterministas:** bloque plegable antes de generar con sugerencias de ARASAAC a partir del título, área, reto e instrucciones (sin coste de IA), búsqueda manual, biblioteca del proyecto, texto alternativo editable y contador. Nada se importa hasta que el docente lo acepta. Las situaciones por secciones reciben `available_images`.
 - [x] (2026-11-13) **Generación de imagen y vídeo retirada de esta iteración:** desaparecen de la interfaz el generador de imágenes, las ilustraciones en lote, la herramienta de vídeo, las cuotas de medios y los límites de administración; las rutas de generación dejan de registrarse en la API. Se conservan servicios, proveedores, tablas y pruebas (marcadas como omitidas) para reactivarla más adelante. La nota del 10 % desaparece de la portada.

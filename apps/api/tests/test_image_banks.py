@@ -23,8 +23,10 @@ def install_openverse(monkeypatch, handler):
 
 
 @pytest.fixture(autouse=True)
-def clear_openverse_cache():
+def clear_bank_caches():
     image_banks._openverse_cache.clear()
+    image_banks._wikimedia_cache.clear()
+    image_banks._met_cache.clear()
 
 
 def search_ok(request: httpx.Request) -> httpx.Response:
@@ -154,7 +156,8 @@ def test_openverse_search_normalises_and_filters_licences(client: TestClient, mo
     assert item["title"] == "Casa" and item["license"] == "CC BY-SA 2.0"
     assert "alvaro_qc" in item["credit"] and item["source_url"] == "https://example.org/casa"
     assert seen == {"licence": "commercial", "language": "es"}
-    assert any(provider["id"] == "openverse" for provider in client.get("/api/image-banks").json()["providers"])
+    identifiers = {provider["id"] for provider in client.get("/api/image-banks").json()["providers"]}
+    assert {"arasaac", "openverse", "wikimedia", "met"} <= identifiers
 
 
 def test_openverse_images_are_proxied(client: TestClient, monkeypatch):
@@ -200,3 +203,93 @@ def test_openverse_import_falls_back_to_the_thumbnail(client: TestClient, monkey
                           json={"provider": "openverse", "id": OPENVERSE_ID, "alt": "Casa"})
     assert created.status_code == 201, created.text
     assert client.get(f"{base}/assets/{created.json()['id']}/content").content == JPG
+
+
+WIKIMEDIA_PAGE = {"query": {"pages": {"12127693": {
+    "pageid": 12127693, "title": "File:Cat.jpg",
+    "imageinfo": [{
+        "url": "https://upload.wikimedia.org/cat.jpg",
+        "thumburl": "https://thumb.wikimedia.org/cat.jpg",
+        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Cat.jpg",
+        "mime": "image/jpeg", "width": 1200, "height": 800,
+        "extmetadata": {
+            "LicenseShortName": {"value": "CC BY-SA 4.0"},
+            "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"},
+            "Artist": {"value": "<a href=\"#\">Alvesgaspar</a>"},
+        },
+    }],
+}}}}
+
+
+def wikimedia_handler(request: httpx.Request) -> httpx.Response:
+    if request.url.host == "commons.wikimedia.org":
+        return httpx.Response(200, json=WIKIMEDIA_PAGE)
+    if request.url.host in ("upload.wikimedia.org", "thumb.wikimedia.org"):
+        return httpx.Response(200, content=JPG, headers={"content-type": "image/jpeg"})
+    return httpx.Response(404)
+
+
+def test_wikimedia_search_and_import(client: TestClient, monkeypatch):
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(dict(request.url.params))
+        return wikimedia_handler(request)
+
+    install_openverse(monkeypatch, handler)
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    result = client.get("/api/image-banks/wikimedia/search", params={"q": "cat"})
+    assert result.status_code == 200, result.text
+    data = result.json()
+    assert data["provider"] == "wikimedia" and data["commercial_use"] is True
+    item = data["items"][0]
+    assert item["id"] == 12127693 and item["license"] == "CC BY-SA 4.0"
+    assert "Alvesgaspar" in item["credit"] and item["source_url"].endswith("File:Cat.jpg")
+    assert "filetype:bitmap" in seen["gsrsearch"]
+    assert client.get("/api/image-banks/wikimedia/12127693/thumbnail").content == JPG
+    created = client.post(f"{base}/assets/from-bank", headers=headers,
+                          json={"provider": "wikimedia", "id": 12127693, "alt": "Gato"})
+    assert created.status_code == 201, created.text
+    assert created.json()["path"].startswith("imagenes/wikimedia-12127693")
+    assert "Alvesgaspar" in created.json()["credit"]
+
+
+def met_handler(request: httpx.Request) -> httpx.Response:
+    if request.url.path == "/public/collection/v1.1/search":
+        return httpx.Response(200, json={"total": 2, "objectIDs": [552027, 91120]})
+    if request.url.path == "/public/collection/v1/objects/552027":
+        return httpx.Response(200, json={
+            "objectID": 552027, "isPublicDomain": True,
+            "primaryImage": "https://images.metmuseum.org/cat.jpg",
+            "primaryImageSmall": "https://images.metmuseum.org/cat-small.jpg",
+            "title": "Cat", "artistDisplayName": "", "objectDate": "664–30 BCE",
+            "medium": "Cupreous metal", "department": "Egyptian Art",
+            "objectURL": "https://www.metmuseum.org/art/collection/search/552027",
+        })
+    if request.url.path == "/public/collection/v1/objects/91120":
+        return httpx.Response(200, json={"objectID": 91120, "isPublicDomain": False,
+                                         "primaryImage": "", "primaryImageSmall": ""})
+    if request.url.host == "images.metmuseum.org":
+        return httpx.Response(200, content=JPG, headers={"content-type": "image/jpeg"})
+    return httpx.Response(404)
+
+
+def test_met_search_keeps_public_domain_with_images_and_imports(client: TestClient, monkeypatch):
+    install_openverse(monkeypatch, met_handler)
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    result = client.get("/api/image-banks/met/search", params={"q": "cat"})
+    assert result.status_code == 200, result.text
+    data = result.json()
+    assert data["provider"] == "met" and data["commercial_use"] is True
+    assert [item["id"] for item in data["items"]] == [552027]
+    item = data["items"][0]
+    assert item["license"] == "CC0 1.0 (dominio público)"
+    assert "The Met" in item["credit"] and "664" in item["credit"]
+    assert client.get("/api/image-banks/met/552027/thumbnail").content == JPG
+    created = client.post(f"{base}/assets/from-bank", headers=headers,
+                          json={"provider": "met", "id": 552027, "alt": "Gato egipcio"})
+    assert created.status_code == 201, created.text
+    assert created.json()["path"].startswith("imagenes/met-552027")
+    assert "The Met" in created.json()["credit"]

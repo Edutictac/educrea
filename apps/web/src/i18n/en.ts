@@ -230,7 +230,7 @@ export const en = {
   imageBankProvider: 'Image bank', imageBankLanguage: 'Search language', imageBankSearch: 'What do you want to find?', imageBankSearchPlaceholder: 'For example: house, dog, tree',
   imageBankSearchButton: 'Search', imageBankEmpty: 'No results. Try another word.', imageBankNoQuery: 'Type a word to search.',
   imageBankAdd: 'Add to the project', imageBankAddedShort: 'Added', imageBankAdded: 'Image added to the project',
-  imageBankLicense: 'ARASAAC · CC BY-NC-SA 4.0 · attribution required · no commercial use',
+  imageBankLicense: 'Check each image\'s licence and attribution before adding it.', imageBankNoCommercial: 'This bank does not allow commercial use.',
   imageBankAltHint: 'It is added with the pictogram name as alternative text; you can change it later in the project list.',
   briefImagesTitle: 'Images for this activity', briefImagesIntro: 'Add ARASAAC pictograms or project images before generating. The AI will receive them and can use them if they fit the brief.',
   briefImagesSuggest: 'Suggest from the brief', briefImagesSuggesting: 'Looking for suggestions…', briefImagesTerms: 'Terms used',

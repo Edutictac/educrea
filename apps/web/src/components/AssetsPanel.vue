@@ -159,7 +159,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
           <label class="full">{{ t('imageBankSearch') }}<input v-model="bankQuery" maxlength="80" :placeholder="t('imageBankSearchPlaceholder')" /></label>
           <div class="actions full"><button type="submit" :disabled="bankBusy">{{ t('imageBankSearchButton') }}</button></div>
         </form>
-        <p v-if="bankInfo" class="hint">{{ t('imageBankLicense') }} · <a :href="bankInfo.license_url" target="_blank" rel="noopener noreferrer">{{ bankInfo.license }}</a></p>
+        <p v-if="bankInfo" class="hint"><a :href="bankInfo.license_url" target="_blank" rel="noopener noreferrer">{{ bankInfo.license }}</a><span v-if="!bankInfo.commercial_use"> · {{ t('imageBankNoCommercial') }}</span> · {{ t('imageBankLicense') }}</p>
         <p v-if="bankError" role="alert">{{ bankError }}</p><p v-if="bankStatus" role="status">{{ bankStatus }}</p>
         <p v-if="!bankResults.length && !bankBusy" class="hint">{{ t('imageBankEmpty') }}</p>
         <ul v-else class="asset-list">

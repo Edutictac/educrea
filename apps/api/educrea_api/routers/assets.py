@@ -32,7 +32,7 @@ class AssetUpdate(BaseModel):
 
 
 class BankImport(BaseModel):
-    provider: Literal["arasaac", "openverse"]
+    provider: Literal["arasaac", "openverse", "wikimedia", "met"]
     id: int | str
     alt: str = Field(min_length=1, max_length=300)
     credit: str = Field(default="", max_length=300)

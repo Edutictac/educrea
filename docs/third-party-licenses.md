@@ -63,6 +63,27 @@ guardarla en la biblioteca del proyecto.
 - **Sin clave:** el uso básico es anónimo y tiene límites de peticiones. Si se necesita más capacidad, valorar una
   clave de Openverse y guardarla en `pass`.
 
+## Wikimedia Commons (imágenes) — 2026-11-13
+
+**Uso:** banco consultado por la API MediaWiki desde el servidor. Solo se aceptan archivos PNG/JPEG de la namespace
+`File:`; la API devuelve autoría, licencia y URL de la página del archivo. Se descartan licencias NC/ND y se guarda la
+atribución en el crédito de la imagen.
+
+- **Licencias:** las de Wikimedia Commons (CC0, CC BY, CC BY-SA, dominio público y otras licencias libres). Cada
+  archivo conserva la suya; las BY-SA exigen compartir igual las adaptaciones.
+- **Atribución:** se muestra el autor, la licencia y el enlace a la página del archivo. Las exportaciones incluyen el
+  bloque de créditos y el ZIP añade `imagenes/CREDITOS.txt`.
+- **Límites:** las imágenes originales pueden ser muy grandes; si superan 2 MB se usa la miniatura.
+
+## The Met (imágenes) — 2026-11-13
+
+**Uso:** Collection API del Metropolitan Museum of Art. Solo se muestran obras con `isPublicDomain=true` y
+`primaryImage` disponible. La búsqueda usa el endpoint paginado `v1.1` (el `v1` se retiró el 2026-10-01).
+
+- **Licencia:** CC0 1.0 para las imágenes en dominio público. No exige atribución, pero se conserva la autoría, la
+  fecha y el enlace a la ficha de la obra.
+- **Límites:** si `primaryImage` supera 2 MB se usa `primaryImageSmall`. La búsqueda está en inglés.
+
 ## Pie común de EduTicTac Commons
 
 La hoja `apps/web/src/styles/edutictac-footer.css` es copia sin modificar del pie canónico

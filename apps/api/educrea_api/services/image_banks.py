@@ -9,6 +9,7 @@ and CC BY-SA images; Openverse results are filtered to those commercial-friendly
 by the provider is stored in the project credit.
 """
 
+import html
 import re
 import time
 from urllib.parse import quote
@@ -18,6 +19,8 @@ from fastapi import HTTPException
 
 ARASAAC = "arasaac"
 OPENVERSE = "openverse"
+WIKIMEDIA = "wikimedia"
+MET = "met"
 
 # ARASAAC
 API_URL = "https://api.arasaac.org/api"
@@ -39,6 +42,19 @@ OPENVERSE_LICENSE_URL = "https://openverse.org"
 OPENVERSE_CACHE_SECONDS = 1800
 OPENVERSE_CACHE_MAX = 400
 _openverse_cache: dict[str, tuple[float, dict]] = {}
+
+# Wikimedia Commons
+WIKIMEDIA_API = "https://commons.wikimedia.org/w/api.php"
+WIKIMEDIA_LICENSE = "Licencias libres de Wikimedia Commons"
+WIKIMEDIA_LICENSE_URL = "https://commons.wikimedia.org/wiki/Commons:Licensing"
+_wikimedia_cache: dict[str, tuple[float, dict]] = {}
+
+# The Met
+MET_API = "https://collectionapi.metmuseum.org/public/collection/v1"
+MET_SEARCH_API = "https://collectionapi.metmuseum.org/public/collection/v1.1/search"
+MET_LICENSE = "CC0 1.0 (dominio público)"
+MET_LICENSE_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
+_met_cache: dict[str, tuple[float, dict]] = {}
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_PROXY_BYTES = 4 * 1024 * 1024
@@ -77,6 +93,14 @@ def providers() -> list[dict]:
          "description": "Fotos e ilustraciones con licencias Creative Commons",
          "license": OPENVERSE_LICENSE, "license_url": OPENVERSE_LICENSE_URL, "commercial_use": True,
          "requires_key": False},
+        {"id": WIKIMEDIA, "name": "Wikimedia Commons",
+         "description": "Fotografías, ilustraciones y patrimonio con licencias libres",
+         "license": WIKIMEDIA_LICENSE, "license_url": WIKIMEDIA_LICENSE_URL, "commercial_use": True,
+         "requires_key": False},
+        {"id": MET, "name": "The Met",
+         "description": "Obras de arte en dominio público del Metropolitan Museum of Art",
+         "license": MET_LICENSE, "license_url": MET_LICENSE_URL, "commercial_use": True,
+         "requires_key": False},
     ]
 
 
@@ -85,6 +109,10 @@ def search(query: str, language_code: str = "es", provider: str = ARASAAC) -> di
         return _search_arasaac(query, language_code)
     if provider == OPENVERSE:
         return _search_openverse(query, language_code)
+    if provider == WIKIMEDIA:
+        return _search_wikimedia(query, language_code)
+    if provider == MET:
+        return _search_met(query, language_code)
     raise HTTPException(422, "Banco de imágenes no admitido")
 
 
@@ -275,7 +303,7 @@ def _search_openverse(query: str, language_code: str) -> dict:
         return {"provider": OPENVERSE, "license": OPENVERSE_LICENSE, "license_url": OPENVERSE_LICENSE_URL,
                 "commercial_use": True, "items": []}
     if response.status_code >= 400:
-        raise HTTPException(502, f"Openverse respondió {response.status_code}")
+        raise HTTPException(502, f"El banco de imágenes respondió {response.status_code}")
     try:
         data = response.json()
     except ValueError as exc:
@@ -298,7 +326,7 @@ def _openverse_detail(identifier: str) -> dict:
     if response.status_code == 404:
         raise HTTPException(404, "Imagen no encontrada")
     if response.status_code >= 400:
-        raise HTTPException(502, f"Openverse respondió {response.status_code}")
+        raise HTTPException(502, f"El banco de imágenes respondió {response.status_code}")
     try:
         data = response.json()
     except ValueError as exc:
@@ -318,7 +346,7 @@ def _download(url: str, max_bytes: int = MAX_BYTES) -> tuple[bytes, str]:
                 if response.status_code == 404:
                     raise HTTPException(404, "Imagen no encontrada")
                 if response.status_code >= 400:
-                    raise HTTPException(502, f"Openverse respondió {response.status_code}")
+                    raise HTTPException(502, f"El banco de imágenes respondió {response.status_code}")
                 for chunk in response.iter_bytes():
                     total += len(chunk)
                     if total > max_bytes:
@@ -351,6 +379,235 @@ def _openverse_image(identifier: str, size: int) -> tuple[bytes, str]:
     raise HTTPException(502, "No se ha podido descargar la imagen")
 
 
+def _remember(cache: dict[str, tuple[float, dict]], key: str, row: dict) -> None:
+    now = time.monotonic()
+    expired = [name for name, (when, _) in cache.items() if now - when > OPENVERSE_CACHE_SECONDS]
+    for name in expired:
+        cache.pop(name, None)
+    if len(cache) >= OPENVERSE_CACHE_MAX:
+        oldest = min(cache, key=lambda name: cache[name][0])
+        cache.pop(oldest, None)
+    cache[key] = (now, row)
+
+
+def _recall(cache: dict[str, tuple[float, dict]], key: str) -> dict | None:
+    cached = cache.get(key)
+    if cached is None:
+        return None
+    when, row = cached
+    if time.monotonic() - when > OPENVERSE_CACHE_SECONDS:
+        cache.pop(key, None)
+        return None
+    return row
+
+
+def _plain(value) -> str:
+    text = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _wikimedia_get(params: dict) -> dict:
+    try:
+        with openverse_client() as http:
+            response = http.get(WIKIMEDIA_API, params=params, headers={"Accept": "application/json"})
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504, "Wikimedia Commons ha tardado demasiado en responder") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(502, "No se ha podido consultar Wikimedia Commons") from exc
+    if response.status_code == 404:
+        raise HTTPException(404, "Imagen no encontrada")
+    if response.status_code >= 400:
+        raise HTTPException(502, f"Wikimedia Commons respondió {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise HTTPException(502, "Wikimedia Commons devolvió una respuesta ilegible") from exc
+    if not isinstance(data, dict):
+        raise HTTPException(502, "Wikimedia Commons devolvió una respuesta inesperada")
+    return data
+
+
+def _wikimedia_meta(info: dict, name: str) -> str:
+    value = (info.get("extmetadata") or {}).get(name)
+    return _plain(value.get("value")) if isinstance(value, dict) else _plain(value)
+
+
+def _wikimedia_credit(info: dict) -> str:
+    artist = _wikimedia_meta(info, "Artist") or "Wikimedia Commons"
+    licence = _wikimedia_meta(info, "LicenseShortName") or "Licencia libre"
+    return f"{artist} · {licence} · Wikimedia Commons"[:300]
+
+
+def _wikimedia_item(page: dict, fallback: str) -> dict | None:
+    pageid = page.get("pageid")
+    info = (page.get("imageinfo") or [{}])[0]
+    mime = str(info.get("mime") or "").lower()
+    if not pageid or mime not in ("image/jpeg", "image/png"):
+        return None
+    url, thumb = info.get("url"), info.get("thumburl")
+    if not url and not thumb:
+        return None
+    licence = _wikimedia_meta(info, "LicenseShortName") or "Licencia libre"
+    if re.search(r"\b(?:nc|nd)\b|non[- ]commercial|no derivatives", licence, re.I):
+        return None
+    title = _plain(page.get("title") or fallback).removeprefix("File:") or fallback
+    _remember(_wikimedia_cache, str(pageid), info)
+    return {
+        "provider": WIKIMEDIA, "id": pageid, "title": title[:200], "keywords": [title[:80]],
+        "thumbnail_url": f"/api/image-banks/{WIKIMEDIA}/{pageid}/thumbnail",
+        "content_url": f"/api/image-banks/{WIKIMEDIA}/{pageid}/content",
+        "license": licence, "license_url": _wikimedia_meta(info, "LicenseUrl") or WIKIMEDIA_LICENSE_URL,
+        "source_url": info.get("descriptionurl") or f"https://commons.wikimedia.org/wiki/{page.get('title', '')}",
+        "credit": _wikimedia_credit(info), "media_type": mime,
+    }
+
+
+def _search_wikimedia(query: str, language_code: str) -> dict:
+    text = _query(query)
+    data = _wikimedia_get({
+        "action": "query", "format": "json", "generator": "search",
+        "gsrsearch": f"{text} filetype:bitmap", "gsrnamespace": 6, "gsrlimit": 20,
+        "prop": "imageinfo", "iiprop": "url|mime|size|extmetadata", "iiurlwidth": 300,
+    })
+    pages = (data.get("query") or {}).get("pages") or {}
+    items = [item for page in pages.values() if isinstance(page, dict)
+             if (item := _wikimedia_item(page, text)) is not None]
+    return {"provider": WIKIMEDIA, "license": WIKIMEDIA_LICENSE, "license_url": WIKIMEDIA_LICENSE_URL,
+            "commercial_use": True, "items": items}
+
+
+def _wikimedia_detail(identifier: str) -> dict:
+    try:
+        pageid = int(identifier)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(422, "Imagen no válida") from exc
+    cached = _recall(_wikimedia_cache, str(pageid))
+    if cached is not None:
+        return cached
+    data = _wikimedia_get({
+        "action": "query", "format": "json", "pageids": pageid, "prop": "imageinfo",
+        "iiprop": "url|mime|size|extmetadata", "iiurlwidth": 500,
+    })
+    pages = (data.get("query") or {}).get("pages") or {}
+    page = pages.get(str(pageid)) or next(iter(pages.values()), {})
+    info = (page.get("imageinfo") or [{}])[0]
+    if not info:
+        raise HTTPException(404, "Imagen no encontrada")
+    _remember(_wikimedia_cache, str(pageid), info)
+    return info
+
+
+def _wikimedia_image(identifier: str, size: int) -> tuple[bytes, str]:
+    info = _wikimedia_detail(identifier)
+    urls = [info.get("thumburl")] if size <= 300 else [info.get("url"), info.get("thumburl")]
+    for url in urls:
+        if not url:
+            continue
+        try:
+            return _download(str(url), MAX_BYTES if size <= 300 else MAX_PROXY_BYTES)
+        except HTTPException as exc:
+            if exc.status_code in (404, 413, 422, 502, 504):
+                continue
+            raise
+    raise HTTPException(502, "No se ha podido descargar la imagen")
+
+
+def _met_get(url: str, params: dict | None = None) -> dict:
+    try:
+        with openverse_client() as http:
+            response = http.get(url, params=params, headers={"Accept": "application/json"})
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504, "The Met ha tardado demasiado en responder") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(502, "No se ha podido consultar The Met") from exc
+    if response.status_code == 404:
+        raise HTTPException(404, "Obra no encontrada")
+    if response.status_code >= 400:
+        raise HTTPException(502, f"The Met respondió {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise HTTPException(502, "The Met devolvió una respuesta ilegible") from exc
+    if not isinstance(data, dict):
+        raise HTTPException(502, "The Met devolvió una respuesta inesperada")
+    return data
+
+
+def _met_credit(obj: dict) -> str:
+    artist = _plain(obj.get("artistDisplayName")) or "The Metropolitan Museum of Art"
+    date = _plain(obj.get("objectDate"))
+    return (f"{artist} · {MET_LICENSE} · The Met" + (f" · {date}" if date else ""))[:300]
+
+
+def _met_item(obj: dict) -> dict | None:
+    if not obj.get("isPublicDomain") or not (obj.get("primaryImage") or obj.get("primaryImageSmall")):
+        return None
+    identifier = obj.get("objectID")
+    if not identifier:
+        return None
+    title = _plain(obj.get("title")) or "Obra del Metropolitan"
+    keywords = [value for value in (_plain(obj.get("objectDate")), _plain(obj.get("medium")),
+                                    _plain(obj.get("department"))) if value]
+    _remember(_met_cache, str(identifier), obj)
+    return {
+        "provider": MET, "id": identifier, "title": title[:200], "keywords": keywords[:8],
+        "thumbnail_url": f"/api/image-banks/{MET}/{identifier}/thumbnail",
+        "content_url": f"/api/image-banks/{MET}/{identifier}/content",
+        "license": MET_LICENSE, "license_url": MET_LICENSE_URL,
+        "source_url": obj.get("objectURL") or "https://www.metmuseum.org/art/collection",
+        "credit": _met_credit(obj), "media_type": "image/jpeg",
+    }
+
+
+def _search_met(query: str, language_code: str) -> dict:
+    text = _query(query)
+    data = _met_get(MET_SEARCH_API, {"q": text, "hasImages": "true", "limit": 12})
+    identifiers = data.get("objectIDs") or []
+    items: list[dict] = []
+    for identifier in identifiers[:12]:
+        try:
+            obj = _met_detail(str(identifier))
+        except HTTPException:
+            continue
+        item = _met_item(obj)
+        if item is not None:
+            items.append(item)
+        if len(items) >= 8:
+            break
+    return {"provider": MET, "license": MET_LICENSE, "license_url": MET_LICENSE_URL,
+            "commercial_use": True, "items": items}
+
+
+def _met_detail(identifier: str) -> dict:
+    try:
+        object_id = int(identifier)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(422, "Obra no válida") from exc
+    cached = _recall(_met_cache, str(object_id))
+    if cached is not None:
+        return cached
+    obj = _met_get(f"{MET_API}/objects/{object_id}")
+    if not obj.get("objectID"):
+        raise HTTPException(404, "Obra no encontrada")
+    _remember(_met_cache, str(object_id), obj)
+    return obj
+
+
+def _met_image(identifier: str, size: int) -> tuple[bytes, str]:
+    obj = _met_detail(identifier)
+    urls = [obj.get("primaryImageSmall")] if size <= 300 else [obj.get("primaryImage"), obj.get("primaryImageSmall")]
+    for url in urls:
+        if not url:
+            continue
+        try:
+            return _download(str(url), MAX_BYTES if size <= 300 else MAX_PROXY_BYTES)
+        except HTTPException as exc:
+            if exc.status_code in (404, 413, 422, 502, 504):
+                continue
+            raise
+    raise HTTPException(502, "No se ha podido descargar la imagen")
+
+
 def image(provider: str, identifier: str, size: int = 500) -> tuple[bytes, str]:
     if provider == ARASAAC:
         try:
@@ -360,6 +617,10 @@ def image(provider: str, identifier: str, size: int = 500) -> tuple[bytes, str]:
         return pictogram(value, size), "image/png"
     if provider == OPENVERSE:
         return _openverse_image(str(identifier), size)
+    if provider == WIKIMEDIA:
+        return _wikimedia_image(str(identifier), size)
+    if provider == MET:
+        return _met_image(str(identifier), size)
     raise HTTPException(422, "Banco de imágenes no admitido")
 
 
@@ -376,6 +637,34 @@ def import_asset(provider: str, identifier: int | str) -> tuple[bytes, str, str]
             try:
                 data, _ = _download(str(url), MAX_BYTES)
                 return data, f"openverse-{identifier}", credit
+            except HTTPException as exc:
+                if exc.status_code in (404, 413, 422, 502, 504):
+                    continue
+                raise
+        raise HTTPException(502, "No se ha podido descargar la imagen")
+    if provider == WIKIMEDIA:
+        info = _wikimedia_detail(str(identifier))
+        credit = _wikimedia_credit(info)
+        for url in (info.get("url"), info.get("thumburl")):
+            if not url:
+                continue
+            try:
+                data, _ = _download(str(url), MAX_BYTES)
+                return data, f"wikimedia-{identifier}", credit
+            except HTTPException as exc:
+                if exc.status_code in (404, 413, 422, 502, 504):
+                    continue
+                raise
+        raise HTTPException(502, "No se ha podido descargar la imagen")
+    if provider == MET:
+        obj = _met_detail(str(identifier))
+        credit = _met_credit(obj)
+        for url in (obj.get("primaryImage"), obj.get("primaryImageSmall")):
+            if not url:
+                continue
+            try:
+                data, _ = _download(str(url), MAX_BYTES)
+                return data, f"met-{identifier}", credit
             except HTTPException as exc:
                 if exc.status_code in (404, 413, 422, 502, 504):
                     continue

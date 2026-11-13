@@ -165,7 +165,7 @@ onMounted(loadAssets)
         </li>
       </ul>
     </details>
-    <p class="hint">{{ t('imageBankLicense') }}</p>
+    <p class="hint">{{ t('imageBankLicense') }}<span v-if="provider === 'arasaac'"> · {{ t('imageBankNoCommercial') }}</span></p>
     <section class="brief-project">
       <h3>{{ t('briefImagesProject') }}</h3>
       <p v-if="loadingAssets" class="hint">{{ t('loading') }}</p>

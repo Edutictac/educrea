@@ -227,7 +227,7 @@ export const en = {
   noImages: 'There are no images yet.', imageFormats: 'Only PNG or JPEG images are supported.', imageTooBig: 'The image exceeds 2 MB.', imageAltRequired: 'Alternative text is required.',
   projectImagesTab: 'From the project', imageBanksTab: 'Image banks',
   imageBanksIntro: 'Search ARASAAC pictograms and add them to the project. The image is downloaded on the EduCrea server, stored as another project image and keeps its authorship and licence.',
-  imageBankLanguage: 'Search language', imageBankSearch: 'What do you want to find?', imageBankSearchPlaceholder: 'For example: house, dog, tree',
+  imageBankProvider: 'Image bank', imageBankLanguage: 'Search language', imageBankSearch: 'What do you want to find?', imageBankSearchPlaceholder: 'For example: house, dog, tree',
   imageBankSearchButton: 'Search', imageBankEmpty: 'No results. Try another word.', imageBankNoQuery: 'Type a word to search.',
   imageBankAdd: 'Add to the project', imageBankAddedShort: 'Added', imageBankAdded: 'Image added to the project',
   imageBankLicense: 'ARASAAC · CC BY-NC-SA 4.0 · attribution required · no commercial use',

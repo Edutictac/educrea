@@ -2,10 +2,17 @@ import { apiError } from '../i18n/apiErrors'
 import type { Asset } from './assets'
 
 // Free image banks searched server-side. The browser only talks to EduCrea; the API contacts the provider,
-// validates the PNG and stores it in the project library with its attribution.
+// validates the image and stores it in the project library with its attribution.
+export type BankProvider = 'arasaac' | 'openverse'
+
+export const IMAGE_BANKS: { id: BankProvider; name: string }[] = [
+  { id: 'arasaac', name: 'ARASAAC' },
+  { id: 'openverse', name: 'Openverse' },
+]
+
 export interface BankItem {
-  provider: 'arasaac'
-  id: number
+  provider: BankProvider
+  id: number | string
   title: string
   keywords: string[]
   thumbnail_url: string
@@ -33,9 +40,10 @@ async function checked(response: Response): Promise<Response> {
   return response
 }
 
-export async function searchImageBank(query: string, language: string, signal?: AbortSignal): Promise<BankSearch> {
+export async function searchImageBank(provider: BankProvider, query: string, language: string,
+                                      signal?: AbortSignal): Promise<BankSearch> {
   const params = new URLSearchParams({ q: query, language })
-  return await (await checked(await fetch(`/api/image-banks/arasaac/search?${params}`, { signal }))).json() as BankSearch
+  return await (await checked(await fetch(`/api/image-banks/${provider}/search?${params}`, { signal }))).json() as BankSearch
 }
 
 export async function importBankItem(projectId: string, item: BankItem, alt: string, csrf: string): Promise<Asset> {

@@ -1,5 +1,5 @@
 import type { Asset } from './assets'
-import { searchImageBank, type BankItem } from './imageBanks'
+import { searchImageBank, type BankItem, type BankProvider } from './imageBanks'
 
 // Deterministic suggestions: the teacher's own brief is the source of the search terms. No AI call is made,
 // so this costs no quota and works while the brief is still being written.
@@ -98,20 +98,33 @@ export function importedBankIds(assets: Asset[]): Set<number> {
   return ids
 }
 
-/** Searches ARASAAC for each term and merges the results. A failing term does not cancel the others. */
-export async function suggestImages(queries: string[], language: string, exclude: Set<number>,
-                                    signal?: AbortSignal): Promise<ImageSuggestions> {
-  const found = new Map<number, BankItem>()
+/** Provider key of every bank image already in the project (arasaac:2249, openverse:<uuid>). */
+export function importedBankKeys(assets: Asset[]): Set<string> {
+  const keys = new Set<string>()
+  for (const asset of assets) {
+    const arasaac = /^imagenes\/arasaac-(\d+)\.png$/.exec(asset.path)
+    if (arasaac) { keys.add(`arasaac:${arasaac[1]}`); continue }
+    const openverse = /^imagenes\/openverse-([0-9a-f-]+)\.(?:png|jpg)$/i.exec(asset.path)
+    if (openverse) keys.add(`openverse:${openverse[1]}`)
+  }
+  return keys
+}
+
+/** Searches one bank for each term and merges the results. A failing term does not cancel the others. */
+export async function suggestImages(queries: string[], language: string, exclude: Set<string>,
+                                    provider: BankProvider = 'arasaac', signal?: AbortSignal): Promise<ImageSuggestions> {
+  const found = new Map<string, BankItem>()
   const failed: string[] = []
   const used: string[] = []
   for (const query of queries.slice(0, 4)) {
     if (!query) continue
     try {
-      const result = await searchImageBank(query, language, signal)
+      const result = await searchImageBank(provider, query, language, signal)
       used.push(query)
       for (const item of result.items) {
-        if (exclude.has(item.id) || found.has(item.id)) continue
-        found.set(item.id, item)
+        const key = `${item.provider}:${item.id}`
+        if (exclude.has(key) || found.has(key)) continue
+        found.set(key, item)
       }
     } catch (cause) {
       if ((cause as Error)?.name === 'AbortError') throw cause

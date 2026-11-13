@@ -2,7 +2,8 @@
 import { onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
 import { assetUrl, deleteAsset, htmlSnippet, listAssets, markdownSnippet, MAX_IMAGE_BYTES, updateAsset, uploadAsset, type Asset } from '../services/assets'
-import { importBankItem, searchImageBank, type BankItem } from '../services/imageBanks'
+import { IMAGE_BANKS, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
+import { importedBankKeys } from '../services/imageSuggestions'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps<{ projectId: string; embedded?: boolean }>()
@@ -20,17 +21,23 @@ const status = ref('')
 const editing = ref<Record<string, { alt: string; credit: string }>>({})
 const input = ref<HTMLInputElement | null>(null)
 const bankQuery = ref('')
+const bankProvider = ref<BankProvider>('arasaac')
 const bankLanguage = ref<'es' | 'va' | 'en'>(locale.value === 'en' ? 'en' : locale.value === 'es' ? 'es' : 'va')
 const bankResults = ref<BankItem[]>([])
 const bankInfo = ref<{ license: string; license_url: string; commercial_use: boolean } | null>(null)
 const bankBusy = ref(false)
 const bankError = ref('')
 const bankStatus = ref('')
-const imported = ref<Set<number>>(new Set())
+const imported = ref<Set<string>>(new Set())
+const isImported = (item: BankItem) => imported.value.has(`${item.provider}:${item.id}`)
+const providerName = (item: BankItem) => IMAGE_BANKS.find(bank => bank.id === item.provider)?.name ?? item.provider
 let bankRequest: AbortController | null = null
 
 async function load() {
-  try { items.value = await listAssets(props.projectId) } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+  try {
+    items.value = await listAssets(props.projectId)
+    imported.value = importedBankKeys(items.value)
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 async function toggle() { open.value = !open.value; if (open.value) await load() }
 function pick(event: Event) {
@@ -77,7 +84,7 @@ async function searchBank() {
   bankRequest?.abort(); bankRequest = new AbortController()
   bankBusy.value = true
   try {
-    const result = await searchImageBank(query, bankLanguage.value, bankRequest.signal)
+    const result = await searchImageBank(bankProvider.value, query, bankLanguage.value, bankRequest.signal)
     bankResults.value = result.items; bankInfo.value = result
   } catch (cause) {
     if ((cause as Error)?.name !== 'AbortError') bankError.value = cause instanceof Error ? cause.message : t('error')
@@ -88,7 +95,7 @@ async function addFromBank(item: BankItem) {
   try {
     const asset = await importBankItem(props.projectId, item, item.title, auth.csrf)
     items.value = [...items.value, asset].sort((a, b) => a.path.localeCompare(b.path))
-    imported.value = new Set(imported.value).add(item.id)
+    imported.value = new Set(imported.value).add(`${item.provider}:${item.id}`)
     bankStatus.value = `${t('imageBankAdded')}: ${asset.path}`
   } catch (cause) { bankError.value = cause instanceof Error ? cause.message : t('error') }
   finally { bankBusy.value = false }
@@ -141,6 +148,9 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
       <div v-else>
         <p>{{ t('imageBanksIntro') }}</p>
         <form class="form-grid" @submit.prevent="searchBank">
+          <label>{{ t('imageBankProvider') }}<select v-model="bankProvider">
+            <option v-for="bank in IMAGE_BANKS" :key="bank.id" :value="bank.id">{{ bank.name }}</option>
+          </select></label>
           <label>{{ t('imageBankLanguage') }}<select v-model="bankLanguage">
             <option value="es">{{ t('languageSpanish') }}</option>
             <option value="va">{{ t('languageValencian') }}</option>
@@ -158,8 +168,8 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
             <div>
               <strong>{{ item.title }}</strong>
               <p class="hint">{{ item.keywords.join(' · ') }}</p>
-              <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">ARASAAC</a></p>
-              <button type="button" :disabled="bankBusy || imported.has(item.id)" @click="addFromBank(item)">{{ imported.has(item.id) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
+              <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ providerName(item) }}</a></p>
+              <button type="button" :disabled="bankBusy || isImported(item)" @click="addFromBank(item)">{{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
             </div>
           </li>
         </ul>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { briefQueries, importedBankIds, suggestImages } from './imageSuggestions'
+import { briefQueries, importedBankIds, importedBankKeys, suggestImages } from './imageSuggestions'
 import type { Asset } from './assets'
 
 const asset = (id: string, path: string): Asset => ({ id, path, media_type: 'image/png', size: 1, alt: '', credit: '' })
@@ -35,6 +35,12 @@ describe('importedBankIds', () => {
       asset('3', 'imagenes/arasaac-12.jpg')])
     expect([...ids]).toEqual([2249])
   })
+  it('builds provider keys for ARASAAC and Openverse assets', () => {
+    const keys = importedBankKeys([asset('1', 'imagenes/arasaac-2249.png'),
+      asset('2', 'imagenes/openverse-19b9a242-407f-42f9-98cc-dca245c58ae2.jpg'),
+      asset('3', 'imagenes/trompeta.png')])
+    expect([...keys]).toEqual(['arasaac:2249', 'openverse:19b9a242-407f-42f9-98cc-dca245c58ae2'])
+  })
 })
 
 describe('suggestImages', () => {
@@ -47,7 +53,7 @@ describe('suggestImages', () => {
       const query = new URL(url, 'https://example.org').searchParams.get('q') ?? ''
       return new Response(JSON.stringify({ items: responses[query] ?? [] }), { status: 200 })
     }))
-    const result = await suggestImages(['casa', 'agua'], 'es', new Set([3]))
+    const result = await suggestImages(['casa', 'agua'], 'es', new Set(['arasaac:3']))
     expect(result.queries).toEqual(['casa', 'agua'])
     expect(result.items.map(entry => entry.id)).toEqual([1, 2])
     expect(result.failed).toEqual([])

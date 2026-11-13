@@ -32,8 +32,8 @@ class AssetUpdate(BaseModel):
 
 
 class BankImport(BaseModel):
-    provider: Literal["arasaac"]
-    id: int = Field(ge=1, le=10_000_000)
+    provider: Literal["arasaac", "openverse"]
+    id: int | str
     alt: str = Field(min_length=1, max_length=300)
     credit: str = Field(default="", max_length=300)
 
@@ -70,9 +70,8 @@ def import_from_bank(project_id: UUID, data: BankImport, user: User = Depends(re
                      db: Session = Depends(get_db)) -> ProjectAsset:
     """Downloads a free image server-side and stores it in the project library with its attribution."""
     project_for_owner(db, project_id, user.id)
-    image = image_banks.pictogram(data.id, 500)
-    credit = data.credit.strip() or image_banks.credit_for(data.id)
-    return service.add(db, project_id, f"arasaac-{data.id}.png", image, data.alt, credit)
+    image, filename, credit = image_banks.import_asset(data.provider, data.id)
+    return service.add(db, project_id, filename, image, data.alt, data.credit.strip() or credit)
 
 
 @router.get("/{asset_id}/content")

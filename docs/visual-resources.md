@@ -26,6 +26,10 @@ Después de la beta se podrá probar un cursor con IA **solo para el docente dur
 
 El panel «Imágenes del proyecto» incluye una pestaña de bancos libres. La búsqueda, las miniaturas y la descarga las hace la API de EduCrea, nunca el navegador: así no se amplía la CSP ni se exponen claves. ARASAAC devuelve pictogramas en PNG; al importarlos se guardan en la biblioteca del proyecto como una imagen más, con texto alternativo y el crédito «Sergio Palao / ARASAAC / CC BY-NC-SA 4.0» más el enlace al pictograma. La licencia exige atribución y no permite uso comercial; la interfaz lo advierte antes de añadir. Las exportaciones HTML, DOCX y PDF incluyen un bloque visible «Créditos de las imágenes»; el ZIP añade `imagenes/CREDITOS.txt`. El PNG estático queda pendiente de un pie de créditos visible.
 
+### Openverse (2026-11-13)
+
+El panel de imágenes y las sugerencias del encargo permiten elegir también **Openverse**, un agregador de contenido con licencias Creative Commons. Se consulta en el servidor y se filtran las licencias **CC0, CC BY y CC BY-SA** (uso comercial permitido); se excluyen NC y ND. La importación guarda la atribución que devuelve Openverse y el enlace al recurso original. Openverse puede tardar o devolver errores transitorios; la interfaz los muestra y permite reintentar. Pixabay queda para una iteración posterior.
+
 ### Sugerencias en el encargo
 
 El formulario docente incluye un bloque plegable «Imágenes para esta actividad» justo antes de generar. Sus sugerencias son deterministas: se extraen términos del título, el área, el reto y las instrucciones (sin llamada de IA), se buscan en ARASAAC en el idioma del contenido y se muestran solo como propuesta. Nada se importa hasta que el docente pulsa «Añadir». Las imágenes añadidas entran en la biblioteca del proyecto y pasan a `available_images`; el flujo de situaciones por secciones también las recibe desde el 2026-11-13.

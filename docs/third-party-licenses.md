@@ -47,6 +47,22 @@ y lo guarda en la biblioteca del proyecto.
   revisar la cláusula NC. Para uso docente sin ánimo de lucro encaja; si se comercializa, hay que filtrar el banco o
   sustituirlo.
 
+## Openverse (imágenes) — 2026-11-13
+
+**Uso:** banco agregado de imágenes con licencias Creative Commons, consultado por API desde el servidor. El
+navegador nunca contacta con Openverse; la API de EduCrea descarga y valida la imagen (PNG/JPEG, 2 MB) antes de
+guardarla en la biblioteca del proyecto.
+
+- **Licencias admitidas:** CC0 1.0, CC BY y CC BY-SA. Se descartan las licencias NC (no comercial) y ND (sin
+  obras derivadas). La consulta usa `license_type=commercial` y se vuelve a filtrar por código de licencia.
+- **Atribución:** se guarda el texto de atribución que devuelve Openverse (autor, licencia y enlace) y la URL del
+  recurso original. Las exportaciones HTML/DOCX/PDF incluyen el bloque de créditos y el ZIP añade
+  `imagenes/CREDITOS.txt`.
+- **Limitaciones:** Openverse es un agregador; cada imagen conserva la licencia de su fuente. Las licencias BY-SA
+  exigen compartir igual las adaptaciones. Revisar los términos y límites de la API antes de un uso intensivo.
+- **Sin clave:** el uso básico es anónimo y tiene límites de peticiones. Si se necesita más capacidad, valorar una
+  clave de Openverse y guardarla en `pass`.
+
 ## Pie común de EduTicTac Commons
 
 La hoja `apps/web/src/styles/edutictac-footer.css` es copia sin modificar del pie canónico

@@ -3,8 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { t } from '../i18n'
 import { assetUrl, listAssets, updateAsset, type Asset } from '../services/assets'
-import { importBankItem, searchImageBank, type BankItem } from '../services/imageBanks'
-import { briefQueries, importedBankIds, suggestImages } from '../services/imageSuggestions'
+import { IMAGE_BANKS, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
+import { briefQueries, importedBankKeys, suggestImages } from '../services/imageSuggestions'
 import { useAuthStore } from '../stores/auth'
 
 interface Brief {
@@ -33,15 +33,17 @@ const suggestions = ref<BankItem[]>([])
 const suggesting = ref(false)
 const suggestError = ref('')
 const query = ref('')
+const provider = ref<BankProvider>('arasaac')
 const language = ref<Language>(langOf(props.brief.language))
 const manual = ref<BankItem[]>([])
 const manualBusy = ref(false)
 const manualError = ref('')
-const importing = ref<number | null>(null)
+const importing = ref<number | string | null>(null)
 const status = ref('')
 const error = ref('')
 const saving = ref('')
-const imported = computed(() => importedBankIds(assets.value))
+const imported = computed(() => importedBankKeys(assets.value))
+const isImported = (item: BankItem) => imported.value.has(`${item.provider}:${item.id}`)
 let request: AbortController | null = null
 
 watch(() => props.brief.language, value => { language.value = langOf(value) })
@@ -62,7 +64,7 @@ async function suggest() {
   request?.abort(); request = new AbortController()
   suggesting.value = true
   try {
-    const result = await suggestImages(terms, language.value, imported.value, request.signal)
+    const result = await suggestImages(terms, language.value, imported.value, provider.value, request.signal)
     queries.value = result.queries
     suggestions.value = result.items
     if (result.failed.length) suggestError.value = `${t('briefImagesPartial')}: ${result.failed.join(', ')}`
@@ -75,7 +77,7 @@ async function search() {
   manualError.value = ''; status.value = ''
   if (!term) { manualError.value = t('imageBankNoQuery'); return }
   manualBusy.value = true
-  try { manual.value = (await searchImageBank(term, language.value)).items }
+  try { manual.value = (await searchImageBank(provider.value, term, language.value)).items }
   catch (cause) { manualError.value = cause instanceof Error ? cause.message : t('error') }
   finally { manualBusy.value = false }
 }
@@ -112,6 +114,11 @@ onMounted(loadAssets)
     </summary>
     <p class="hint">{{ t('briefImagesIntro') }}</p>
     <div class="actions">
+      <label class="brief-provider">{{ t('imageBankProvider') }}
+        <select v-model="provider" @change="suggestions = []; manual = []; queries = []">
+          <option v-for="bank in IMAGE_BANKS" :key="bank.id" :value="bank.id">{{ bank.name }}</option>
+        </select>
+      </label>
       <button type="button" :disabled="suggesting || disabled" @click="suggest">
         {{ suggesting ? t('briefImagesSuggesting') : t('briefImagesSuggest') }}</button>
       <span v-if="queries.length" class="hint">{{ t('briefImagesTerms') }}: {{ queries.join(' · ') }}</span>
@@ -127,8 +134,8 @@ onMounted(loadAssets)
           <strong>{{ item.title }}</strong>
           <p class="hint">{{ item.keywords.join(' · ') }}</p>
           <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">ARASAAC</a></p>
-          <button type="button" class="secondary" :disabled="importing !== null || disabled || imported.has(item.id)" @click="add(item)">
-            {{ imported.has(item.id) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
+          <button type="button" class="secondary" :disabled="importing !== null || disabled || isImported(item)" @click="add(item)">
+            {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
         </div>
       </li>
     </ul>
@@ -152,8 +159,8 @@ onMounted(loadAssets)
           <div>
             <strong>{{ item.title }}</strong>
             <p class="hint">{{ item.license }}</p>
-            <button type="button" class="secondary" :disabled="importing !== null || disabled || imported.has(item.id)" @click="add(item)">
-              {{ imported.has(item.id) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
+            <button type="button" class="secondary" :disabled="importing !== null || disabled || isImported(item)" @click="add(item)">
+              {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
           </div>
         </li>
       </ul>
@@ -187,6 +194,7 @@ onMounted(loadAssets)
 .brief-search { margin: 1rem 0; }
 .brief-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .6rem 0; }
 .brief-form input { flex: 1 1 14rem; }
+.brief-provider { display: flex; align-items: center; gap: .4rem; }
 .brief-project h3 { margin-bottom: .4rem; }
 .brief-project-list { list-style: none; padding: .2rem 0 .4rem; display: flex; gap: .7rem; overflow-x: auto; }
 .brief-project-list li { flex: 0 0 9rem; display: grid; gap: .3rem; align-items: start; }

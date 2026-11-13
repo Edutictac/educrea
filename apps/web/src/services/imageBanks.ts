@@ -12,6 +12,17 @@ export const IMAGE_BANKS: { id: BankProvider; name: string }[] = [
   { id: 'met', name: 'The Met' },
 ]
 
+/** i18n key of the "this bank can be slow / has limits" notice shown while searching, if any. */
+export function bankNoticeKey(provider: BankProvider): 'imageBankSlowOpenverse' | 'imageBankMetEnglish' | null {
+  if (provider === 'openverse') return 'imageBankSlowOpenverse'
+  if (provider === 'met') return 'imageBankMetEnglish'
+  return null
+}
+
+export function bankName(provider: BankProvider): string {
+  return IMAGE_BANKS.find(bank => bank.id === provider)?.name ?? provider
+}
+
 export interface BankItem {
   provider: BankProvider
   id: number | string

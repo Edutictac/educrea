@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { t } from '../i18n'
 import { assetUrl, listAssets, updateAsset, type Asset } from '../services/assets'
-import { IMAGE_BANKS, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
+import { IMAGE_BANKS, bankName, bankNoticeKey, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
 import { briefQueries, importedBankKeys, suggestImages } from '../services/imageSuggestions'
 import { useAuthStore } from '../stores/auth'
 
@@ -123,6 +123,7 @@ onMounted(loadAssets)
         {{ suggesting ? t('briefImagesSuggesting') : t('briefImagesSuggest') }}</button>
       <span v-if="queries.length" class="hint">{{ t('briefImagesTerms') }}: {{ queries.join(' · ') }}</span>
     </div>
+    <p v-if="bankNoticeKey(provider) && (provider === 'met' || suggesting || manualBusy)" class="hint" role="status">{{ t(bankNoticeKey(provider)!) }}</p>
     <p v-if="suggestError" role="alert">{{ suggestError }}</p>
     <p v-if="status" role="status">{{ status }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -133,7 +134,7 @@ onMounted(loadAssets)
         <div>
           <strong>{{ item.title }}</strong>
           <p class="hint">{{ item.keywords.join(' · ') }}</p>
-          <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">ARASAAC</a></p>
+          <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ bankName(item.provider) }}</a></p>
           <button type="button" class="secondary" :disabled="importing !== null || disabled || isImported(item)" @click="add(item)">
             {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
         </div>

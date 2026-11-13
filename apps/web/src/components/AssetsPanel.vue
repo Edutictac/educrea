@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
 import { assetUrl, deleteAsset, htmlSnippet, listAssets, markdownSnippet, MAX_IMAGE_BYTES, updateAsset, uploadAsset, type Asset } from '../services/assets'
-import { IMAGE_BANKS, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
+import { IMAGE_BANKS, bankNoticeKey, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
 import { importedBankKeys } from '../services/imageSuggestions'
 import { useAuthStore } from '../stores/auth'
 
@@ -160,6 +160,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
           <div class="actions full"><button type="submit" :disabled="bankBusy">{{ t('imageBankSearchButton') }}</button></div>
         </form>
         <p v-if="bankInfo" class="hint"><a :href="bankInfo.license_url" target="_blank" rel="noopener noreferrer">{{ bankInfo.license }}</a><span v-if="!bankInfo.commercial_use"> · {{ t('imageBankNoCommercial') }}</span> · {{ t('imageBankLicense') }}</p>
+        <p v-if="bankNoticeKey(bankProvider) && (bankProvider === 'met' || bankBusy)" class="hint" role="status">{{ t(bankNoticeKey(bankProvider)!) }}</p>
         <p v-if="bankError" role="alert">{{ bankError }}</p><p v-if="bankStatus" role="status">{{ bankStatus }}</p>
         <p v-if="!bankResults.length && !bankBusy" class="hint">{{ t('imageBankEmpty') }}</p>
         <ul v-else class="asset-list">

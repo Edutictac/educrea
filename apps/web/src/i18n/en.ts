@@ -229,6 +229,8 @@ export const en = {
   imageBanksIntro: 'Search ARASAAC pictograms and add them to the project. The image is downloaded on the EduCrea server, stored as another project image and keeps its authorship and licence.',
   imageBankProvider: 'Image bank', imageBankLanguage: 'Search language', imageBankSearch: 'What do you want to find?', imageBankSearchPlaceholder: 'For example: house, dog, tree',
   imageBankSearchButton: 'Search', imageBankEmpty: 'No results. Try another word.', imageBankNoQuery: 'Type a word to search.',
+  imageBankSlowOpenverse: 'Openverse can take up to about 30 seconds to answer the first time a word is searched. Later searches are fast.',
+  imageBankMetEnglish: 'The Met only searches well in English (for example “cat”, “landscape”).',
   imageBankAdd: 'Add to the project', imageBankAddedShort: 'Added', imageBankAdded: 'Image added to the project',
   imageBankLicense: 'Check each image\'s licence and attribution before adding it.', imageBankNoCommercial: 'This bank does not allow commercial use.',
   imageBankAltHint: 'It is added with the pictogram name as alternative text; you can change it later in the project list.',

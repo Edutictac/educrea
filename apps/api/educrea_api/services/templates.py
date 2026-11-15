@@ -729,8 +729,13 @@ def instruction(template_id: str, brief: dict, base: str) -> str:
     if template.kind == "ficha":
         headings = ", ".join(f"«{h}»" for h in FICHA.get(brief.get("language"), FICHA["es"]))
         return (f"{base}\n\nEste proyecto es una ficha imprimible. Modifica SOLO ficha.md: conserva el título y las "
-                f"secciones de nivel 2 {headings} y rellénalas en {language}. En «Actividades» propone de 3 a 6 ejercicios "
-                "numerados con espacio para responder (líneas ____ o tablas). Markdown limpio, sin HTML.")
+                f"secciones de nivel 2 {headings} y rellénalas en {language}. No repitas el título ni añadas campos de nombre/fecha: la maqueta los pone. "
+                "«Objetivo»: una o dos frases. «Recuerda»: 2-4 viñetas breves con lo esencial. «Actividades»: lista NUMERADA "
+                "(1. 2. 3.) de 4 a 6 ejercicios variados y graduados; cada uno empieza con la consigna en negrita y, si hace "
+                "falta, continúa en líneas siguientes sangradas; para respuestas escritas pon una línea ____ por renglón "
+                "(una sola en cada línea), para completar usa tablas con celdas vacías, y para unir, clasificar u ordenar "
+                "usa tablas de 2-3 columnas. «Autoevaluación»: 3-4 viñetas con frases «Sé…», «Puedo…» que el alumnado marcará "
+                "en una casilla. Markdown limpio, sin HTML ni emojis.")
     return (f"{base}\n\nEste proyecto es una infografía: modifica infografia.html conservando su estructura (HTML con "
             "SVG en línea, iconos ya incluidos y el aviso de licencia de Lucide), sin recursos externos.")
 

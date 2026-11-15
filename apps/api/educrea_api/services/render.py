@@ -74,3 +74,31 @@ def render_png(entry: str, files: dict[str, str], width: int, height: int, asset
             return output.read_bytes()
     finally:
         _slots.release()
+
+
+def render_pdf(document: str) -> bytes:
+    """A4 PDF of a self-contained HTML document (no scripts, no network), printed by headless Chromium."""
+    browser = shutil.which("chromium") or shutil.which("chromium-browser")
+    if not (browser and shutil.which("bwrap")):
+        raise HTTPException(503, "La exportación PDF no está disponible en este servidor")
+    if not _slots.acquire(blocking=False):
+        raise HTTPException(429, "Hay demasiados renderizados en curso. Inténtalo de nuevo en unos segundos")
+    try:
+        with tempfile.TemporaryDirectory(prefix="educrea-pdf-") as tmp:
+            workdir = Path(tmp)
+            (workdir / "page.html").write_text(document, encoding="utf-8")
+            command = ["chromium", "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+                       "--disable-extensions", "--no-pdf-header-footer", "--host-resolver-rules=MAP * ~NOTFOUND",
+                       "--print-to-pdf=/work/out.pdf", "file:///work/page.html"]
+            try:
+                subprocess.run(_sandbox(workdir, command), capture_output=True, timeout=TIMEOUT_SECONDS, check=False)
+            except subprocess.TimeoutExpired as exc:
+                raise HTTPException(504, "El renderizado ha tardado demasiado") from exc
+            output = workdir / "out.pdf"
+            if not output.is_file():
+                raise HTTPException(422, "No se ha podido generar el PDF")
+            if output.stat().st_size > MAX_PNG_BYTES:
+                raise HTTPException(413, "El PDF resultante es demasiado grande")
+            return output.read_bytes()
+    finally:
+        _slots.release()

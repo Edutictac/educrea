@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import ProjectFile, User
 from ..security import current_user
-from ..services import assets, audios, converter, materials, render, scorm
+from ..services import assets, audios, converter, materials, render, scorm, worksheet
 from .files import file_for_owner
 from .projects import project_for_owner
 
@@ -32,6 +32,10 @@ def project_language(db: Session, project_id: UUID) -> str:
     return {"ca": "ca", "va": "ca-ES-valencia", "en": "en", "es": "es"}.get(value, "es")
 
 
+def is_worksheet(file: ProjectFile) -> bool:
+    return file.path.lower() == "ficha.md"
+
+
 def download_name(value: str, extension: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "-", value).strip("-.")[:80] + extension
 
@@ -46,6 +50,9 @@ def attachment(content: bytes | str, media_type: str, filename: str) -> Response
 def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_user),
                 db: Session = Depends(get_db)) -> dict:
     file = markdown_for_owner(db, project_id, file_id, user)
+    if is_worksheet(file):
+        html = worksheet.worksheet_body(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id))
+        return {"html": html, "title": materials.title_of(file.path, file.content), "version": file.version, "style": worksheet.STYLE}
     return {"html": materials.render_markdown(file.content, assets.assets_for(db, project_id)), "title": materials.title_of(file.path, file.content),
             "version": file.version}
 
@@ -54,6 +61,9 @@ def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_us
 def export_file_html(project_id: UUID, file_id: UUID, user: User = Depends(current_user),
                      db: Session = Depends(get_db)) -> Response:
     file = markdown_for_owner(db, project_id, file_id, user)
+    if is_worksheet(file):
+        return attachment(worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id)),
+                          "text/html; charset=utf-8", download_name("ficha", ".html"))
     return attachment(materials.export_html(file.path, file.content, lang=project_language(db, project_id), assets=assets.assets_for(db, project_id)), "text/html; charset=utf-8",
                       download_name(file.path.rsplit(".", 1)[0], ".html"))
 
@@ -76,6 +86,9 @@ def export_file_converted(project_id: UUID, file_id: UUID, fmt: str, user: User 
     if fmt not in converter.FORMATS:
         raise HTTPException(404, "Formato no encontrado")
     file = markdown_for_owner(db, project_id, file_id, user)
+    if fmt == "pdf" and is_worksheet(file):
+        document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id))
+        return attachment(render.render_pdf(document), "application/pdf", download_name("ficha", ".pdf"))
     data = converter.convert(file.content, materials.title_of(file.path, file.content), fmt,
                              assets.assets_for(db, project_id))
     return attachment(data, converter.FORMATS[fmt][1], download_name(file.path.rsplit(".", 1)[0], f".{fmt}"))

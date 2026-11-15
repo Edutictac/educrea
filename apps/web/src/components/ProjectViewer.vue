@@ -65,8 +65,8 @@ async function render() {
   if (/\.md$/i.test(item.path)) {
     const response = await fetch(`/api/projects/${props.projectId}/files/${item.id}/render`, { credentials: 'same-origin' })
     if (!response.ok) throw apiError(((await response.json().catch(() => ({}))) as { detail?: string }).detail ?? t('error'))
-    const data = await response.json() as { html: string }
-    doc.value = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>${DOCUMENT_STYLE}</style>${data.html}`
+    const data = await response.json() as { html: string; style?: string }
+    doc.value = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>${data.style ?? DOCUMENT_STYLE}</style>${data.html}`
     kind.value = 'document'
   } else {
     const contents = Object.fromEntries(await Promise.all(files.items.map(async entry =>

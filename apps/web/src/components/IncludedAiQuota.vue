@@ -33,6 +33,7 @@ onUnmounted(() => window.removeEventListener('educrea-ai-usage', refresh))
         <progress :value="percent" max="100" style="width: 100%">{{ percent }} %</progress>
       </label>
       <p>{{ remainingPercent }} % {{ t('includedAvailable') }} · {{ t('includedRenews') }} {{ renewal }}.</p>
+      <p v-if="status.images?.credits_per_image" class="hint">{{ t('quotaImagesFaster').replace('{credits}', String(status.images.credits_per_image)).replace('{n}', String(status.images.available_remaining ?? status.images.remaining)) }}</p>
       <p v-if="!status.remaining_credits">{{ t('includedExhausted') }}</p>
       <p v-else-if="!status.available">{{ t('includedPaused') }}</p>
     </template>

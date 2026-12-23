@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { illustrationTarget, templateIllustrable } from './illustrations'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_PICTOGRAMS, illustrationTarget, pictogramsFor, savePicked, templateIllustrable, togglePick } from './illustrations'
 
 describe('illustrations', () => {
   it('targets the file that holds the content, like the API', () => {
@@ -40,5 +40,57 @@ describe('api errors in Valencian', () => {
       .toBe('Configura una IA gratuïta perquè puga descriure les il·lustracions')
     expect(apiMessage('Mensaje desconocido')).toBe('Mensaje desconocido')
     locale.value = previous
+  })
+})
+
+describe('pictograms first', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const item = (id: number, source = 'arasaac') => ({ key: `${source}:${id}`, source, title: String(id), raw: { provider: source, id } }) as never
+
+  it('combines pictograms in the order they are picked and replaces any other image', () => {
+    let picked = togglePick(togglePick([], item(1)), item(2))
+    expect(picked.map(known => known.key)).toEqual(['arasaac:1', 'arasaac:2'])
+    expect(togglePick(picked, item(1)).map(known => known.key)).toEqual(['arasaac:2'])
+    expect(togglePick(picked, item(9, 'wikimedia')).map(known => known.key)).toEqual(['wikimedia:9'])
+    expect(togglePick([item(9, 'wikimedia')], item(1)).map(known => known.key)).toEqual(['arasaac:1'])
+    for (const id of [3, 4, 5]) picked = togglePick(picked, item(id))
+    expect(picked).toHaveLength(MAX_PICTOGRAMS)
+  })
+
+  it('looks up every word, preselects the first result of each and survives a failing search', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const q = new URL(url, 'http://x').searchParams.get('q')
+      if (q === 'falla') return new Response('{}', { status: 502 })
+      const base = q === 'regar' ? 10 : 20
+      return new Response(JSON.stringify({ items: [0, 1, 2, 3, 4, 5].map(n => ({ provider: 'arasaac', id: base + n, title: q, keywords: [] })) }))
+    }))
+    const found = await pictogramsFor(['regar', 'falla', 'planta'], 'va')
+    expect(found.picked.map(known => known.key)).toEqual(['arasaac:10', 'arasaac:20'])
+    expect(found.options).toHaveLength(8)
+  })
+
+  it('prefers the exact word and falls back to its Spanish equivalent', async () => {
+    const results: Record<string, [number, string][]> = {
+      'ca:tomaca': [[1, 'pa amb tomàquet']], 'es:tomate': [[2, 'salsa de tomate'], [3, 'tomate']], 'ca:sol': [[4, 'solar'], [5, 'Sol']], 'ca:xiqueta': [], 'es:niña': [[6, 'niña']] }
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const params = new URL(url, 'http://x').searchParams
+      const key = `${params.get('language') === 'es' ? 'es' : 'ca'}:${params.get('q')}`
+      asked.push(key)
+      return new Response(JSON.stringify({ items: (results[key] ?? []).map(([id, title]) => ({ provider: 'arasaac', id, title, keywords: [] })) }))
+    }))
+    const found = await pictogramsFor(['xiqueta=niña', 'tomaca=tomate', 'sol=sol'], 'va')
+    expect(found.picked.map(known => known.key)).toEqual(['arasaac:6', 'arasaac:3', 'arasaac:5'])
+    expect(asked).not.toContain('es:sol')
+  })
+
+  it('saves a strip in one call and reuses an image the project already has', async () => {
+    const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ path: 'imagenes/tira.png' })))
+    vi.stubGlobal('fetch', fetcher)
+    expect(await savePicked('p', [item(1), item(2)], 'alt', true, 'c')).toBe('imagenes/tira.png')
+    expect(fetcher.mock.calls[0][0]).toContain('/assets/pictogram-strip')
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ ids: [1, 2], alt: 'alt', arrows: true })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'Esta imagen ya está en el proyecto como imagenes/arasaac-1.png' }), { status: 409 })))
+    expect(await savePicked('p', [item(1)], 'alt', false, 'c')).toBe('imagenes/arasaac-1.png')
   })
 })

@@ -503,8 +503,9 @@ if __name__ == "__main__":
 
 # --- Images with IA EduCrea -------------------------------------------------------------------------------------
 # Invited accounts generate images with the institutional Gemini key. Each image has a fixed catalog price borne by
-# EduCrea and recorded in AiUsage (mode «included», task_type «image», zero credits); spend is bounded by a weekly
-# count per account and a daily count for the whole installation.
+# EduCrea and recorded in AiUsage (mode «included», task_type «image»); spend is bounded by a weekly count per account
+# and a daily count for the whole installation. A useful image also takes `included_image_credits` from the account's
+# credits: it uses the quota up much faster than text, and the interface says so before generating.
 
 def week_window(now):
     start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=now.weekday())
@@ -588,8 +589,16 @@ def image_status(db, user_id):
     today = now_utc().replace(hour=0, minute=0, second=0, microsecond=0)
     available = (min(remaining, max(0, global_daily_limit - len(_image_rows(db, today))))
                  if global_daily_limit else remaining)
-    return {"model": model, "weekly_limit": weekly_limit, "used": used,
+    per_image = get_settings().included_image_credits
+    if per_image:
+        available = min(available, max(0, _credits_left(db, user_id)) // per_image)
+    return {"credits_per_image": per_image, "model": model, "weekly_limit": weekly_limit, "used": used,
             "remaining": remaining, "available_remaining": available, "renews_at": end.isoformat()}
+
+
+def _credits_left(db, user_id):
+    _, start, end, limit = quota_window(now_utc())
+    return limit - sum(map(ledger_credits, quota_rows(db, user_id, start, end)))
 
 
 def reserve_image(db, user_id, model, maximum_cost):
@@ -616,9 +625,12 @@ def reserve_image(db, user_id, model, maximum_cost):
                 len(_image_rows(db, today)) >= global_daily_limit:
             raise HTTPException(429, "IA EduCrea ha alcanzado hoy su límite de imágenes de la beta. "
                                      "Inténtalo mañana o usa tu propia clave de Gemini.")
+        if s.included_image_credits > _credits_left(db, user_id):
+            raise HTTPException(429, "No te quedan créditos de IA EduCrea suficientes para generar una imagen. "
+                                     "Usa un pictograma o una imagen de los bancos libres, que no gastan créditos.")
         entry = AiUsage(user_id=user_id, provider="gemini", model=model, mode="included", request_id=uuid4(),
-                        period_key=key, reserved_credits=0, credits_per_usd=s.free_ai_credits_per_usd,
-                        minimum_credits=0, task_type=IMAGE_TASK, reserved_tokens=0,
+                        period_key=key, reserved_credits=s.included_image_credits,
+                        credits_per_usd=s.free_ai_credits_per_usd, minimum_credits=s.included_image_credits, task_type=IMAGE_TASK, reserved_tokens=0,
                         reserved_cost_microusd=maximum_cost, status="reserved", created_at=now)
         db.add(entry)
         db.flush()
@@ -639,7 +651,7 @@ def reconcile_image(db, identifier, cost_microusd, *, useful):
             db.rollback()
             return
         item.actual_cost_microusd = cost_microusd
-        item.actual_credits = 0
+        item.actual_credits = item.reserved_credits if useful else 0
         item.actual_tokens = 0
         item.status = "completed" if useful else "failed"
         item.finished_at = now_utc()

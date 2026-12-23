@@ -15,7 +15,7 @@ export interface ImageModel {
 
 // Images with IA EduCrea for invited accounts: institutional key, weekly count, nothing to pay.
 export interface IncludedImages { model: string; weekly_limit: number; used: number; remaining: number;
-  available_remaining?: number; renews_at: string }
+  available_remaining?: number; credits_per_image?: number; renews_at: string }
 export interface ImageModels {
   configured: boolean
   own_key?: boolean

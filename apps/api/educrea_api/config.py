@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     included_image_model: str = ""
     included_images_weekly_limit: int = Field(default=10, ge=0)
     included_images_global_daily_limit: int = Field(default=50, ge=0)
+    # Credits an AI image takes from the account's text quota, so that free pictograms stay the first choice.
+    included_image_credits: int = Field(default=5, ge=0)
     # BYOK video generation. Admin-approved models and per-second prices; empty by default.
     video_models_json: str = "{}"
     ai_daily_video_requests: int = Field(default=10, gt=0)

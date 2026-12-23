@@ -293,3 +293,23 @@ def test_met_search_keeps_public_domain_with_images_and_imports(client: TestClie
     assert created.status_code == 201, created.text
     assert created.json()["path"].startswith("imagenes/met-552027")
     assert "The Met" in created.json()["credit"]
+
+
+def test_pictogram_strip_joins_several_pictograms_with_credit(client: TestClient, monkeypatch):
+    import io
+    from PIL import Image
+    install(monkeypatch, images_ok)
+    headers, project_id = setup_user(client)
+    route = f"/api/projects/{project_id}/assets/pictogram-strip"
+    sizes = []
+    for arrows in (False, True):
+        response = client.post(route, headers=headers, json={"ids": [2249, 6964, 2249], "alt": "Una niña riega", "arrows": arrows})
+        assert response.status_code == 201, response.text
+        asset = response.json()
+        assert "2249, 6964" in asset["credit"] and "CC BY-NC-SA 4.0" in asset["credit"] and asset["alt"] == "Una niña riega"
+        sizes.append(Image.open(io.BytesIO(client.get(f"/api/projects/{project_id}/assets/{asset['id']}/content").content)).size)
+    assert sizes[0][0] > 3 * sizes[0][1] and sizes[1][0] > sizes[0][0]
+    again = client.post(route, headers=headers, json={"ids": [2249, 6964, 2249], "alt": "Otra"})
+    assert again.status_code == 409 and "imagenes/tira-arasaac-2249-6964-2249.png" in again.json()["detail"]
+    for ids in ([2249], [1, 2, 3, 4, 5]):
+        assert client.post(route, headers=headers, json={"ids": ids, "alt": "x"}).status_code == 422

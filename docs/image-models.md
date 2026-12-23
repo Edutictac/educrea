@@ -53,26 +53,35 @@ EDUCREA_INCLUDED_IMAGES_GLOBAL_DAILY_LIMIT=50               # toda la instalaci�
 - Hace falta que el proyecto de Google de la clave institucional tenga **facturación activa**: el nivel gratuito responde 429 a los modelos de imagen.
 - Los dos límites anteriores son los **valores por defecto del entorno**. La persona administradora puede subirlos o bajarlos sin reiniciar desde «Administración de la beta»: `GET`/`PUT /api/admin/beta/image-limits` guardan el cambio en la tabla `included_ai_limits` y ese valor prevalece sobre el entorno. Un `0` por docente deja a las cuentas sin imágenes; un `0` en el total desactiva el tope diario global. La acción queda en `beta_admin_audit`.
 - Se usa primero IA EduCrea, como con el texto. Cuando se agotan las imágenes de la semana, se usa la clave propia del docente si la tiene, y en ese caso se pide de nuevo la confirmación del coste.
-- La contabilidad va en `AiUsage` con `mode=included` y `task_type=image`: precio fijo del catálogo como coste institucional y 0 créditos. Las imágenes no gastan créditos de texto ni cuentan para los límites por minuto, hora y día del texto, pero comparten la regla de una sola generación en curso por cuenta.
+- La contabilidad va en `AiUsage` con `mode=included` y `task_type=image`: precio fijo del catálogo como coste institucional y `EDUCREA_INCLUDED_IMAGE_CREDITS` créditos. Las imágenes no cuentan para los límites por minuto, hora y día del texto, pero comparten la regla de una sola generación en curso por cuenta.
 - Un rechazo claro del proveedor libera la plaza. Un timeout o una respuesta ilegible, que Google puede haber facturado, sigue contando.
 - La API nunca devuelve la clave institucional. `GET /api/ai/images/models` añade `own_key` e `included` (modelo, límite semanal, usadas, restantes y renovación). Con IA EduCrea, la interfaz no pide confirmar el coste.
 
-## Ilustraciones en lote
+## Ilustrar este recurso: primero pictogramas
 
-Para no generar las imágenes una a una, hay dos accesos que encadenan todo el proceso con una sola confirmación del coste máximo total (número de imágenes × coste máximo por imagen):
+Panel del modo docente para fichas, situaciones de aprendizaje, infografías y plantillas con campo `image`:
 
-- **Al crear el recurso** (creación guiada, paso 2): de 0 a 10 ilustraciones y un estilo (plana, acuarela, realista o para colorear). Disponible en infografías, fichas y plantillas cuyos datos tienen campo `image`. No está disponible en sopa de letras, crucigrama ni escucha, que no tienen ese campo: el catálogo de plantillas lo indica con `illustrable`. La primera versión recibe la orden de colocar todas las imágenes (marca `illustrations` del encargo).
-- **«Ilustrar este recurso con IA»**, en el modo docente de un recurso ya creado (infografía, ficha, situación de aprendizaje o plantilla con imágenes). La IA gratuita lee el encargo **y el contenido actual** (sin etiquetas, estilos ni SVG, máximo 6000 caracteres) y escribe una descripción y un texto alternativo por imagen. Luego se generan y se guardan en la biblioteca. Al final, una propuesta aplicada las coloca en su sitio, con historial y «Deshacer». En las infografías se insertan como `<img class="ilustracion">` dentro de su bloque; en las fichas y situaciones, como `![alt](ruta)`; y en las plantillas, en el campo `image`.
+1. La IA de texto lee el encargo y el contenido, y propone de 1 a 10 ideas. Cada una trae texto alternativo, de 1 a 3
+   palabras para buscar (con su equivalente en castellano) y una descripción de reserva.
+2. EduCrea busca esas palabras en **ARASAAC** y deja marcada la mejor de cada una. El docente puede combinar hasta 4
+   pictogramas en una tira, con o sin flechas, o buscar en cualquiera de los bancos libres. No gasta cuota de imágenes.
+3. **Generar con IA es la última opción** y se pide imagen a imagen, con el coste en créditos a la vista. Desde este
+   panel solo se usa IA EduCrea: nunca se cobra a la clave propia del docente.
+4. Las imágenes elegidas se guardan con su crédito y una propuesta las coloca, con historial y «Deshacer».
 
-Las imágenes se generan **una tras otra**, no en paralelo: las cuotas solo admiten una generación en curso por usuario. Si una falla, las demás siguen adelante. Si falla la colocación, las imágenes ya generadas quedan en «Imágenes del proyecto».
+Las tiras son adaptaciones de ARASAAC: conservan CC BY-NC-SA 4.0 y el crédito cita cada pictograma. No se envían
+pictogramas a ningún generador de imágenes. No se genera una infografía entera como imagen: el texto sale con errores,
+no se puede editar y no es accesible.
 
-No se genera la infografía entera como una sola imagen: el texto dentro de las imágenes generadas sale con errores, no se puede editar y no es accesible.
+Cada imagen generada gasta `EDUCREA_INCLUDED_IMAGE_CREDITS` créditos (5 por defecto) de la cuota de texto, además de
+contar en los límites semanal y diario de imágenes. Un rechazo del proveedor devuelve los créditos.
 
 ## Endpoints
 
 - `GET /api/ai/images/models`: modelos habilitados, precio, si hay clave y presupuesto mensual.
 - `POST /api/projects/{id}/ai/images/estimate`: coste máximo y huella.
 - `POST /api/projects/{id}/ai/images`: genera y devuelve la imagen para previsualización. Exige sesión, CSRF, propiedad del proyecto, presupuesto, confirmación y aceptación de derechos.
+- `POST /api/projects/{id}/assets/pictogram-strip`: `{ids, alt, arrows}`; une de 2 a 4 pictogramas de ARASAAC, sin IA.
 - `POST /api/projects/{id}/ai/illustrations/prompts`: `{count, style, from_content}`. La IA gratuita escribe las descripciones; no tiene coste de imagen.
 - `POST /api/projects/{id}/ai/illustrations/place/stream`: `{paths, provider?, model?}`. Es una propuesta en streaming que coloca imágenes ya guardadas en la biblioteca. Rechaza rutas que no existen (422) y tipos de recurso sin imágenes (409).
 

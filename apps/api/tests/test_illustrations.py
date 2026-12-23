@@ -10,7 +10,6 @@ from educrea_api.services.ai.providers.base import ProviderChunk, ProviderError,
 from educrea_api.services.ai.providers.gemini import get_gemini_provider
 from test_ai import setup_user
 
-pytestmark = pytest.mark.skip(reason="Generación de imagen y vídeo desactivada en esta iteración; el código se conserva para reactivarla.")
 
 
 BRIEF = {"title": "El ciclo del agua", "language": "es", "level": "primaria",
@@ -195,3 +194,17 @@ def test_invited_account_without_own_ai_describes_with_ia_educrea(client: TestCl
     assert response.status_code == 200, response.text
     assert len(response.json()) == 2
     assert client.get("/api/ai/included").json()["credits_used"] > 0
+
+
+def test_ideas_bring_single_words_to_search_in_the_free_banks(client: TestClient):
+    headers, project_id = project_with_brief(client)
+    text = json.dumps({"summary": "s", "changes": [
+        {"path": "ilustracion-1", "content": "ALT: Una niña riega\nBUSCAR: niña | regar | Regar | planta | sol\nPROMPT: Una niña riega una planta"},
+        {"path": "ilustracion-2", "content": "ALT: Una nube\nPROMPT: Una nube gris sobre un lago"}]})
+    stub = Stub(text)
+    app.dependency_overrides[get_gemini_provider] = lambda: stub
+    items = client.post(f"/api/projects/{project_id}/ai/illustrations/prompts", headers=headers, json={"count": 2}).json()
+    assert [item["terms"] for item in items] == [["niña", "regar", "planta"], []]
+    assert "BUSCAR" in stub.prompts[0] and "xiqueta=niña" not in stub.prompts[0]
+    assert "xiqueta=niña" in illustrations.instruction({**BRIEF, "language": "va", "kind": "ficha"}, 1)
+    assert illustrations.search_terms("xiqueta=niña | regar= | =sol") == ["xiqueta=niña", "regar"]

@@ -75,6 +75,8 @@ const valencian: Record<string, string> = {
   'La imagen generada supera el tamaño máximo de la biblioteca': 'La imatge generada supera la mida màxima de la biblioteca',
   'Modelo de imagen no habilitado': 'Model d’imatge no habilitat',
   'Has usado todas las imágenes de IA EduCrea de esta semana. Se renuevan el lunes. Puedes usar tu propia clave de Gemini.': 'Has gastat totes les imatges d’IA EduCrea d’esta setmana. Es renoven dilluns. Pots usar la teua pròpia clau de Gemini.',
+  'No te quedan créditos de IA EduCrea suficientes para generar una imagen. Usa un pictograma o una imagen de los bancos libres, que no gastan créditos.': 'No et queden crèdits d’IA EduCrea suficients per a generar una imatge. Usa un pictograma o una imatge dels bancs lliures, que no gasten crèdits.',
+  'ARASAAC ha devuelto una imagen no válida': 'ARASAAC ha tornat una imatge no vàlida',
   'IA EduCrea ha alcanzado hoy su límite de imágenes de la beta. Inténtalo mañana o usa tu propia clave de Gemini.': 'IA EduCrea ha arribat hui al seu límit d’imatges de la beta. Torna-ho a provar demà o usa la teua pròpia clau de Gemini.',
   'Presupuesto mensual insuficiente': 'Pressupost mensual insuficient',
   'Sesión no válida': 'Sessió no vàlida',

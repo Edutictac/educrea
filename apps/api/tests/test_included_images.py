@@ -14,7 +14,6 @@ from conftest import engine
 from test_images import CATALOG, MODEL, StubImage
 from test_included_ai import account
 
-pytestmark = pytest.mark.skip(reason="Generación de imagen y vídeo desactivada en esta iteración; el código se conserva para reactivarla.")
 
 
 PROMPT = {"prompt": "Un laúd medieval", "model": MODEL, "aspect_ratio": "1:1",
@@ -24,7 +23,7 @@ PROMPT = {"prompt": "Un laúd medieval", "model": MODEL, "aspect_ratio": "1:1",
 @pytest.fixture
 def settings(monkeypatch):
     s = Settings(image_models_json=CATALOG, included_images_enabled=True, included_image_model=MODEL,
-                 included_images_weekly_limit=2, included_images_global_daily_limit=10,
+                 included_image_credits=10, included_images_weekly_limit=2, included_images_global_daily_limit=10,
                  gemini_api_key=SecretStr("institutional-gemini-test"))
     monkeypatch.setattr(included, "get_settings", lambda: s)
     monkeypatch.setattr(image_service, "get_settings", lambda: s)
@@ -53,8 +52,9 @@ def test_invited_account_generates_with_the_institutional_key_and_weekly_quota(c
     with Session(engine) as db:
         rows = list(db.scalars(select(AiUsage).where(AiUsage.user_id == user_id)))
         assert {(r.mode, r.task_type, r.status) for r in rows} == {("included", "image", "completed")}
-        assert all(r.actual_credits == 0 and r.actual_cost_microusd > 0 for r in rows)
-    # Images never use the teacher's credits nor the personal budget.
+        assert all(r.actual_credits == 10 and r.actual_cost_microusd > 0 for r in rows)
+    assert client.get("/api/ai/included").json()["monthly_credits_used"] == 20
+    # Images never use the personal budget.
     assert client.get("/api/ai/budget").json()["spent_or_reserved_microusd"] == 0
 
 
@@ -132,3 +132,24 @@ def test_admin_override_replaces_the_environment_image_quota(client: TestClient,
     assert client.post(route, headers=headers, json=PROMPT).status_code == 200
     blocked = client.post(route, headers=headers, json=PROMPT)
     assert blocked.status_code == 429 and "semana" in blocked.json()["detail"]
+
+
+def test_an_image_needs_enough_credits_and_a_failed_one_gives_them_back(client: TestClient, settings):
+    headers, project, _ = account(client)
+    settings.free_ai_weekly_credits = 15
+    route = f"/api/projects/{project}/ai/images"
+    images = client.get("/api/ai/included").json()["images"]
+    assert images["credits_per_image"] == 10 and images["available_remaining"] == 1 and images["remaining"] == 2
+
+    class Failing:
+        async def generate(self, *_args, **_kwargs):
+            raise ProviderError("cuota", 429)
+
+    app.dependency_overrides[get_gemini_image_provider] = lambda: Failing()
+    client.post(route, headers=headers, json=PROMPT)
+    assert client.get("/api/ai/included").json()["credits_used"] == 0
+    app.dependency_overrides[get_gemini_image_provider] = lambda: StubImage()
+    assert client.post(route, headers=headers, json=PROMPT).status_code == 200
+    assert client.get("/api/ai/included").json()["credits_used"] == 10
+    blocked = client.post(route, headers=headers, json=PROMPT)
+    assert blocked.status_code == 429 and "bancos libres" in blocked.json()["detail"]

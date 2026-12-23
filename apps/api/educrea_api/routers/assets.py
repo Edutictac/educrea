@@ -10,7 +10,7 @@ from ..db import get_db
 from ..models import ProjectAsset, User
 from ..security import current_user, require_csrf
 from ..services import assets as service
-from ..services import image_banks
+from ..services import image_banks, pictograms
 from .projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}/assets", tags=["assets"])
@@ -36,6 +36,12 @@ class BankImport(BaseModel):
     id: int | str
     alt: str = Field(min_length=1, max_length=300)
     credit: str = Field(default="", max_length=300)
+
+
+class PictogramStrip(BaseModel):
+    ids: list[int] = Field(min_length=2, max_length=pictograms.MAX_PICTOGRAMS)
+    alt: str = Field(min_length=1, max_length=300)
+    arrows: bool = False
 
 
 def asset_for_owner(db: Session, project_id: UUID, asset_id: UUID, user_id: UUID) -> ProjectAsset:
@@ -72,6 +78,16 @@ def import_from_bank(project_id: UUID, data: BankImport, user: User = Depends(re
     project_for_owner(db, project_id, user.id)
     image, filename, credit = image_banks.import_asset(data.provider, data.id)
     return service.add(db, project_id, filename, image, data.alt, data.credit.strip() or credit)
+
+
+@router.post("/pictogram-strip", response_model=AssetOut, status_code=201)
+def import_pictogram_strip(project_id: UUID, data: PictogramStrip, user: User = Depends(require_csrf),
+                           db: Session = Depends(get_db)) -> ProjectAsset:
+    """Several ARASAAC pictograms side by side, as one image that tells an idea or a sequence. No AI involved."""
+    project_for_owner(db, project_id, user.id)
+    images = [image_banks.import_asset(image_banks.ARASAAC, identifier)[0] for identifier in data.ids]
+    return service.add(db, project_id, pictograms.filename(data.ids), pictograms.strip(images, data.arrows),
+                       data.alt, pictograms.credit(data.ids))
 
 
 @router.get("/{asset_id}/content")

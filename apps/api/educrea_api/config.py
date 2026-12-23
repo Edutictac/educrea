@@ -1,3 +1,4 @@
+from datetime import date
 from functools import lru_cache
 import os
 from pathlib import Path
@@ -7,9 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    @field_validator("free_ai_weekly_credits", mode="before")
+    @field_validator("free_ai_weekly_credits", "azure_budget_start", "azure_budget_end", mode="before")
     @classmethod
-    def optional_weekly_credits(cls, value):
+    def optional_blank(cls, value):
         return None if value == "" else value
 
     database_url: str = "postgresql+psycopg://educrea:educrea@localhost:5432/educrea"
@@ -72,6 +73,21 @@ class Settings(BaseSettings):
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_input_cost_per_million: str = "0"
     deepseek_output_cost_per_million: str = "0"
+    # Institutional Azure (Microsoft Foundry / Azure OpenAI, v1 API). `azure_model` is the deployment name.
+    # Closed by default: it also needs a total budget and the dates in which that budget may be spent.
+    azure_enabled: bool = True
+    azure_api_key: SecretStr | None = None
+    azure_model: str = ""
+    azure_base_url: str = ""
+    azure_input_cost_per_million: str = "0"
+    azure_output_cost_per_million: str = "0"
+    azure_reasoning_effort: str = ""
+    # Hard ceiling over the whole period (not monthly); the end date is exclusive. Azure budgets only send alerts.
+    azure_total_budget_usd: str = "0"
+    azure_budget_start: date | None = None
+    azure_budget_end: date | None = None
+    # Optional: serve the request with institutional Gemini when Azure is out of budget, expired or saturated.
+    free_ai_azure_fallback_to_gemini: bool = False
     # Institutional Gemini for the beta: free tier only, so rates must stay at zero and limits are request-based.
     gemini_enabled: bool = True
     gemini_api_key: SecretStr | None = None
@@ -125,7 +141,7 @@ def get_settings() -> Settings:
     oidc_secret_file = os.environ.get("EDUCREA_OIDC_CLIENT_SECRET_FILE")
     if oidc_secret_file:
         overrides["oidc_client_secret"] = Path(oidc_secret_file).read_text().strip()
-    for name in ("gemini_api_key", "qwen_api_key", "deepseek_api_key", "smtp_password", "stripe_secret_key", "stripe_webhook_secret"):
+    for name in ("gemini_api_key", "qwen_api_key", "deepseek_api_key", "azure_api_key", "smtp_password", "stripe_secret_key", "stripe_webhook_secret"):
         path = os.environ.get(f"EDUCREA_{name.upper()}_FILE")
         if path:
             overrides[name] = Path(path).read_text().strip()

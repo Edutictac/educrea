@@ -7,7 +7,7 @@ import { locale, t } from '../i18n'
 import { choiceBody } from '../services/aiChoice'
 import { includedStatus, type IncludedStatus } from '../services/ai'
 import type { GeneratedImage } from '../services/images'
-import { MAX_ILLUSTRATIONS, generateForIdea, illustrationPrompts, illustrationTarget, pictogramsFor, placeIllustrations,
+import { MAX_ILLUSTRATIONS, generateForIdea, illustrationPrompts, illustrationTarget, pictogramsForIdeas, placeIllustrations,
   saveGenerated, savePicked, togglePick, type IllustrationStyle } from '../services/illustrations'
 import { SOURCES, searchSource, type HubItem, type SearchLanguage, type SourceId } from '../services/rebostHub'
 import { useAuthStore } from '../stores/auth'
@@ -57,11 +57,9 @@ async function propose() {
   try {
     const prompts = await illustrationPrompts(props.projectId, count.value, style, auth.csrf, true)
     progress.value = t('illustrateSearching')
-    ideas.value = await Promise.all(prompts.map(async item => {
-      const found = await pictogramsFor(item.terms ?? [], language.value)
-      return { alt: item.alt, prompt: item.prompt, word: '', source: 'arasaac' as SourceId, ...found, arrows: false,
-        searched: true, generated: null, saved: '', error: '' }
-    }))
+    const found = await pictogramsForIdeas(prompts.map(item => item.terms ?? []), language.value)
+    ideas.value = prompts.map((item, index) => ({ alt: item.alt, prompt: item.prompt, word: '', source: 'arasaac' as SourceId,
+      ...found[index], arrows: false, searched: true, generated: null, saved: '', error: '' }))
   } catch (cause) { error.value = message(cause) }
   finally { busy.value = false; progress.value = ''; await refresh() }
 }

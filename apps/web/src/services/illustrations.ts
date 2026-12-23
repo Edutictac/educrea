@@ -55,35 +55,84 @@ const PER_TERM = 4
 
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
-/** Results for one word, exact matches first. A word can mean several things («terra» is soil, but also floor), so the
- * pictograms that match in both languages come before the rest. */
-async function lookUp(term: string, language: SearchLanguage): Promise<HubItem[]> {
+interface Found { item: HubItem; sure: boolean }
+
+/** Results for one word: exact matches (`sure` when they match in both languages: «terra» is soil, but also floor) and
+ * the rest. */
+async function lookUp(term: string, language: SearchLanguage): Promise<{ exact: Found[]; rest: Found[] }> {
   const [word, spanish] = term.split('=')
   const search = async (query: string, lang: SearchLanguage) => {
     const items = (await searchImageBank('arasaac', query, lang)).items.map(fromBank)
     const exact = items.filter(item => plain(item.title) === plain(query))
     return { exact, rest: items.filter(item => !exact.includes(item)) }
   }
+  const found = (items: HubItem[], sure = false): Found[] => items.map(item => ({ item, sure }))
   const own = await search(word, language).catch(cause => { if (spanish) return { exact: [], rest: [] }; throw cause })
-  if (!spanish || language === 'es') return [...own.exact, ...own.rest]
+  if (!spanish || language === 'es') return { exact: found(own.exact), rest: found(own.rest) }
   const other = await search(spanish, 'es').catch(() => ({ exact: [], rest: [] }))
   const both = own.exact.filter(item => other.exact.some(known => known.key === item.key))
-  return [...both, ...own.exact, ...other.exact, ...own.rest, ...other.rest]
+  return { exact: unique([...found(both, true), ...found(own.exact), ...found(other.exact)]),
+    rest: unique([...found(own.rest.slice(0, CANDIDATES)), ...found(other.rest.slice(0, CANDIDATES))]) }
 }
 
-/** Pictograms for each word of an idea, plus the best one of each word already picked, in reading order. */
-export async function pictogramsFor(terms: string[], language: SearchLanguage): Promise<{ options: HubItem[]; picked: HubItem[] }> {
+const unique = (list: Found[]): Found[] =>
+  list.filter((entry, index) => list.findIndex(other => other.item.key === entry.item.key) === index)
+
+const CANDIDATES = 8
+const PROFILE = 6
+/** How much better a pictogram must fit the topic to go before the bank's own order, or before a sure match. */
+const MARGIN = 0.15
+/** Tags that say how a word is used, not what it is about. */
+const GENERIC = /core vocabulary|verb|communication|language|adjective/
+
+const topicsOf = ({ item }: Found): string[] =>
+  [...new Set(item.raw.topics ?? [])].filter(topic => !GENERIC.test(topic))
+
+/** Puts first the sense that fits the other words of the resource: next to «teclado», «ratón» is hardware and not an
+ * animal. Every other word votes with the topics of its own candidates, whatever its sense turns out to be. */
+function byContext(candidates: Found[], others: Map<string, number>[]): Found[] {
+  if (candidates.length < 2 || !others.length) return candidates
+  const scores = candidates.slice(0, CANDIDATES).map((found, index) => {
+    const topics = topicsOf(found)
+    const shared = topics.reduce((sum, topic) => sum + others.reduce((votes, other) => votes + (other.get(topic) ?? 0), 0), 0)
+    return shared / Math.sqrt(topics.length + 1) / others.length - (index ? MARGIN : 0) - (found.sure ? 0 : MARGIN)
+  })
+  const best = candidates[scores.indexOf(Math.max(...scores))]
+  return [best, ...candidates.filter(found => found !== best)]
+}
+
+function profile(candidates: Found[]): Map<string, number> {
+  const votes = new Map<string, number>()
+  const voters = candidates.slice(0, PROFILE)
+  for (const voter of voters) for (const topic of topicsOf(voter)) votes.set(topic, (votes.get(topic) ?? 0) + 1 / voters.length)
+  return votes
+}
+
+export interface FoundPictograms { options: HubItem[]; picked: HubItem[] }
+
+/** Pictograms for each word of every idea, plus the best one of each word already picked, in reading order. All the
+ * ideas are looked up together because the words of one help to understand the words of the others. */
+export async function pictogramsForIdeas(ideas: string[][], language: SearchLanguage): Promise<FoundPictograms[]> {
+  const terms = [...new Set(ideas.flat())]
   const settled = await Promise.allSettled(terms.map(term => lookUp(term, language)))
-  const options: HubItem[] = []
-  const picked: HubItem[] = []
-  for (const outcome of settled) {
-    if (outcome.status === 'rejected') continue
-    const found = outcome.value.filter((item, index, all) => !options.some(known => known.key === item.key)
-      && all.findIndex(other => other.key === item.key) === index)
-    if (found.length) picked.push(found[0])
-    options.push(...found.slice(0, PER_TERM))
-  }
-  return { options, picked: picked.slice(0, MAX_PICTOGRAMS) }
+  const candidates = new Map(settled.flatMap((outcome, index) => outcome.status === 'fulfilled' ? [[terms[index], outcome.value] as const] : []))
+  // Loose matches count only when there is no exact one.
+  const main = (term: string) => { const found = candidates.get(term); return found ? found.exact.length ? found.exact : found.rest : [] }
+  const profiles = new Map(terms.map(term => [term, profile(main(term))]))
+  const ranked = new Map(terms.map(term => {
+    const best = byContext(main(term), terms.filter(other => other !== term).map(other => profiles.get(other)!))
+    return [term, unique([...best, ...(candidates.get(term)?.rest ?? [])]).map(found => found.item)]
+  }))
+  return ideas.map(words => {
+    const options: HubItem[] = []
+    const picked: HubItem[] = []
+    for (const word of words) {
+      const found = ranked.get(word)!.filter(item => !options.some(known => known.key === item.key))
+      if (found.length) picked.push(found[0])
+      options.push(...found.slice(0, PER_TERM))
+    }
+    return { options, picked: picked.slice(0, MAX_PICTOGRAMS) }
+  })
 }
 
 /** Pictograms add up into a strip, in the order they are picked; any other image replaces the choice. */

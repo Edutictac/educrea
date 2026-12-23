@@ -33,7 +33,8 @@ def clear_bank_caches():
 
 def search_ok(request: httpx.Request) -> httpx.Response:
     if request.url.path.endswith("/pictograms/ca/search/casa"):
-        return httpx.Response(200, json=[{"_id": 2249, "keywords": [{"keyword": "casa"}, {"keyword": "edificio"}]}])
+        return httpx.Response(200, json=[{"_id": 2249, "keywords": [{"keyword": "casa"}, {"keyword": "edificio"}],
+                                         "categories": ["building"], "tags": ["place", "building"]}])
     if request.url.path.endswith("/pictograms/es/search/nada"):
         return httpx.Response(200, json=[])
     return httpx.Response(404)
@@ -53,7 +54,7 @@ def test_search_maps_languages_and_normalises_results(client: TestClient, monkey
     data = result.json()
     assert data["license"] == "CC BY-NC-SA 4.0" and data["commercial_use"] is False
     item = data["items"][0]
-    assert item["id"] == 2249 and item["title"] == "casa"
+    assert item["id"] == 2249 and item["title"] == "casa" and item["topics"] == ["building", "place"]
     assert item["thumbnail_url"] == "/api/image-banks/arasaac/2249/thumbnail"
     assert "Sergio Palao" in item["credit"] and "arasaac.org/pictograms/2249" in item["credit"]
     assert client.get("/api/image-banks/arasaac/search", params={"q": "nada"}).json()["items"] == []

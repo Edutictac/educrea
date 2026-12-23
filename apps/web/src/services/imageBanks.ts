@@ -40,6 +40,8 @@ export interface BankItem {
   source_url: string
   credit: string
   media_type: string
+  /** Only ARASAAC: categories and tags of the pictogram, in English. */
+  topics?: string[]
 }
 
 export interface BankSearch {

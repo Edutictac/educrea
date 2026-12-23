@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MAX_PICTOGRAMS, illustrationTarget, pictogramsFor, savePicked, templateIllustrable, togglePick } from './illustrations'
+import { MAX_PICTOGRAMS, illustrationTarget, pictogramsForIdeas, savePicked, templateIllustrable, togglePick } from './illustrations'
 
 describe('illustrations', () => {
   it('targets the file that holds the content, like the API', () => {
@@ -64,7 +64,7 @@ describe('pictograms first', () => {
       const base = q === 'regar' ? 10 : 20
       return new Response(JSON.stringify({ items: [0, 1, 2, 3, 4, 5].map(n => ({ provider: 'arasaac', id: base + n, title: q, keywords: [] })) }))
     }))
-    const found = await pictogramsFor(['regar', 'falla', 'planta'], 'va')
+    const [found] = await pictogramsForIdeas([['regar', 'falla', 'planta']], 'va')
     expect(found.picked.map(known => known.key)).toEqual(['arasaac:10', 'arasaac:20'])
     expect(found.options).toHaveLength(8)
   })
@@ -79,7 +79,7 @@ describe('pictograms first', () => {
       asked.push(key)
       return new Response(JSON.stringify({ items: (results[key] ?? []).map(([id, title]) => ({ provider: 'arasaac', id, title, keywords: [] })) }))
     }))
-    const found = await pictogramsFor(['xiqueta=niña', 'tomaca=tomate', 'sol=sol'], 'va')
+    const [found] = await pictogramsForIdeas([['xiqueta=niña', 'tomaca=tomate', 'sol=sol']], 'va')
     expect(found.picked.map(known => known.key)).toEqual(['arasaac:6', 'arasaac:3', 'arasaac:5'])
     expect(asked).toContain('es:sol')
   })
@@ -91,9 +91,27 @@ describe('pictograms first', () => {
       const q = new URL(url, 'http://x').searchParams.get('q') ?? ''
       return new Response(JSON.stringify({ items: ids[q].map(id => ({ provider: 'arasaac', id, title: q, keywords: [] })) }))
     }))
-    const found = await pictogramsFor(['terra=tierra'], 'va')
+    const [found] = await pictogramsForIdeas([['terra=tierra']], 'va')
     expect(found.picked.map(known => known.key)).toEqual(['arasaac:3160'])
     expect(found.options.map(known => known.key)).toEqual(['arasaac:3160', 'arasaac:2575', 'arasaac:30014'])
+  })
+
+  it('chooses the sense that fits the other ideas, and keeps the bank order without topics', async () => {
+    const rows: Record<string, [number, string[]][]> = { 'ratón': [[1, ['mammal', 'animal']], [2, ['hardware', 'computing']]],
+      teclado: [[3, ['hardware', 'computing']]], gato: [[4, ['mammal', 'animal']]], cortar: [[5, ['verb']], [6, ['verb', 'cutlery']]] }
+    const fetcher = vi.fn(async (url: string) => {
+      const q = new URL(url, 'http://x').searchParams.get('q') ?? ''
+      return new Response(JSON.stringify({ items: rows[q].map(([id, topics]) => ({ provider: 'arasaac', id, title: q, keywords: [], topics })) }))
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const keys = async (ideas: string[][]) => (await pictogramsForIdeas(ideas, 'es')).map(found => found.picked.map(known => known.key))
+    expect(await keys([['ratón'], ['teclado']])).toEqual([['arasaac:2'], ['arasaac:3']])
+    expect(await keys([['ratón', 'gato'], ['cortar']])).toEqual([['arasaac:1', 'arasaac:4'], ['arasaac:5']])
+    fetcher.mockClear()
+    expect(await keys([['ratón'], ['ratón']])).toEqual([['arasaac:1'], ['arasaac:1']])
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    for (const row of Object.values(rows)) for (const entry of row) entry[1] = []
+    expect(await keys([['ratón'], ['teclado']])).toEqual([['arasaac:1'], ['arasaac:3']])
   })
 
   it('saves a strip in one call and reuses an image the project already has', async () => {

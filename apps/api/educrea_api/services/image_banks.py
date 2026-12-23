@@ -21,7 +21,7 @@ from urllib.parse import quote
 import httpx
 from fastapi import HTTPException
 
-from ..vendor.edutictac_banks import INATURALIST, MULBERRY
+from ..vendor.edutictac_banks import INATURALIST, MULBERRY, Banks
 from .bank_engine import ENGINE, run
 
 ARASAAC = "arasaac"
@@ -194,6 +194,7 @@ def _arasaac_item(row: dict, fallback: str) -> dict | None:
         "source_url": SOURCE_URL.format(identifier=identifier),
         "credit": credit_for(identifier),
         "media_type": "image/png",
+        "topics": Banks.arasaac_topics(row),  # tells the senses of a word apart
     }
 
 

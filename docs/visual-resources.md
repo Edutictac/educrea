@@ -40,6 +40,8 @@ Quinto banco: **The Met**. Se usa la búsqueda paginada `v1.1` (`limit`/`offset`
 
 ### Mulberry e iNaturalist (2026-12-23)
 
+«Ilustrar este recurso» ordena los pictogramas según el tema: ARASAAC devuelve las categorías de cada uno (`topics`) y el panel pone delante el sentido que encaja con las demás palabras del recurso (junto a «teclado», «ratón» es el del ordenador). Sin esos datos se mantiene el orden del banco.
+
 **Mulberry** complementa a ARASAAC con pictogramas CC BY-SA 4.0, que admiten uso comercial. **iNaturalist** aporta fotos reales de animales, plantas y hongos y encuentra nombres comunes en valenciano («rosella», «tomaquera»). Muestra primero las fotos de referencia de la especie que son libres, después las plantas con flor o fruto y los animales vivos, y al final las observaciones más votadas. Los dos se consultan en el servidor, sin clave, desde el paquete compartido `edutictac-banks`. Condiciones y límites en `third-party-licenses.md`.
 
 ### Sugerencias en el encargo

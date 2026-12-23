@@ -55,32 +55,38 @@ const PER_TERM = 4
 
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
-interface Found { item: HubItem; sure: boolean }
+/** `doubt`: 0 for a match in both languages, more for one language only and for a narrower sense. */
+interface Found { item: HubItem; doubt: number }
 
-/** Results for one word: exact matches (`sure` when they match in both languages: «terra» is soil, but also floor) and
- * the rest. */
+/** Results for one word: exact matches, the least doubtful first, and the rest. A match in both languages is safer («terra» is
+ * soil, but also floor), and a pictogram also called «seure al vàter» is not the best one for «seure». */
 async function lookUp(term: string, language: SearchLanguage): Promise<{ exact: Found[]; rest: Found[] }> {
   const [word, spanish] = term.split('=')
   const search = async (query: string, lang: SearchLanguage) => {
     const items = (await searchImageBank('arasaac', query, lang)).items.map(fromBank)
-    const exact = items.filter(item => plain(item.title) === plain(query))
+    const titled = items.filter(item => plain(item.title) === plain(query))
+    const exact = titled.length ? titled : items.filter(item => names(item).includes(plain(query)))
     return { exact, rest: items.filter(item => !exact.includes(item)) }
   }
-  const found = (items: HubItem[], sure = false): Found[] => items.map(item => ({ item, sure }))
+  const narrower = (item: HubItem) => names(item).some(name => [word, spanish].some(known => known && name.startsWith(`${plain(known)} `)))
+  const found = (items: HubItem[], doubt = 1): Found[] => items.map(item => ({ item, doubt: doubt + (narrower(item) ? 1 : 0) }))
+  const sorted = (list: Found[]) => unique(list).sort((one, other) => one.doubt - other.doubt)
   const own = await search(word, language).catch(cause => { if (spanish) return { exact: [], rest: [] }; throw cause })
-  if (!spanish || language === 'es') return { exact: found(own.exact), rest: found(own.rest) }
+  if (!spanish || language === 'es') return { exact: sorted(found(own.exact)), rest: found(own.rest) }
   const other = await search(spanish, 'es').catch(() => ({ exact: [], rest: [] }))
   const both = own.exact.filter(item => other.exact.some(known => known.key === item.key))
-  return { exact: unique([...found(both, true), ...found(own.exact), ...found(other.exact)]),
+  return { exact: sorted([...found(both, 0), ...found(own.exact), ...found(other.exact)]),
     rest: unique([...found(own.rest.slice(0, CANDIDATES)), ...found(other.rest.slice(0, CANDIDATES))]) }
 }
 
 const unique = (list: Found[]): Found[] =>
   list.filter((entry, index) => list.findIndex(other => other.item.key === entry.item.key) === index)
 
+const names = (item: HubItem) => item.raw.keywords.map(plain)
+
 const CANDIDATES = 8
 const PROFILE = 6
-/** How much better a pictogram must fit the topic to go before the bank's own order, or before a sure match. */
+/** How much better a pictogram must fit the topic to go before the bank's own order, or before a less doubtful match. */
 const MARGIN = 0.15
 /** Tags that say how a word is used, not what it is about. */
 const GENERIC = /core vocabulary|verb|communication|language|adjective/
@@ -95,7 +101,7 @@ function byContext(candidates: Found[], others: Map<string, number>[]): Found[] 
   const scores = candidates.slice(0, CANDIDATES).map((found, index) => {
     const topics = topicsOf(found)
     const shared = topics.reduce((sum, topic) => sum + others.reduce((votes, other) => votes + (other.get(topic) ?? 0), 0), 0)
-    return shared / Math.sqrt(topics.length + 1) / others.length - (index ? MARGIN : 0) - (found.sure ? 0 : MARGIN)
+    return shared / Math.sqrt(topics.length + 1) / others.length - (index ? MARGIN : 0) - MARGIN * found.doubt
   })
   const best = candidates[scores.indexOf(Math.max(...scores))]
   return [best, ...candidates.filter(found => found !== best)]
@@ -116,11 +122,11 @@ export async function pictogramsForIdeas(ideas: string[][], language: SearchLang
   const terms = [...new Set(ideas.flat())]
   const settled = await Promise.allSettled(terms.map(term => lookUp(term, language)))
   const candidates = new Map(settled.flatMap((outcome, index) => outcome.status === 'fulfilled' ? [[terms[index], outcome.value] as const] : []))
-  // Loose matches count only when there is no exact one.
+  // Loose matches count only when there is no exact one, and keep the order of the bank.
   const main = (term: string) => { const found = candidates.get(term); return found ? found.exact.length ? found.exact : found.rest : [] }
   const profiles = new Map(terms.map(term => [term, profile(main(term))]))
   const ranked = new Map(terms.map(term => {
-    const best = byContext(main(term), terms.filter(other => other !== term).map(other => profiles.get(other)!))
+    const best = !candidates.get(term)?.exact.length ? main(term) : byContext(main(term), terms.filter(other => other !== term).map(other => profiles.get(other)!))
     return [term, unique([...best, ...(candidates.get(term)?.rest ?? [])]).map(found => found.item)]
   }))
   return ideas.map(words => {

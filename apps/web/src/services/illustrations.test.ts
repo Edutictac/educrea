@@ -114,6 +114,18 @@ describe('pictograms first', () => {
     expect(await keys([['ratón'], ['teclado']])).toEqual([['arasaac:1'], ['arasaac:3']])
   })
 
+  it('leaves narrower senses behind and accepts the other names of a pictogram', async () => {
+    const rows: Record<string, [number, string[]][]> = { seure: [[1, ['seure', 'seure al vàter']], [2, ['seure a la cadira']]], sentar: [[3, ['sentar']]],
+      crio: [[4, ['criollo']], [5, ['niño', 'crío']]] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const q = new URL(url, 'http://x').searchParams.get('q') ?? ''
+      return new Response(JSON.stringify({ items: rows[q].map(([id, keywords]) => ({ provider: 'arasaac', id, title: keywords[0], keywords })) }))
+    }))
+    const [sit] = await pictogramsForIdeas([['seure=sentar']], 'va')
+    expect(sit.options.map(known => known.key)).toEqual(['arasaac:3', 'arasaac:1', 'arasaac:2'])
+    expect((await pictogramsForIdeas([['crio']], 'es'))[0].picked[0].key).toBe('arasaac:5')
+  })
+
   it('saves a strip in one call and reuses an image the project already has', async () => {
     const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ path: 'imagenes/tira.png' })))
     vi.stubGlobal('fetch', fetcher)

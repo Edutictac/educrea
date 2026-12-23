@@ -94,6 +94,7 @@ export const en = {
   adminImagesWeekly: 'Images per teacher and week', adminImagesDaily: 'Images in total per day',
   includedTitle: 'EduCrea AI', includedIntro: 'AI included in the beta for invited accounts. You do not need to configure any API.',
   betaWaitlist: 'Beta waiting list', betaWaitlistPurpose: 'Request to join the EduCrea AI beta. Signing up does not grant automatic access.',
+  betaInviteText: 'Would you like to try EduCrea AI? During the beta it is free for admitted accounts.', betaInvitePending: 'You have requested access to the beta. Your request is waiting to be reviewed.', betaInviteStatus: 'See its status',
   betaRequestPageTitle: 'Request access to the EduCrea beta', betaRequestPageIntro: 'This page is only for requesting access to the EduCrea AI beta. If you already have an account, complete the request; if you are signed in as a guest, create a free account to keep your projects.', betaWaitlistAccepted: 'Your request has been accepted. You can now use EduCrea AI when the service is available.',
   betaWaitlistPending: 'Request received. You are on the waiting list until your access is approved.',
   betaTeachingContext: 'Education level or specialisation', betaTeachingPlaceholder: 'For example: Music in Primary',

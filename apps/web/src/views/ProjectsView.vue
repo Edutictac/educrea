@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/auth'
 import { useFilesStore } from '../stores/files'
 import { useProjectsStore } from '../stores/projects'
 import AppIcon from '../components/AppIcon.vue'
+import BetaInvite from '../components/BetaInvite.vue'
 import ProjectLibrary from '../components/ProjectLibrary.vue'
 import IncludedAiQuota from '../components/IncludedAiQuota.vue'
 import { fillInstructions, parseBridgeQuery, takePendingPrompt } from '../services/promptBridge'
@@ -139,6 +140,7 @@ async function create() {
   <section>
     <div class="page-head"><div><h1>{{ t('projects') }}</h1><p>{{ t('welcome') }} <RouterLink to="/guia">{{ guideText(guideUi.title, locale) }}</RouterLink></p></div></div>
     <IncludedAiQuota v-if="auth.user" />
+    <BetaInvite explain />
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="tabbar" role="tablist" :aria-label="t('projects')">
       <button v-for="item in tabs" :id="`tab-${item.id}`" :key="item.id" type="button" role="tab" :aria-selected="tab === item.id"

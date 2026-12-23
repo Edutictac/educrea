@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
+import BetaInvite from '../components/BetaInvite.vue'
 import { guideText, guideUi } from '../i18n/guideUi'
 import { locale } from '../i18n'
 import { landingMessages } from '../i18n/landing'
@@ -48,7 +49,7 @@ watch(locale, () => { answer.value = null })
     <div class="strip"><div class="container"><span class="stamp">{{ copy.stamp }}</span><span v-for="(item, index) in copy.strip" :key="item"><AppIcon :name="['pencil', 'shapes', 'check', 'graduation-cap'][index]!" :size="18" />{{ item }}</span></div></div>
     <section class="beta-note container" aria-labelledby="beta-note-title">
       <AppIcon name="circle-help" :size="24" />
-      <div><h2 id="beta-note-title">{{ copy.betaNoteTitle }}</h2><p>{{ copy.betaNote }}</p></div>
+      <div><h2 id="beta-note-title">{{ copy.betaNoteTitle }}</h2><p>{{ copy.betaNote }}</p><BetaInvite /></div>
     </section>
     <section id="posibilidades" class="section container" aria-labelledby="resources-title">
       <div class="section-heading"><p class="eyebrow">{{ copy.resourcesLabel }}</p><h2 id="resources-title">{{ copy.resourcesTitle }}</h2><p>{{ copy.resourcesLead }}</p></div>

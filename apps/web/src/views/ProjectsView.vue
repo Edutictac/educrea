@@ -77,8 +77,13 @@ onMounted(async () => {
   }
   if (bridge.openCreate || bridge.fromPrompt) router.replace({ path: '/projects', query: bridge.openCreate ? { nuevo: '1' } : {} })
   if (!auth.user) { router.replace('/explore'); return }
-  try { [templates.value] = await Promise.all([listTemplates(), projects.load()]); loaded.value = true }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+  // Each on its own: a problem with the templates must not hide the projects.
+  const results = await Promise.allSettled([
+    listTemplates().then(items => { templates.value = items }),
+    projects.load().then(() => { loaded.value = true }),
+  ])
+  const failed = results.find(result => result.status === 'rejected')
+  if (failed) error.value = failed.reason instanceof Error ? failed.reason.message : t('error')
 })
 async function pick(item: Choice) {
   if (busy.value) return

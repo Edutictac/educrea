@@ -223,7 +223,7 @@ export const guideSections = sections.filter(section => has(section.needs)).map(
   blocks: section.blocks.filter(block => has(block.needs)) }))
 
 // Catalan uses the Valencian screenshots.
-export const shotUrl = (name: Shot, language: Locale) => `/guia/${name}-${language === 'ca' ? 'va' : language}.webp`
+export const shotUrl = (name: Shot, language: Locale) => `/guide-shots/${name}-${language === 'ca' ? 'va' : language}.webp`
 
 export type Piece = { kind: 'text' | 'label'; text: string; to?: string }
 /** Splits a guide text into plain text, interface labels and links. Nothing is ever inserted as HTML. */

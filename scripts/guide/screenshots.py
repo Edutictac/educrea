@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates the screenshots of /guia (apps/web/public/guia) in every language.
+"""Regenerates the screenshots of /guia (apps/web/public/guide-shots) in every language.
 
 Needs a local EduCrea with an empty throwaway database and Python with playwright and Pillow:
     python3 scripts/guide/screenshots.py http://127.0.0.1:5173
@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-OUT = Path(__file__).resolve().parents[2] / "apps/web/public/guia"
+OUT = Path(__file__).resolve().parents[2] / "apps/web/public/guide-shots"
 TEXT = {
     "es": ("El ciclo del agua", "Cinco actividades sobre el ciclo del agua para 4.º de Primaria. Frases cortas. Incluye evaporación, condensación y precipitación.",
            "Cambia la actividad 2 por una más fácil y añade un ejemplo resuelto.",

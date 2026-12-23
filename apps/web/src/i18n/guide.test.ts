@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { guidePieces, guideSections, shotUrl, type Shot } from './guide'
 import { guideText, guideUi } from './guideUi'
@@ -39,5 +39,11 @@ describe('guide', () => {
     const shots = guideSections.flatMap(section => section.blocks).flatMap(block => block.type === 'shot' ? [block.name as Shot] : [])
     for (const language of languages) for (const shot of shots) expect(existsSync(`public${shotUrl(shot, language)}`), shotUrl(shot, language)).toBe(true)
     expect(new Set(guideSections.map(section => section.id)).size).toBe(guideSections.length)
+  })
+
+  it('has no public file or folder named like a route: the web server would answer with it instead of the page', () => {
+    const routes = [...readFileSync('src/main.ts', 'utf8').matchAll(/path: '\/([\w-]+)/g)].map(match => match[1])
+    expect(routes).toContain('guia')
+    expect(readdirSync('public').filter(name => routes.includes(name))).toEqual([])
   })
 })

@@ -17,7 +17,7 @@ import { describeAiError, useAiProgress } from '../services/aiProgress'
 import { MAX_INSTRUCTIONS } from '../services/promptBridge'
 
 const props = defineProps<{ projectId: string }>()
-const emit = defineEmits<{ generated: []; openMaterials: []; resourceChanged: [] }>()
+const emit = defineEmits<{ generated: []; openMaterials: []; resourceChanged: []; saved: [] }>()
 const auth = useAuthStore()
 const generating = ref(false)
 const generated = ref(false)
@@ -96,7 +96,17 @@ async function updateEngine() {
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 const verified = ref(0)
-defineExpose({ hasUnsavedChanges: () => dirty.value })
+// The project was renamed from its settings, which also renames the brief: take the new name and file version, keep the
+// rest of the unsaved changes.
+async function renamed() {
+  if (!file.value) return
+  file.value = await files.get(props.projectId, file.value.id)
+  const title = String((JSON.parse(file.value.content) as { title?: unknown }).title ?? '')
+  original.value = { ...original.value, title }
+  activity.value.title = title
+  baseline.value = JSON.stringify({ ...JSON.parse(baseline.value) as Activity, title })
+}
+defineExpose({ hasUnsavedChanges: () => dirty.value, renamed })
 
 onMounted(async () => {
   try {
@@ -170,6 +180,7 @@ async function save() {
     baseline.value = JSON.stringify(activity.value)
     if (calcChanged) await newOperations(false)
     success.value = t('saved')
+    emit('saved')
     generated.value = false; needsProvider.value = false
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }

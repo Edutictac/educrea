@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/auth'
 import { useFilesStore } from '../stores/files'
 import { useProjectsStore } from '../stores/projects'
 import AppIcon from '../components/AppIcon.vue'
+import ProjectLibrary from '../components/ProjectLibrary.vue'
 import IncludedAiQuota from '../components/IncludedAiQuota.vue'
 import { fillInstructions, parseBridgeQuery, takePendingPrompt } from '../services/promptBridge'
 
@@ -38,8 +39,24 @@ const received = ref(false)
 const bridgeMessage = ref('')
 const bridgeError = ref('')
 const error = ref('')
-const creating = ref(false)
-async function startCreating() { creating.value = true; choice.value = null; instructions.value = ''; fromPrompt.value = false; received.value = false; bridgeMessage.value = ''; bridgeError.value = ''; await nextTick(); document.querySelector<HTMLElement>('.choice')?.focus() }
+const loaded = ref(false)
+// Two tabs. The address says which one is open (?nuevo=1), so links, reloads and the back button work.
+const tab = computed<'mine' | 'new'>(() => route.query.nuevo === '1' || (loaded.value && !projects.items.length) ? 'new' : 'mine')
+const tabs = computed(() => [
+  { id: 'mine' as const, icon: 'folder', label: t('projects') },
+  { id: 'new' as const, icon: 'plus', label: t('newProject') },
+])
+async function openTab(next: 'mine' | 'new') {
+  if (next !== tab.value) await router.push({ path: '/projects', query: next === 'new' ? { nuevo: '1' } : {} })
+}
+async function onTabKey(event: KeyboardEvent) {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  const next = tab.value === 'mine' ? 'new' : 'mine'
+  if (next === 'mine' && !projects.items.length) return
+  await openTab(next); await nextTick()
+  document.getElementById(`tab-${next}`)?.focus()
+}
+const kinds = computed(() => Object.fromEntries(choices.value.map(({ id, name, icon }) => [id, { name, icon }])))
 
 const choices = computed<Choice[]>(() => [
   ...templates.value.map(item => ({ id: item.id, kind: 'plantilla' as const, name: item.names[locale.value], description: item.descriptions[locale.value], icon: ICONS[item.id] ?? 'layout-template', group: item.group ?? TEMPLATE_GROUPS[item.id] ?? 'docs' })),
@@ -58,10 +75,9 @@ onMounted(async () => {
     if (pending) { instructions.value = pending; received.value = true }
     else if (route.query.handoff === 'invalid') bridgeError.value = t('promptBridgeInvalid')
   }
-  if (bridge.openCreate) creating.value = true
-  if (bridge.openCreate || bridge.fromPrompt) router.replace({ path: '/projects' })
+  if (bridge.openCreate || bridge.fromPrompt) router.replace({ path: '/projects', query: bridge.openCreate ? { nuevo: '1' } : {} })
   if (!auth.user) { router.replace('/explore'); return }
-  try { [templates.value] = await Promise.all([listTemplates(), projects.load()]); creating.value = bridge.openCreate || projects.items.length === 0 }
+  try { [templates.value] = await Promise.all([listTemplates(), projects.load()]); loaded.value = true }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 })
 async function pick(item: Choice) {
@@ -83,20 +99,6 @@ async function pasteFromClipboard() {
   } catch {
     bridgeError.value = t('promptBridgeNoClipboard')
   }
-}
-const deleting = ref<string | null>(null)
-async function removeProject(id: string, name: string) {
-  // Irreversible: files, history, images, videos and sources go with it.
-  if (!confirm(`${t('confirmDeleteProject')}\n\n«${name}»`)) return
-  error.value = ''; deleting.value = id
-  try { await projects.remove(id) }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { deleting.value = null }
-}
-async function duplicate(id: string) {
-  error.value = ''
-  try { const copy = await projects.duplicate(id); router.push(`/projects/${copy.id}`) }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 async function create() {
   if (!choice.value) return
@@ -130,13 +132,18 @@ async function create() {
 
 <template>
   <section>
-    <div class="page-head"><div><h1>{{ t('projects') }}</h1><p>{{ t('welcome') }} <RouterLink to="/guia">{{ guideText(guideUi.title, locale) }}</RouterLink></p></div>
-      <button v-if="projects.items.length && !creating" type="button" @click="startCreating"><AppIcon name="plus" :size="18" />{{ t('newProject') }}</button></div>
+    <div class="page-head"><div><h1>{{ t('projects') }}</h1><p>{{ t('welcome') }} <RouterLink to="/guia">{{ guideText(guideUi.title, locale) }}</RouterLink></p></div></div>
     <IncludedAiQuota v-if="auth.user" />
     <p v-if="error" role="alert">{{ error }}</p>
-    <section v-if="creating" class="card create-card" :aria-label="t('create')">
-      <div class="create-head"><h2>{{ t('createGuided') }}</h2>
-        <button v-if="projects.items.length" type="button" :disabled="busy" class="ghost icon-only" :title="t('cancel')" @click="creating = false; choice = null"><AppIcon name="x" /><span class="sr-only">{{ t('cancel') }}</span></button></div>
+    <div class="tabbar" role="tablist" :aria-label="t('projects')">
+      <button v-for="item in tabs" :id="`tab-${item.id}`" :key="item.id" type="button" role="tab" :aria-selected="tab === item.id"
+        :aria-controls="`pane-${item.id}`" :tabindex="tab === item.id ? 0 : -1" :disabled="item.id === 'mine' && loaded && !projects.items.length"
+        @click="openTab(item.id)" @keydown="onTabKey"><AppIcon :name="item.icon" :size="18" />{{ item.label }}
+        <span v-if="item.id === 'mine' && projects.items.length" class="count">{{ projects.items.length }}</span></button>
+    </div>
+    <div v-if="tab === 'mine'" id="pane-mine" role="tabpanel" aria-labelledby="tab-mine"><ProjectLibrary v-if="loaded" :kinds="kinds" /></div>
+    <section v-else id="pane-new" class="card create-card" role="tabpanel" aria-labelledby="tab-new">
+      <h2>{{ t('createGuided') }}</h2>
       <ol class="stepper" :aria-label="t('steps')">
         <li class="step current"><span class="num">1</span>{{ t('stepChoose') }}</li>
         <li aria-hidden="true"><AppIcon name="chevron-right" :size="16" /></li>
@@ -163,27 +170,11 @@ async function create() {
         </ul>
       </div>
     </section>
-    <template v-if="projects.items.length">
-      <h2 class="list-title">{{ t('yourProjects') }} <span class="badge">{{ projects.items.length }}</span></h2>
-      <ul class="project-list"><li v-for="project in projects.items" :key="project.id" class="card">
-        <span class="project-icon"><AppIcon name="folder" :size="20" /></span>
-        <RouterLink :to="`/projects/${project.id}`">{{ project.title }}</RouterLink><p>{{ project.description || t('noDescription') }}</p>
-        <div class="card-action">
-          <button type="button" class="ghost icon-only" :title="t('duplicateProject')" @click="duplicate(project.id)">
-            <AppIcon name="copy" :size="18" /><span class="sr-only">{{ t('duplicateProject') }}: {{ project.title }}</span></button>
-          <button type="button" class="ghost icon-only" :title="t('deleteProject')" :disabled="deleting === project.id"
-            @click="removeProject(project.id, project.title)">
-            <AppIcon name="trash-2" :size="18" /><span class="sr-only">{{ t('deleteProject') }}: {{ project.title }}</span></button>
-        </div>
-      </li></ul>
-    </template>
   </section>
 </template>
 
 <style scoped>
-.create-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .stepper { list-style: none; padding: 0; }
-.card-action { position: absolute; top: .6rem; right: .6rem; z-index: 1; display: flex; gap: .25rem; }
-.list-title { display: flex; align-items: center; gap: .5rem; margin-top: 1.6rem; }
-.project-icon { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, .7); color: var(--c-brand); margin-bottom: 1rem; }
+.tabbar { margin-top: 1.4rem; }
+@media (max-width: 500px) { .tabbar button { padding-inline: .5rem; } }
 </style>

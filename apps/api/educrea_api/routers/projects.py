@@ -3,12 +3,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, attributes
 
 from ..db import get_db
 from ..models import Project, User
 from ..schemas import ProjectCreate, ProjectOut, ProjectUpdate
 from ..security import current_user, require_csrf
+from ..services.project_info import rename_brief, with_kind
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -21,8 +22,8 @@ def project_for_owner(db: Session, project_id: UUID, owner_id: UUID) -> Project:
 
 
 @router.get("", response_model=list[ProjectOut])
-def list_projects(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[Project]:
-    return list(db.scalars(select(Project).where(Project.owner_id == user.id).order_by(Project.updated_at.desc())))
+def list_projects(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[ProjectOut]:
+    return with_kind(db, db.scalars(select(Project).where(Project.owner_id == user.id).order_by(Project.updated_at.desc())))
 
 
 def unique_slug(db: Session, owner_id: UUID, title: str) -> str:
@@ -50,23 +51,29 @@ def create_project(data: ProjectCreate, user: User = Depends(require_csrf),
 
 @router.get("/{project_id}", response_model=ProjectOut)
 def get_project(project_id: UUID, user: User = Depends(current_user),
-                db: Session = Depends(get_db)) -> Project:
-    return project_for_owner(db, project_id, user.id)
+                db: Session = Depends(get_db)) -> ProjectOut:
+    return with_kind(db, [project_for_owner(db, project_id, user.id)])[0]
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
 def update_project(project_id: UUID, data: ProjectUpdate, user: User = Depends(require_csrf),
-                   db: Session = Depends(get_db)) -> Project:
+                   db: Session = Depends(get_db)) -> ProjectOut:
     project = project_for_owner(db, project_id, user.id)
     if data.title is not None:
         if not data.title.strip():
             raise HTTPException(422, "El título no puede estar vacío")
-        project.title = data.title.strip()
+        if project.title != data.title.strip():
+            project.title = data.title.strip()
+            rename_brief(db, project)
     if data.description is not None:
         project.description = data.description
+    if data.tags is not None and data.tags != project.tags:
+        project.tags = data.tags
+        if not any(attributes.get_history(project, name).has_changes() for name in ("title", "description")):
+            attributes.flag_modified(project, "updated_at")  # labelling is not working on it: keep the date
     db.commit()
     db.refresh(project)
-    return project
+    return with_kind(db, [project])[0]
 
 
 @router.delete("/{project_id}", status_code=204)
@@ -78,14 +85,15 @@ def delete_project(project_id: UUID, user: User = Depends(require_csrf),
 
 
 @router.post("/{project_id}/duplicate", response_model=ProjectOut, status_code=201)
-def duplicate_project(project_id: UUID, user: User = Depends(require_csrf), db: Session = Depends(get_db)) -> Project:
+def duplicate_project(project_id: UUID, user: User = Depends(require_csrf), db: Session = Depends(get_db)) -> ProjectOut:
     """Copy of a project to reuse it with another group: files, images and starting material (sources with their
     fragments). History, AI proposals and usage are not copied; the copy starts at version 1."""
     from ..models import ProjectAsset, ProjectAudio, ProjectFile, Source, SourceChunk
 
     original = project_for_owner(db, project_id, user.id)
     title = f"{original.title} (copia)"[:160]
-    copy = Project(owner_id=user.id, slug=unique_slug(db, user.id, title), title=title, description=original.description)
+    copy = Project(owner_id=user.id, slug=unique_slug(db, user.id, title), title=title, description=original.description,
+                   tags=list(original.tags or []))
     db.add(copy)
     db.flush()
     db.info["version_source"] = "duplicate"
@@ -110,4 +118,4 @@ def duplicate_project(project_id: UUID, user: User = Depends(require_csrf), db: 
     db.commit()
     db.info.pop("version_source", None)
     db.refresh(copy)
-    return copy
+    return with_kind(db, [copy])[0]

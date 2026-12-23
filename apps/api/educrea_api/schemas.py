@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class Credentials(BaseModel):
@@ -23,6 +23,10 @@ class SessionOut(BaseModel):
     csrf_token: str
 
 
+MAX_TAGS = 10
+MAX_TAG_CHARS = 30
+
+
 class ProjectCreate(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=5000)
@@ -31,6 +35,23 @@ class ProjectCreate(BaseModel):
 class ProjectUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=5000)
+    tags: list[str] | None = Field(default=None, max_length=50)
+
+    @field_validator("tags")
+    @classmethod
+    def clean_tags(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        tags: dict[str, str] = {}
+        for tag in value:
+            tag = " ".join(tag.replace(",", " ").split())
+            if len(tag) > MAX_TAG_CHARS:
+                raise ValueError(f"Cada etiqueta puede tener {MAX_TAG_CHARS} caracteres como máximo")
+            if tag:
+                tags.setdefault(tag.casefold(), tag)
+        if len(tags) > MAX_TAGS:
+            raise ValueError(f"Un proyecto puede tener {MAX_TAGS} etiquetas como máximo")
+        return list(tags.values())
 
 
 class ProjectOut(BaseModel):
@@ -38,6 +59,8 @@ class ProjectOut(BaseModel):
     slug: str
     title: str
     description: str
+    tags: list[str] = []
+    kind: str = ""
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)

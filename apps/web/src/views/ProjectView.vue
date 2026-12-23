@@ -24,7 +24,7 @@ import { useFilesStore } from '../stores/files'
 
 // Layout: on desktop (≥1100 px) the work tabs are on the left and the viewer stays fixed on the right.
 // On smaller screens the viewer becomes the «Vista previa» tab. Tabs use v-show so unsaved edits survive switching.
-type Workspace = { hasUnsavedChanges: () => boolean }
+type Workspace = { hasUnsavedChanges: () => boolean; renamed?: () => Promise<void> }
 type Tab = 'work' | 'assistant' | 'export' | 'tools' | 'preview'
 type Tool = 'sources' | 'images' | 'audio' | 'dua' | 'history' | 'capabilities' | 'prompt' | 'settings'
 const route = useRoute()
@@ -82,18 +82,22 @@ const tools = computed(() => [
 watch(wide, value => { if (value && tab.value === 'preview') tab.value = 'work' })
 watch(mode, () => { if (tool.value === 'capabilities') tool.value = 'sources' })
 
+async function loadDetails() {
+  const response = await fetch(`/api/projects/${id}`)
+  if (!response.ok) throw apiError((await response.json()).detail)
+  const project = await response.json() as { title: string; description: string }
+  title.value = project.title; description.value = project.description
+  savedDetails.value = JSON.stringify([title.value, description.value])
+}
+// Saving the brief, the AI or a restored version may have changed the name.
+function refreshDetails() { if (!detailsDirty.value) void loadDetails().catch(() => undefined) }
 function hasUnsavedChanges() { return detailsDirty.value || (workspace.value?.hasUnsavedChanges() ?? false) }
 function beforeUnload(event: BeforeUnloadEvent) { if (hasUnsavedChanges()) event.preventDefault() }
 onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload)
   media?.addEventListener('change', onMedia)
-  try {
-    const response = await fetch(`/api/projects/${id}`)
-    if (!response.ok) throw apiError((await response.json()).detail)
-    const project = await response.json() as { title: string; description: string }
-    title.value = project.title; description.value = project.description
-    savedDetails.value = JSON.stringify([title.value, description.value]); loaded.value = true
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+  try { await loadDetails(); loaded.value = true }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 })
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); media?.removeEventListener('change', onMedia) })
 onBeforeRouteLeave(() => !hasUnsavedChanges() || confirm(t('discardChanges')))
@@ -106,7 +110,7 @@ function switchMode(next: 'teacher' | 'advanced') {
 }
 function canGenerate() { return !hasUnsavedChanges() }
 function canApply() { return !hasUnsavedChanges() || confirm(t('discardChanges')) }
-function refreshWorkspace() { workspaceKey.value += 1 }
+function refreshWorkspace() { workspaceKey.value += 1; refreshDetails() }
 // After the AI writes something, show it: on small screens jump to the preview tab.
 function generated() { refreshWorkspace(); if (!wide.value) tab.value = 'preview' }
 async function openDocument() { await viewer.value?.show(); if (!wide.value) tab.value = 'preview' }
@@ -120,9 +124,14 @@ function onTabKey(event: KeyboardEvent, index: number) {
 }
 async function saveProject() {
   error.value = ''; status.value = ''
+  const before = (JSON.parse(savedDetails.value) as string[])[0]
   try { const updated = await projects.update(id, { title: title.value, description: description.value })
     title.value = updated.title; description.value = updated.description
-    savedDetails.value = JSON.stringify([title.value, description.value]); status.value = t('saved') }
+    savedDetails.value = JSON.stringify([title.value, description.value]); status.value = t('saved')
+    if (updated.title !== before) {
+      if (workspace.value?.renamed) await workspace.value.renamed()
+      else if (!workspace.value?.hasUnsavedChanges()) refreshWorkspace()
+    } }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 async function duplicate() {
@@ -160,7 +169,7 @@ async function remove() {
           </div>
 
           <div v-show="tab === 'work'" id="pane-work" role="tabpanel" aria-labelledby="tab-work">
-            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" :project-id="id" @generated="generated" @resource-changed="viewer?.show()" @open-materials="openDocument" />
+            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" />
             <AdvancedWorkspace v-else :key="workspaceKey" ref="workspace" :project-id="id" />
           </div>
           <div v-show="tab === 'assistant'" id="pane-assistant" role="tabpanel" aria-labelledby="tab-assistant">

@@ -119,6 +119,19 @@ const sections: Section[] = [
       'En una situació d’aprenentatge, {{developSections}} amplia només les seccions que marques, sense tocar les altres.',
       'In a learning situation, {{developSections}} expands only the sections you tick and leaves the rest alone.') },
   ] },
+  { id: 'proyectos', icon: 'folder', title: l('Encontrar y ordenar tus proyectos', 'Trobar i ordenar els teus projectes', 'Finding and organising your projects'), blocks: [
+    { type: 'list', items: [
+      l('En [tus proyectos](/projects) puedes buscar por nombre y filtrar por {{filterKind}}, {{filterDate}} y {{tags}}.',
+        'En [els teus projectes](/projects) pots buscar per nom i filtrar per {{filterKind}}, {{filterDate}} i {{tags}}.',
+        'In [your projects](/projects) you can search by name and filter by {{filterKind}}, {{filterDate}} and {{tags}}.'),
+      l('El lápiz de cada tarjeta, {{editProject}}, sirve para renombrar el proyecto y ponerle etiquetas, por ejemplo «4.º» o «Repaso».',
+        'El llapis de cada targeta, {{editProject}}, servix per a canviar el nom del projecte i posar-li etiquetes, per exemple «4t» o «Repàs».',
+        'The pencil on each card, {{editProject}}, renames the project and tags it, for example “Year 4” or “Revision”.'),
+      l('{{duplicateProject}} crea una copia para otro grupo sin tocar el original.',
+        '{{duplicateProject}} crea una còpia per a un altre grup sense tocar l’original.',
+        '{{duplicateProject}} makes a copy for another class and leaves the original alone.'),
+    ] },
+  ] },
   { id: 'fichas', icon: 'file-text', title: l('Fichas para imprimir', 'Fitxes per a imprimir', 'Printable worksheets'), blocks: [
     { type: 'list', items: [
       l('{{exerciseTypes}} y {{exerciseCount}}: márcalos en el encargo o déjalo en manos de la IA.', '{{exerciseTypes}} i {{exerciseCount}}: marca’ls en l’encàrrec o deixa-ho en mans de la IA.', '{{exerciseTypes}} and {{exerciseCount}}: set them in the brief or leave it to the AI.'),

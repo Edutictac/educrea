@@ -1,4 +1,3 @@
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -32,7 +31,7 @@ class AssetUpdate(BaseModel):
 
 
 class BankImport(BaseModel):
-    provider: Literal["arasaac", "openverse", "wikimedia", "met"]
+    provider: image_banks.Provider
     id: int | str
     alt: str = Field(min_length=1, max_length=300)
     credit: str = Field(default="", max_length=300)

@@ -38,6 +38,10 @@ Cuarto banco: **Wikimedia Commons**, consultado por la API MediaWiki en el servi
 
 Quinto banco: **The Met**. Se usa la búsqueda paginada `v1.1` (`limit`/`offset`) y la API de objetos; solo se muestran obras con `isPublicDomain=true` y `primaryImage`. La licencia es **CC0 1.0** (atribución no obligatoria, pero se conserva la autoría y el enlace). Si la imagen original supera 2 MB se usa `primaryImageSmall`. La búsqueda está en inglés.
 
+### Mulberry e iNaturalist (2026-12-23)
+
+**Mulberry** complementa a ARASAAC con pictogramas CC BY-SA 4.0, que admiten uso comercial. **iNaturalist** aporta fotos reales de animales, plantas y hongos y encuentra nombres comunes en valenciano («rosella», «tomaquera»). Los dos se consultan en el servidor, sin clave, desde el paquete compartido `edutictac-banks`. Condiciones y límites en `third-party-licenses.md`.
+
 ### Sugerencias en el encargo
 
 El formulario docente incluye un bloque plegable «Imágenes para esta actividad» justo antes de generar. Sus sugerencias son deterministas: se extraen términos del título, el área, el reto y las instrucciones (sin llamada de IA), se buscan en ARASAAC en el idioma del contenido y se muestran solo como propuesta. Nada se importa hasta que el docente pulsa «Añadir». Las imágenes añadidas entran en la biblioteca del proyecto y pasan a `available_images`; el flujo de situaciones por secciones también las recibe desde el 2026-11-13.

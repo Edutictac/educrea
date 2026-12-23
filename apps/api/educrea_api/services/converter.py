@@ -14,6 +14,8 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
+from . import materials
+
 FORMATS = {
     "docx": ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     "pdf": ("pdf", "application/pdf"),
@@ -51,12 +53,13 @@ def _markdown_text(value: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()<>#!|])", r"\\\1", " ".join(str(value).split()))
 
 
-def credits_markdown(assets: list | None = None) -> str:
+def credits_markdown(assets: list | None = None, lang: str = "es") -> str:
+    heading, missing = materials.CREDIT_LABELS.get(materials.label_language(lang), materials.CREDIT_LABELS["es"])
     rows = [f"- {_markdown_text(asset.path)}: {_markdown_text(asset.alt)} — "
-            f"{_markdown_text(asset.credit or 'sin crédito indicado')}" for asset in assets or []]
+            f"{_markdown_text(materials.credit_in(asset.credit, lang) if asset.credit else missing)}" for asset in assets or []]
     if not rows:
         return ""
-    return "\n\n---\n\n**Créditos de las imágenes**\n\n" + "\n".join(rows) + "\n"
+    return f"\n\n---\n\n**{heading}**\n\n" + "\n".join(rows) + "\n"
 
 
 def lua_filter(image_paths: list[str]) -> str:
@@ -65,7 +68,7 @@ def lua_filter(image_paths: list[str]) -> str:
     return LUA_FILTER.replace("{ALLOWED_IMAGES}", "{" + table + "}")
 
 
-def convert(source: str, title: str, fmt: str, assets: list | None = None) -> bytes:
+def convert(source: str, title: str, fmt: str, assets: list | None = None, lang: str = "es") -> bytes:
     if fmt not in FORMATS:
         raise HTTPException(422, "Formato no admitido")
     if not (shutil.which("pandoc") and shutil.which("bwrap")):
@@ -77,7 +80,7 @@ def convert(source: str, title: str, fmt: str, assets: list | None = None) -> by
     try:
         with tempfile.TemporaryDirectory(prefix="educrea-convert-") as tmp:
             workdir = Path(tmp)
-            (workdir / "input.md").write_text(source + credits_markdown(assets), encoding="utf-8")
+            (workdir / "input.md").write_text(materials.tidy_tables(source) + credits_markdown(assets, lang), encoding="utf-8")
             (workdir / "metadata.yaml").write_text(json.dumps({"title": title}, ensure_ascii=False), encoding="utf-8")
             (workdir / "filter.lua").write_text(lua_filter([asset.path for asset in assets or []]), encoding="utf-8")
             for asset in assets or []:  # only library images are copied; pandoc reads nothing else

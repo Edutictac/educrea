@@ -3,19 +3,24 @@ import type { Asset } from './assets'
 
 // Free image banks searched server-side. The browser only talks to EduCrea; the API contacts the provider,
 // validates the image and stores it in the project library with its attribution.
-export type BankProvider = 'arasaac' | 'openverse' | 'wikimedia' | 'met'
+export type BankProvider = 'arasaac' | 'mulberry' | 'wikimedia' | 'inaturalist' | 'met' | 'openverse'
 
 export const IMAGE_BANKS: { id: BankProvider; name: string }[] = [
   { id: 'arasaac', name: 'ARASAAC' },
-  { id: 'openverse', name: 'Openverse' },
+  { id: 'mulberry', name: 'Mulberry' },
   { id: 'wikimedia', name: 'Wikimedia Commons' },
+  { id: 'inaturalist', name: 'iNaturalist' },
   { id: 'met', name: 'The Met' },
+  { id: 'openverse', name: 'Openverse' },
 ]
 
 /** i18n key of the "this bank can be slow / has limits" notice shown while searching, if any. */
-export function bankNoticeKey(provider: BankProvider): 'imageBankSlowOpenverse' | 'imageBankMetEnglish' | null {
+export function bankNoticeKey(provider: BankProvider): 'imageBankSlowOpenverse' | 'imageBankMetEnglish'
+  | 'imageBankMulberry' | 'imageBankNature' | null {
   if (provider === 'openverse') return 'imageBankSlowOpenverse'
   if (provider === 'met') return 'imageBankMetEnglish'
+  if (provider === 'mulberry') return 'imageBankMulberry'
+  if (provider === 'inaturalist') return 'imageBankNature'
   return null
 }
 

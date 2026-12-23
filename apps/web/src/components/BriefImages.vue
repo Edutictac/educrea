@@ -123,7 +123,7 @@ onMounted(loadAssets)
         {{ suggesting ? t('briefImagesSuggesting') : t('briefImagesSuggest') }}</button>
       <span v-if="queries.length" class="hint">{{ t('briefImagesTerms') }}: {{ queries.join(' · ') }}</span>
     </div>
-    <p v-if="bankNoticeKey(provider) && (provider === 'met' || suggesting || manualBusy)" class="hint" role="status">{{ t(bankNoticeKey(provider)!) }}</p>
+    <p v-if="bankNoticeKey(provider) && (provider !== 'openverse' || suggesting || manualBusy)" class="hint" role="status">{{ t(bankNoticeKey(provider)!) }}</p>
     <p v-if="suggestError" role="alert">{{ suggestError }}</p>
     <p v-if="status" role="status">{{ status }}</p>
     <p v-if="error" role="alert">{{ error }}</p>

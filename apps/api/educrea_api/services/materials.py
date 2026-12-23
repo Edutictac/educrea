@@ -2,6 +2,7 @@
 
 import html
 import io
+import re
 import zipfile
 from pathlib import Path
 
@@ -48,36 +49,99 @@ def _parser() -> MarkdownIt:
 
 _MD = _parser()
 
+TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$")
+LIST_ITEM = re.compile(r"^(\s*)(\d{1,3}[.)]|[-*+])(\s+)")
+FENCE = re.compile(r"^\s*(?:```|~~~)")
+
+
+def tidy_tables(source: str) -> str:
+    """Models often write a table right under a sentence or a numbered activity. Markdown does not see a table there
+    (it would print the bars), so a blank line is added and the table is indented into its list item."""
+    lines, out, indent, fenced = source.splitlines(), [], "", False
+    position = 0
+    while position < len(lines):
+        line = lines[position]
+        if FENCE.match(line):
+            fenced = not fenced
+        item = LIST_ITEM.match(line)
+        if item:
+            indent = " " * len(item.group(0))
+        elif not line.strip():
+            indent = ""
+        following = lines[position + 1] if position + 1 < len(lines) else ""
+        previous = out[-1] if out else ""
+        if (not fenced and "|" in line and "|" in following and TABLE_RULE.match(following)
+                and previous.strip() and not item):
+            out.append("")
+            pad = "" if line.startswith(indent) else indent
+            while position < len(lines) and "|" in lines[position]:
+                out.append(pad + lines[position])
+                position += 1
+            if position < len(lines) and lines[position].strip():
+                out.append("")
+                if pad and not LIST_ITEM.match(lines[position]):
+                    lines[position] = pad + lines[position].lstrip()
+            continue
+        out.append(line)
+        position += 1
+    return "\n".join(out) + ("\n" if source.endswith("\n") else "")
+
 
 def render_markdown(source: str, assets: list | None = None) -> str:
     from .assets import data_uri
 
     images = {asset.path: {"uri": data_uri(asset), "alt": asset.alt} for asset in assets or []}
-    return _MD.render(source, {"images": images})
+    return _MD.render(tidy_tables(source), {"images": images})
 
 
-def credits_html(assets: list | None = None) -> str:
+CREDIT_LABELS = {"es": ("Créditos de las imágenes", "sin crédito indicado"),
+                 "ca": ("Crèdits de les imatges", "sense crèdit indicat"),
+                 "en": ("Image credits", "no credit given")}
+# Only the credits written by EduCrea itself are translated; those of the banks are shown as their authors ask.
+OWN_CREDITS = {
+    "ca": (("Generada con IA", "Generada amb IA"), ("Pictogramas ", "Pictogrames "), (" combinados. Autor:", " combinats. Autoria:"),
+           (" Licencia:", " Llicència:"), (" Propiedad: Gobierno de Aragón", " Propietat: Govern d'Aragó")),
+    "en": (("Generada con IA", "Generated with AI"), ("Pictogramas ", "Pictograms "), (" combinados. Autor:", " combined. Author:"),
+           (" Origen:", " Source:"), (" Licencia:", " Licence:"), (" Propiedad: Gobierno de Aragón", " Owner: Government of Aragon")),
+}
+
+
+def label_language(lang: str) -> str:
+    """«ca-ES-valencia» uses the same labels as «ca»."""
+    return lang.split("-")[0]
+
+
+def credit_in(credit: str, lang: str) -> str:
+    if credit.startswith(("Generada con IA", "Pictogramas ")):
+        for spanish, translated in OWN_CREDITS.get(label_language(lang), ()):
+            credit = credit.replace(spanish, translated, 1)
+    return credit
+
+
+def credits_html(assets: list | None = None, lang: str = "es") -> str:
+    heading, missing = CREDIT_LABELS.get(label_language(lang), CREDIT_LABELS["es"])
     rows = [f"<li>{html.escape(asset.path)}: {html.escape(asset.alt)} — "
-            f"{html.escape(asset.credit or 'sin crédito indicado')}</li>" for asset in assets or []]
+            f"{html.escape(credit_in(asset.credit, lang) if asset.credit else missing)}</li>" for asset in assets or []]
     if not rows:
         return ""
-    return '<footer class="credits"><h2>Créditos de las imágenes</h2><ul>' + "".join(rows) + "</ul></footer>"
+    return f'<footer class="credits"><h2>{heading}</h2><ul>' + "".join(rows) + "</ul></footer>"
 
 
-def title_of(path: str, source: str) -> str:
+def title_of(path: str, source: str, fallback: str = "") -> str:
+    """The first level-1 heading; without one, the title given by the caller (brief or project), not the file name."""
     for line in source.splitlines():
         if line.startswith("# "):
             return line[2:].strip()[:160] or path
-    return path
+    return fallback.strip()[:160] or path
 
 
-def export_html(path: str, source: str, lang: str = "es", assets: list | None = None) -> str:
-    title = html.escape(title_of(path, source))
+def export_html(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "") -> str:
+    title = html.escape(title_of(path, source, title))
     return (f'<!doctype html>\n<html lang="{html.escape(lang)}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{EXPORT_CSP}">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{title}</title>\n<style>{EXPORT_STYLE}</style>\n</head>\n<body>\n"
-            f"<main>\n{render_markdown(source, assets)}</main>\n{credits_html(assets)}</body>\n</html>\n")
+            f"<main>\n{render_markdown(source, assets)}</main>\n{credits_html(assets, lang)}</body>\n</html>\n")
 
 
 LUCIDE_LICENSE = Path(__file__).resolve().parent.parent / "data" / "lucide-LICENSE.txt"

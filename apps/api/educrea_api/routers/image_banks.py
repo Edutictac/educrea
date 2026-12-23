@@ -1,5 +1,3 @@
-from typing import Literal
-
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
@@ -19,20 +17,20 @@ def providers(user: User = Depends(current_user)) -> dict:
 
 
 @router.get("/{provider}/search")
-def search(provider: Literal["arasaac", "openverse", "wikimedia", "met"], q: str = Query(min_length=1, max_length=80),
+def search(provider: image_banks.Provider, q: str = Query(min_length=1, max_length=80),
            language: str = Query(default="es", max_length=2), user: User = Depends(current_user)) -> dict:
     return image_banks.search(q, language, provider)
 
 
 @router.get("/{provider}/{identifier}/thumbnail")
-def thumbnail(provider: Literal["arasaac", "openverse", "wikimedia", "met"], identifier: str,
+def thumbnail(provider: image_banks.Provider, identifier: str,
               user: User = Depends(current_user)) -> Response:
     data, media_type = image_banks.image(provider, identifier, 300)
     return Response(data, media_type=media_type, headers=HEADERS)
 
 
 @router.get("/{provider}/{identifier}/content")
-def content(provider: Literal["arasaac", "openverse", "wikimedia", "met"], identifier: str,
+def content(provider: image_banks.Provider, identifier: str,
             user: User = Depends(current_user)) -> Response:
     data, media_type = image_banks.image(provider, identifier, 500)
     return Response(data, media_type=media_type, headers=HEADERS)

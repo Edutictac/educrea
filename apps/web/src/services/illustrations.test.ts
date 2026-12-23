@@ -81,7 +81,19 @@ describe('pictograms first', () => {
     }))
     const found = await pictogramsFor(['xiqueta=niña', 'tomaca=tomate', 'sol=sol'], 'va')
     expect(found.picked.map(known => known.key)).toEqual(['arasaac:6', 'arasaac:3', 'arasaac:5'])
-    expect(asked).not.toContain('es:sol')
+    expect(asked).toContain('es:sol')
+  })
+
+  it('prefers the pictogram that means the same in both languages', async () => {
+    // In Valencian «terra» is also the floor; only one of its pictograms is «tierra» in Spanish.
+    const ids: Record<string, number[]> = { terra: [2575, 3160], tierra: [3160, 30014] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const q = new URL(url, 'http://x').searchParams.get('q') ?? ''
+      return new Response(JSON.stringify({ items: ids[q].map(id => ({ provider: 'arasaac', id, title: q, keywords: [] })) }))
+    }))
+    const found = await pictogramsFor(['terra=tierra'], 'va')
+    expect(found.picked.map(known => known.key)).toEqual(['arasaac:3160'])
+    expect(found.options.map(known => known.key)).toEqual(['arasaac:3160', 'arasaac:2575', 'arasaac:30014'])
   })
 
   it('saves a strip in one call and reuses an image the project already has', async () => {

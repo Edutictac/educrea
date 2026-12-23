@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import ProjectFile, User
+from ..models import Project, ProjectFile, User
 from ..security import current_user
 from ..services import assets, audios, converter, materials, render, scorm, worksheet
 from .files import file_for_owner
@@ -23,13 +23,26 @@ def markdown_for_owner(db: Session, project_id: UUID, file_id: UUID, user: User)
     return file
 
 
-def project_language(db: Session, project_id: UUID) -> str:
+def project_brief(db: Session, project_id: UUID) -> dict:
     file = db.scalar(select(ProjectFile).where(ProjectFile.project_id == project_id, ProjectFile.path == "activity.json"))
     try:
-        value = json.loads(file.content).get("language") if file else None
+        value = json.loads(file.content) if file else {}
     except ValueError:
-        value = None
-    return {"ca": "ca", "va": "ca-ES-valencia", "en": "en", "es": "es"}.get(value, "es")
+        value = {}
+    return value if isinstance(value, dict) else {}
+
+
+def project_language(db: Session, project_id: UUID) -> str:
+    value = project_brief(db, project_id).get("language")
+    return {"ca": "ca", "va": "ca-ES-valencia", "en": "en", "es": "es"}.get(value if isinstance(value, str) else "", "es")
+
+
+def document_title(db: Session, project_id: UUID, file: ProjectFile) -> str:
+    """Title for the main document when its Markdown has no level-1 heading: the brief's or the project's."""
+    if file.path.lower() not in ("ficha.md", "situacion.md"):
+        return ""
+    project = db.get(Project, project_id)
+    return str(project_brief(db, project_id).get("title") or (project.title if project else ""))
 
 
 def is_worksheet(file: ProjectFile) -> bool:
@@ -50,10 +63,11 @@ def attachment(content: bytes | str, media_type: str, filename: str) -> Response
 def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_user),
                 db: Session = Depends(get_db)) -> dict:
     file = markdown_for_owner(db, project_id, file_id, user)
+    title = document_title(db, project_id, file)
     if is_worksheet(file):
-        html = worksheet.worksheet_body(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id))
-        return {"html": html, "title": materials.title_of(file.path, file.content), "version": file.version, "style": worksheet.STYLE}
-    return {"html": materials.render_markdown(file.content, assets.assets_for(db, project_id)), "title": materials.title_of(file.path, file.content),
+        html = worksheet.worksheet_body(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title)
+        return {"html": html, "title": materials.title_of(file.path, file.content, title), "version": file.version, "style": worksheet.STYLE}
+    return {"html": materials.render_markdown(file.content, assets.assets_for(db, project_id)), "title": materials.title_of(file.path, file.content, title),
             "version": file.version}
 
 
@@ -61,10 +75,11 @@ def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_us
 def export_file_html(project_id: UUID, file_id: UUID, user: User = Depends(current_user),
                      db: Session = Depends(get_db)) -> Response:
     file = markdown_for_owner(db, project_id, file_id, user)
+    title = document_title(db, project_id, file)
     if is_worksheet(file):
-        return attachment(worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id)),
+        return attachment(worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title),
                           "text/html; charset=utf-8", download_name("ficha", ".html"))
-    return attachment(materials.export_html(file.path, file.content, lang=project_language(db, project_id), assets=assets.assets_for(db, project_id)), "text/html; charset=utf-8",
+    return attachment(materials.export_html(file.path, file.content, lang=project_language(db, project_id), assets=assets.assets_for(db, project_id), title=title), "text/html; charset=utf-8",
                       download_name(file.path.rsplit(".", 1)[0], ".html"))
 
 
@@ -86,11 +101,12 @@ def export_file_converted(project_id: UUID, file_id: UUID, fmt: str, user: User 
     if fmt not in converter.FORMATS:
         raise HTTPException(404, "Formato no encontrado")
     file = markdown_for_owner(db, project_id, file_id, user)
+    title = document_title(db, project_id, file)
     if fmt == "pdf" and is_worksheet(file):
-        document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id))
+        document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title)
         return attachment(render.render_pdf(document), "application/pdf", download_name("ficha", ".pdf"))
-    data = converter.convert(file.content, materials.title_of(file.path, file.content), fmt,
-                             assets.assets_for(db, project_id))
+    data = converter.convert(file.content, materials.title_of(file.path, file.content, title), fmt,
+                             assets.assets_for(db, project_id), project_language(db, project_id))
     return attachment(data, converter.FORMATS[fmt][1], download_name(file.path.rsplit(".", 1)[0], f".{fmt}"))
 
 

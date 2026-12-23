@@ -12,7 +12,7 @@ dist/
 data/
 # Packaged template engines and license notices are application source.
 !apps/api/educrea_api/data/
+!apps/api/educrea_api/vendor/edutictac_banks/data/
+!apps/api/educrea_api/vendor/edutictac_banks/data/*.txt
 *.sqlite3
 *.db
-
-

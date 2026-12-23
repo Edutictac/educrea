@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates fontconfig fonts-dejavu-core \
     pandoc poppler-utils tesseract-ocr tesseract-ocr-spa tesseract-ocr-cat \
     texlive-xetex texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended lmodern \
-    chromium bubblewrap \
+    chromium bubblewrap libcairo2 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY pyproject.toml ./

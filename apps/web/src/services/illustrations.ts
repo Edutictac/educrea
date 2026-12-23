@@ -55,7 +55,8 @@ const PER_TERM = 4
 
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
-/** Results for one word, exact matches first. The Spanish equivalent is asked only when there is no exact match. */
+/** Results for one word, exact matches first. A word can mean several things («terra» is soil, but also floor), so the
+ * pictograms that match in both languages come before the rest. */
 async function lookUp(term: string, language: SearchLanguage): Promise<HubItem[]> {
   const [word, spanish] = term.split('=')
   const search = async (query: string, lang: SearchLanguage) => {
@@ -64,9 +65,10 @@ async function lookUp(term: string, language: SearchLanguage): Promise<HubItem[]
     return { exact, rest: items.filter(item => !exact.includes(item)) }
   }
   const own = await search(word, language).catch(cause => { if (spanish) return { exact: [], rest: [] }; throw cause })
-  if (own.exact.length || !spanish || language === 'es') return [...own.exact, ...own.rest]
+  if (!spanish || language === 'es') return [...own.exact, ...own.rest]
   const other = await search(spanish, 'es').catch(() => ({ exact: [], rest: [] }))
-  return [...other.exact, ...own.rest, ...other.rest]
+  const both = own.exact.filter(item => other.exact.some(known => known.key === item.key))
+  return [...both, ...own.exact, ...other.exact, ...own.rest, ...other.rest]
 }
 
 /** Pictograms for each word of an idea, plus the best one of each word already picked, in reading order. */

@@ -252,6 +252,7 @@ export const en = {
   imageBankProvider: 'Image bank', imageBankLanguage: 'Search language', imageBankSearch: 'What do you want to find?', imageBankSearchPlaceholder: 'For example: house, dog, tree',
   imageBankSearchButton: 'Search', imageBankEmpty: 'No results. Try another word.', imageBankNoQuery: 'Type a word to search.',
   imageBankSlowOpenverse: 'Openverse can take up to about 30 seconds to answer the first time a word is searched. Later searches are fast.',
+  imageBankMulberry: 'Pictograms under CC BY-SA 4.0: the credit is added automatically. It searches best in Spanish or English.', imageBankNature: 'Real photographs of animals, plants and fungi. Search by common name (“poppy”, “cat”).',
   imageBankMetEnglish: 'The Met only searches well in English (for example “cat”, “landscape”).',
   imageBankAdd: 'Add to the project', imageBankAddedShort: 'Added', imageBankAdded: 'Image added to the project',
   imageBankLicense: 'Check each image\'s licence and attribution before adding it.', imageBankNoCommercial: 'This bank does not allow commercial use.',

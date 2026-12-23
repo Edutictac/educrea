@@ -7,20 +7,29 @@ before it reaches the project image library.
 ARASAAC pictograms are CC BY-NC-SA 4.0 (attribution required, no commercial use). Openverse aggregates CC0, CC BY
 and CC BY-SA images; Openverse results are filtered to those commercial-friendly licences and the attribution returned
 by the provider is stored in the project credit.
+
+Mulberry and iNaturalist come from the shared package `edutictac-banks` (`vendor/edutictac_banks`), which has its own
+network defences and SVG sanitiser. Mulberry symbols are stored as PNG: the project library does not accept SVG.
 """
 
 import html
 import re
 import time
+from typing import Literal
 from urllib.parse import quote
 
 import httpx
 from fastapi import HTTPException
 
+from ..vendor.edutictac_banks import INATURALIST, MULBERRY
+from .bank_engine import ENGINE, run
+
 ARASAAC = "arasaac"
 OPENVERSE = "openverse"
 WIKIMEDIA = "wikimedia"
 MET = "met"
+SHARED = (MULBERRY, INATURALIST)
+Provider = Literal["arasaac", "mulberry", "wikimedia", "inaturalist", "met", "openverse"]
 
 # ARASAAC
 API_URL = "https://api.arasaac.org/api"
@@ -89,6 +98,14 @@ def providers() -> list[dict]:
         {"id": ARASAAC, "name": "ARASAAC",
          "description": "Pictogramas del portal aragonés de comunicación aumentativa y alternativa",
          "license": LICENSE, "license_url": LICENSE_URL, "commercial_use": COMMERCIAL_USE, "requires_key": False},
+        {"id": MULBERRY, "name": "Mulberry",
+         "description": "Pictogramas que complementan los de ARASAAC y permiten uso comercial",
+         "license": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+         "commercial_use": True, "requires_key": False},
+        {"id": INATURALIST, "name": "iNaturalist",
+         "description": "Fotografías de animales, plantas y hongos, por su nombre común",
+         "license": "CC0, CC BY y CC BY-SA", "license_url": "https://www.inaturalist.org/pages/terms",
+         "commercial_use": True, "requires_key": False},
         {"id": OPENVERSE, "name": "Openverse",
          "description": "Fotos e ilustraciones con licencias Creative Commons",
          "license": OPENVERSE_LICENSE, "license_url": OPENVERSE_LICENSE_URL, "commercial_use": True,
@@ -104,7 +121,19 @@ def providers() -> list[dict]:
     ]
 
 
+def _symbol_png(identifier: str, size: int) -> bytes:
+    svg, _ = run(ENGINE.image, MULBERRY, identifier, 500)  # already sanitised by the package
+    import cairosvg  # only needed to rasterise
+
+    try:
+        return cairosvg.svg2png(bytestring=svg, output_height=size, unsafe=False)
+    except Exception as exc:  # malformed SVG
+        raise HTTPException(502, "No se ha podido convertir el pictograma a PNG") from exc
+
+
 def search(query: str, language_code: str = "es", provider: str = ARASAAC) -> dict:
+    if provider in SHARED:
+        return run(ENGINE.search, provider, query, language_code)
     if provider == ARASAAC:
         return _search_arasaac(query, language_code)
     if provider == OPENVERSE:
@@ -609,6 +638,10 @@ def _met_image(identifier: str, size: int) -> tuple[bytes, str]:
 
 
 def image(provider: str, identifier: str, size: int = 500) -> tuple[bytes, str]:
+    if provider == MULBERRY:
+        return _symbol_png(str(identifier), 300 if size <= 300 else 512), "image/png"
+    if provider == INATURALIST:
+        return run(ENGINE.image, provider, str(identifier), size)
     if provider == ARASAAC:
         try:
             value = int(identifier)
@@ -625,6 +658,11 @@ def image(provider: str, identifier: str, size: int = 500) -> tuple[bytes, str]:
 
 
 def import_asset(provider: str, identifier: int | str) -> tuple[bytes, str, str]:
+    if provider == MULBERRY:
+        return _symbol_png(str(identifier), 512), f"mulberry-{identifier}.png", run(ENGINE.credit_of, provider, identifier)
+    if provider == INATURALIST:
+        data, _, credit, _ = run(ENGINE.import_asset, provider, identifier)
+        return data, f"inaturalist-{identifier}", credit
     if provider == ARASAAC:
         value = int(identifier)
         return pictogram(value, 500), f"arasaac-{value}.png", credit_for(value)

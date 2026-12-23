@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from educrea_api.services import image_banks
+from educrea_api.services.bank_engine import ENGINE
+from educrea_api.vendor.edutictac_banks import testing
 from test_ai import setup_user
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -313,3 +315,36 @@ def test_pictogram_strip_joins_several_pictograms_with_credit(client: TestClient
     assert again.status_code == 409 and "imagenes/tira-arasaac-2249-6964-2249.png" in again.json()["detail"]
     for ids in ([2249], [1, 2, 3, 4, 5]):
         assert client.post(route, headers=headers, json={"ids": ids, "alt": "x"}).status_code == 422
+
+
+def test_mulberry_is_stored_as_png_and_inaturalist_keeps_its_author(client: TestClient, monkeypatch):
+    label = {"id": 7, "text": "Agua", "picto": {"id": 9, "symbolset_id": 13, "native_format": "svg",
+                                              "image_url": "https://globalsymbols.com/uploads/9.svg"}}
+    photo = {"id": 5, "license_code": "cc-by", "attribution": "(c) Ana Pi, some rights reserved (CC BY)",
+             "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/5/square.jpg"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.startswith("https://globalsymbols.com/api/v1/labels/search"):
+            return httpx.Response(200, json=[label])
+        if url == "https://globalsymbols.com/uploads/9.svg":
+            return httpx.Response(200, content=b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" overflow="visible">'
+                                               b'<style>.a{fill:#f00}</style><path class="a" d="M0 0h9v9H0z"/></svg>')
+        if url.startswith("https://api.inaturalist.org/v2/observations/70"):
+            return httpx.Response(200, json={"results": [{"id": 70, "taxon": {"id": 1}, "photos": [photo]}]})
+        if url == "https://inaturalist-open-data.s3.amazonaws.com/photos/5/large.jpg":
+            return httpx.Response(200, content=JPG)
+        return httpx.Response(404)
+
+    testing.install(monkeypatch, handler)
+    ENGINE.cache.clear()
+    headers, project_id = setup_user(client)
+    item = client.get("/api/image-banks/mulberry/search", params={"q": "agua"}).json()["items"][0]
+    assert item["media_type"] == "image/png"
+    assert client.get(item["thumbnail_url"]).headers["content-type"] == "image/png"
+    base = f"/api/projects/{project_id}/assets"
+    symbol = client.post(f"{base}/from-bank", headers=headers, json={"provider": "mulberry", "id": item["id"], "alt": "Agua"}).json()
+    assert symbol["path"] == "imagenes/mulberry-7.png" and "Steve Lee" in symbol["credit"]
+    animal = client.post(f"{base}/from-bank", headers=headers, json={"provider": "inaturalist", "id": 70, "alt": "Gato"}).json()
+    assert animal["path"] == "imagenes/inaturalist-70.jpg"
+    assert animal["credit"].startswith("Ana Pi · CC BY 4.0 · iNaturalist")

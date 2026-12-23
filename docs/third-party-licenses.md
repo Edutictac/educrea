@@ -75,6 +75,25 @@ atribución en el crédito de la imagen.
   bloque de créditos y el ZIP añade `imagenes/CREDITOS.txt`.
 - **Límites:** las imágenes originales pueden ser muy grandes; si superan 2 MB se usa la miniatura.
 
+## Mulberry Symbols (pictogramas) — 2026-12-23
+
+**Uso:** colección Mulberry, de Steve Lee, consultada por la API pública de Global Symbols (sin clave). Solo se aceptan
+símbolos de esa colección; el SVG se sanea y se convierte a PNG en el servidor con CairoSVG (LGPL-3.0, dependencia de Python;
+`libcairo2` en la imagen), porque la biblioteca del proyecto no admite SVG.
+
+- **Licencia:** CC BY-SA 4.0. Permite uso comercial, exige atribución y compartir igual las adaptaciones.
+- **Búsqueda:** en castellano e inglés. No está etiquetada en valenciano: se prueba la palabra en castellano y después su
+  término inglés (`vendor/edutictac_banks/data/icon_terms.txt`).
+
+## iNaturalist (fotografías de seres vivos) — 2026-12-23
+
+**Uso:** API pública de iNaturalist (sin clave). Se busca por el nombre común o científico y solo se muestran fotos con licencia
+CC0, CC BY o CC BY-SA; cada foto lleva la suya. Las fotos sin licencia, NC o ND se descartan.
+
+- **Atribución:** autoría, licencia y enlace a la observación, en el crédito de la imagen.
+- **Privacidad:** se excluyen las observaciones de personas y no se guardan el lugar ni la fecha.
+- **Límites:** la identificación la hace la comunidad y puede contener errores; conviene que el docente la revise.
+
 ## The Met (imágenes) — 2026-11-13
 
 **Uso:** Collection API del Metropolitan Museum of Art. Solo se muestran obras con `isPublicDomain=true` y

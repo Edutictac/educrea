@@ -7,7 +7,7 @@ self-assessment checkboxes. Nothing here runs user code (raw HTML in the source 
 import html
 import re
 
-from .materials import EXPORT_CSP, _MD, credits_html, title_of
+from .materials import EXPORT_CSP, _MD, credits_html, label_language, tidy_tables, title_of
 
 LABELS = {
     "es": {"name": "Nombre", "date": "Fecha", "group": "Curso / grupo", "mark": "Nota"},
@@ -15,6 +15,8 @@ LABELS = {
     "en": {"name": "Name", "date": "Date", "group": "Class / group", "mark": "Mark"},
 }
 LINE = "\u0001LINE\u0001"
+GAP = "\u0001GAP\u0001"
+EXERCISE = re.compile(r"^(\d{1,2}[.)]\s+)")
 
 STYLE = """
 :root{--ink:#15232f;--brand:#126382;--brand-soft:#e6f1f5;--warm:#fff6dc;--warm-line:#e0b83a;--rule:#9aa9b3}
@@ -29,6 +31,7 @@ body{margin:0;color:var(--ink);font:11pt/1.5 "Atkinson Hyperlegible","Liberation
 .field i{flex:1;border-bottom:1px solid var(--ink);height:6mm}
 .field.wide{grid-column:1 / 3}
 .block{margin:0 0 6mm;break-inside:avoid-page}
+.block>h2{break-after:avoid-page}
 .block>h2{margin:0 0 2.5mm;font-size:12.5pt;color:var(--brand);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:2.5mm}
 .block>h2::before{content:"";width:3mm;height:3mm;border-radius:50%;background:var(--brand)}
 .block.goal,.block.remember{padding:3.5mm 5mm;border-radius:3mm}
@@ -36,11 +39,15 @@ body{margin:0;color:var(--ink);font:11pt/1.5 "Atkinson Hyperlegible","Liberation
 .block.remember{background:var(--warm);border-left:1.5mm solid var(--warm-line)}
 .block.remember>h2{color:#7a5a00}.block.remember>h2::before{background:var(--warm-line)}
 .block p{margin:0 0 2mm}.block ul{margin:0 0 2mm;padding-left:5mm}.block li{margin:0 0 1mm}
-.block.activities{break-inside:auto}
+.block.activities,.block.remember{break-inside:auto}
+.block.remember{box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.block.remember li{break-inside:avoid-page}
 .block.activities ol{list-style:none;counter-reset:ex;margin:0;padding:0}
 .block.activities ol>li{counter-increment:ex;position:relative;margin:0 0 5mm;padding:3.5mm 4mm 3mm 14mm;border:1.2px solid var(--rule);border-radius:3mm;break-inside:avoid-page}
 .block.activities ol>li::before{content:counter(ex);position:absolute;left:3.5mm;top:3mm;width:7mm;height:7mm;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;text-align:center;line-height:7mm;font-size:11pt}
 .line{display:inline-block;min-width:35mm;width:100%;border-bottom:1px solid var(--ink);height:7.5mm;vertical-align:bottom}
+.gap{display:inline-block;min-width:32mm;border-bottom:1px solid var(--ink);height:1.1em;vertical-align:baseline}
+td .gap{border:0;min-width:0}
 .block table{border-collapse:collapse;width:100%;margin:2mm 0 3mm;break-inside:avoid}
 .block th{background:var(--brand-soft);color:var(--brand);text-align:left}
 .block th,.block td{border:1px solid var(--rule);padding:2mm 3mm;vertical-align:top;height:9mm}
@@ -48,12 +55,13 @@ body{margin:0;color:var(--ink);font:11pt/1.5 "Atkinson Hyperlegible","Liberation
 .block.selfeval li{display:flex;gap:3mm;align-items:center;margin:0 0 2.5mm}
 .block.selfeval li::before{content:"";flex:none;width:5mm;height:5mm;border:1.3px solid var(--ink);border-radius:1mm}
 .block img{max-width:100%;max-height:70mm;height:auto;display:block;margin:2mm auto}
+.block.remember img{max-height:48mm}
 .block blockquote{margin:0 0 2mm;padding-left:4mm;border-left:2mm solid var(--rule);color:#44566a}
 .credits{font-size:8pt;color:#556;margin-top:6mm}
 @page{size:A4;margin:0}
 @media print{html{background:#fff}.sheet{margin:0;box-shadow:none;width:auto;min-height:0;padding:0}
  @page{margin:14mm 15mm}}
-@media (max-width:215mm){.sheet{width:auto;margin:0;padding:6mm}}
+@media (max-width:215mm){.sheet{width:auto;margin:0;padding:6mm}.credits{padding:0 6mm}}
 """
 
 
@@ -83,13 +91,13 @@ def _sections(source: str) -> tuple[str, list[tuple[str, str]]]:
     return "\n".join(preface).strip(), [(name, "\n".join(body).strip()) for name, body in sections]
 
 
-def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None = None) -> str:
-    labels = LABELS.get(lang, LABELS["es"])
+def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "") -> str:
+    labels = LABELS.get(label_language(lang), LABELS["es"])
     from .assets import data_uri
 
     env = {"images": {asset.path: {"uri": data_uri(asset), "alt": asset.alt} for asset in assets or []}}
     preface, sections = _sections(source)
-    out = [f'<article class="sheet"><header class="sheet-head"><h1>{html.escape(title_of(path, source))}</h1></header>',
+    out = [f'<article class="sheet"><header class="sheet-head"><h1>{html.escape(title_of(path, source, title))}</h1></header>',
            '<div class="fields">'
            f'<div class="field wide">{html.escape(labels["name"])}<i></i></div>'
            f'<div class="field">{html.escape(labels["mark"])}<i></i></div>'
@@ -98,21 +106,41 @@ def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None
     if preface:
         out.append(f'<section class="block extra">{_render(preface, env)}</section>')
     for index, (name, body) in enumerate(sections):
-        out.append(f'<section class="block {_kind(index, len(sections))}"><h2>{html.escape(name)}</h2>{_render(body, env)}</section>')
+        kind = _kind(index, len(sections))
+        content = _render(_exercises(body) if kind == "activities" else body, env)
+        out.append(f'<section class="block {kind}"><h2>{html.escape(name)}</h2>{content}</section>')
     return "".join(out) + "</article>"
 
 
+def _exercises(body: str) -> str:
+    """Everything between two numbered activities belongs to the first one, even if the source did not indent it.
+    Otherwise a table or an image would fall outside its box and the numbering would start again."""
+    out, pad = [], ""
+    for line in body.splitlines():
+        match = EXERCISE.match(line)
+        if match:
+            pad = " " * len(match.group(1))
+        elif line.startswith("#"):
+            pad = ""
+        elif pad and line.strip() and not line.startswith(pad):
+            line = pad + line.lstrip()
+        out.append(line)
+    return "\n".join(out)
+
+
 def _render(markdown: str, env: dict) -> str:
-    markdown = re.sub(r"_{3,}", LINE, markdown)  # blanks become real lines, not emphasis or rules
+    # Blanks become real lines, not emphasis or rules: a full line when alone, a short gap inside a sentence or a cell.
+    markdown = re.sub(r"^([ \t]*)_{3,}[ \t]*$", lambda match: match.group(1) + LINE, tidy_tables(markdown), flags=re.MULTILINE)
+    markdown = re.sub(r"_{3,}", GAP, markdown)
     rendered = _MD.render(markdown, env)
     rendered = re.sub(r"<p>\s*" + LINE + r"\s*</p>", '<p><span class="line"></span></p>', rendered)
-    return rendered.replace(LINE, '<span class="line"></span>')
+    return rendered.replace(LINE, '<span class="line"></span>').replace(GAP, '<span class="gap"></span>')
 
 
-def worksheet_document(path: str, source: str, lang: str = "es", assets: list | None = None) -> str:
-    title = html.escape(title_of(path, source))
+def worksheet_document(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "") -> str:
+    heading = html.escape(title_of(path, source, title))
     return (f'<!doctype html>\n<html lang="{html.escape(lang)}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{EXPORT_CSP}">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f"<title>{title}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n"
-            f'{worksheet_body(path, source, lang, assets)}{credits_html(assets)}</body>\n</html>\n')
+            f"<title>{heading}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n"
+            f'{worksheet_body(path, source, lang, assets, title)}{credits_html(assets, lang)}</body>\n</html>\n')

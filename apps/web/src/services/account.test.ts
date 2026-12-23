@@ -29,7 +29,7 @@ describe('account language adapter', () => {
     expect(readSharedLanguage({ cookie: 'edutictac_language=unknown' })).toBeNull()
     expect(normalizeAccountLocale('ca-ES-valencia')).toBe('va')
     const doc = { cookie: '' }
-    rememberSharedLanguage('en', doc, { hostname: 'educrea.edutictac.es', protocol: 'https:' })
+    rememberSharedLanguage('en', doc, { hostname: 'crea.edutictac.es', protocol: 'https:' })
     expect(doc.cookie).toContain('Domain=edutictac.es')
     expect(doc.cookie).toContain('; Secure')
     rememberSharedLanguage('va', doc, { hostname: 'localhost', protocol: 'http:' })
@@ -43,11 +43,11 @@ describe('account language adapter', () => {
 describe('coordinated SSO', () => {
   it('opens the central session then returns through local OIDC with the original screen', () => {
     const next = '/projects/example?tab=tools#fuentes'
-    const start = new URL(centralLoginUrl('https://educrea.edutictac.es', next))
+    const start = new URL(centralLoginUrl('https://crea.edutictac.es', next))
     expect(start.origin).toBe(ACCOUNT_BASE)
     expect(start.pathname).toBe('/api/auth/oidc/login')
     const local = new URL(start.searchParams.get('next')!)
-    expect(local.origin).toBe('https://educrea.edutictac.es')
+    expect(local.origin).toBe('https://crea.edutictac.es')
     expect(local.pathname).toBe('/api/auth/oidc/login')
     expect(local.searchParams.get('next')).toBe(next)
     expect(localLoginUrl(next)).toBe(local.pathname + local.search)

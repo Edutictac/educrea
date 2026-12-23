@@ -25,12 +25,12 @@ La pantalla de acceso muestra «Entrar con tu cuenta EduTicTac» cuando el SSO e
 
 | Aplicación | Emisor | Client ID | Retorno |
 |---|---|---|---|
-| `educrea` (producción) | `https://id.edutictac.es/application/o/educrea/` | `educrea.edutictac.es` | `https://educrea.edutictac.es/api/auth/oidc/callback` |
+| `educrea` (producción) | `https://id.edutictac.es/application/o/educrea/` | `crea.edutictac.es` | `https://crea.edutictac.es/api/auth/oidc/callback` |
 | `educrea-pruebas` (solo tailnet, **borrar tras las pruebas**) | `https://id.edutictac.es/application/o/educrea-pruebas/` | `educrea-pruebas` | `http://IP_DE_LA_TAILNET:5173/api/auth/oidc/callback` |
 
-**Dominio de producción: `educrea.edutictac.es`** (decidido el 2026-11-07; antes estaba previsto `studio.edutictac.es`). En `.env` se configura con `EDUCREA_DOMAIN=educrea.edutictac.es`, y Caddy emite el certificado cuando el DNS apunta al servidor.
+**Dominio de producción: `crea.edutictac.es`** (cambiado el 2026-11-10; antes `educrea.edutictac.es`, que ahora redirige con 301). En `.env` se configura con `EDUCREA_DOMAIN=crea.edutictac.es`, y Caddy emite el certificado cuando el DNS apunta al servidor.
 
-**Authentik (actualizado el 2026-11-07):** la aplicación de producción es ahora `educrea` (nombre «EduCrea»), con Client ID `educrea.edutictac.es`, emisor `https://id.edutictac.es/application/o/educrea/` y retorno `https://educrea.edutictac.es/api/auth/oidc/callback`. El secreto del cliente se guarda en el gestor de contraseñas del administrador. El DNS resuelve por el wildcard `*.edutictac.es`, no hizo falta crear un registro.
+**Authentik (actualizado el 2026-11-10):** la aplicación de producción sigue siendo `educrea` (nombre «EduCrea») y conserva el emisor `https://id.edutictac.es/application/o/educrea/`, pero su Client ID es ahora `crea.edutictac.es` y el retorno `https://crea.edutictac.es/api/auth/oidc/callback`. El secreto del cliente se guarda en el gestor de contraseñas del administrador. El DNS resuelve por el wildcard `*.edutictac.es`, no hizo falta crear un registro.
 
 ## Chip de cuenta central (Commons)
 
@@ -59,8 +59,8 @@ una cuenta docente, incluido retorno, sincronización entre pestañas y cierre d
 
 - Servidor: VPS de producción (los datos de acceso no se guardan en el repositorio), directorio `/srv/educrea`.
 - Servicios: `db`, `api` y `web` con `infra/compose.yaml` + `infra/compose.nginx.yaml`; el servicio `proxy` (Caddy) no se usa porque el host ya tiene nginx en 80/443.
-- Web publicada en `127.0.0.1:8097`; nginx del host hace de proxy para `https://educrea.edutictac.es` con `client_max_body_size 40m` y timeouts de 300 s para la generación de vídeo.
-- Certificado: `certbot --webroot` con nombre `educrea.edutictac.es`; renovación automática.
+- Web publicada en `127.0.0.1:8097`; nginx del host hace de proxy para `https://crea.edutictac.es` con `client_max_body_size 40m` y timeouts de 300 s para la generación de vídeo.
+- Certificado: `certbot --webroot` con nombre `crea.edutictac.es`; renovación automática. El certificado de `educrea.edutictac.es` se conserva para servir el 301 al dominio nuevo.
 - Secretos en `secrets/` del directorio de despliegue (`0600`), con copia en el gestor de contraseñas del administrador: claves de cifrado de credenciales, contraseña y URL de la base de datos y secreto del cliente OIDC.
 - Migración aplicada: `0018_project_videos`. `EDUCREA_LOCAL_AUTH_ENABLED=false`; el acceso es por SSO de Authentik y los visitantes pueden seguir usando el espacio sin cuenta.
 - Comprobado: `/api/health` 200, portada 200, `/api/auth/config` con `oidc_enabled:true`, redirección de login a Authentik y contenedores `db/api/web` saludables.

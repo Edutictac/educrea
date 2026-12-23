@@ -2,7 +2,7 @@
 
 EduCrea es una herramienta de software libre de EduTicTac para crear actividades y materiales educativos con ayuda de la IA. Incluye plantillas guiadas, situaciones de aprendizaje, adaptación DUA, fuentes de referencia, vista previa, historial y exportación de materiales. Está disponible en castellano, catalán, valenciano e inglés.
 
-[Probar EduCrea](https://educrea.edutictac.es) · [GitHub](https://github.com/Edutictac/educrea) · [Forja de EduTicTac](https://git.edutictac.es/Edutictac/educrea)
+[Probar EduCrea](https://crea.edutictac.es) · [GitHub](https://github.com/Edutictac/educrea) · [Forja de EduTicTac](https://git.edutictac.es/Edutictac/educrea)
 
 **Estado: beta docente, fase 7.** Puedes explorar y crear como visitante; entra con tu cuenta EduTicTac para conservar los proyectos vinculados a tu identidad. La generación con IA admite claves propias de proveedores. La IA incluida está reservada a las cuentas autorizadas de la beta.
 

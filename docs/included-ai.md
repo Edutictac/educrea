@@ -132,7 +132,10 @@ Modalidad pensada para dar IA a los betatesters con una sola clave gratuita. Rec
   `FREE_AI_MINUTE_REQUEST_LIMIT=3`, `FREE_AI_HOURLY_REQUEST_LIMIT=10`, concurrencia `1`.
 - `FREE_AI_GLOBAL_DAILY_REQUEST_LIMIT` protege la cuota diaria del modelo compartido. Ajústalo por debajo del RPD
   real de la cuenta: unos 200–300 para `gemini-3.5-flash-lite` (~1000 RPD) y 100–150 para modelos de ~250 RPD.
-- Google puede usar el contenido del nivel gratuito para mejorar sus productos: **no enviar datos del alumnado**.
+- Para ofrecerlo a usuarios del EEE, Suiza o Reino Unido, las [condiciones de Google](https://aistudio.google.com/docs/terms)
+  exigen servicios de pago: el proyecto de la clave debe tener una cuenta de facturación activa, aunque el consumo
+  no pase de la cuota gratuita. Así, Google no usa el contenido para mejorar sus productos. Sin facturación y fuera
+  de esos territorios, sí puede usarlo. En cualquier caso, **no enviar datos del alumnado**.
 - Si Gemini devuelve 429/503 no hay fallback automático a Qwen/DeepSeek salvo el fallback técnico DeepSeek→Qwen ya
   existente; el docente puede seguir con su propia API. Configura además límites y alertas en la consola de Google.
 
@@ -182,7 +185,8 @@ Antes de activar Azure, la política de privacidad enlazada en el pie debe descr
 **Alternativa a Gemini.** Si se activa, Gemini institucional atiende la petición cuando Azure ha agotado cualquiera de
 sus presupuestos, ha caducado o responde 429/503/504 antes de transmitir texto. No se usa ante errores de validación,
 de autenticación, del filtro de contenido o de cuota del usuario. Implica enviar el encargo a **otro proveedor con
-otras condiciones**: el nivel gratuito de Gemini puede usar el contenido para mejorar sus productos.
+otras condiciones**, que puede almacenarlo temporalmente fuera de la UE. Consulta los requisitos de facturación en
+[Gemini gratuito para la beta](#gemini-gratuito-para-la-beta).
 
 **Privacidad.** Elige una región de la UE y un despliegue `DataZoneStandard`; evita los globales. El filtro de
 contenido puede rechazar un encargo legítimo: se pide al docente que lo reformule y no se le descuentan créditos.

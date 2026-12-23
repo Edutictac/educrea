@@ -84,7 +84,7 @@ export async function updateTemplateEngine(projectId: string, csrf: string): Pro
 
 // Templates whose data can become a printable worksheet (same list as the API's to_ficha.SUPPORTED).
 export const CONVERTIBLE_TO_FICHA = ['cuestionario', 'escucha', 'verdadero_falso', 'huecos', 'bateria', 'emparejar', 'ordenar',
-  'clasificar', 'tarjetas', 'lectura']
+  'clasificar', 'tarjetas', 'lectura', 'sopa_letras']
 
 export async function convertToFicha(projectId: string, csrf: string): Promise<{ id: string; path: string; version: number }> {
   return await (await checked(await fetch(`/api/projects/${projectId}/convert/ficha`, { method: 'POST', headers: { 'X-CSRF-Token': csrf } }))).json() as { id: string; path: string; version: number }

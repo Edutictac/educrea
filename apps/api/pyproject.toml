@@ -33,7 +33,7 @@ where = ["."]
 include = ["educrea_api*"]
 
 [tool.setuptools.package-data]
-educrea_api = ["vendor/edutictac_banks/data/*.txt", "data/*.txt", "data/templates/*"]
+educrea_api = ["vendor/edutictac_banks/data/*.txt", "data/*.txt", "data/templates/*", "data/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

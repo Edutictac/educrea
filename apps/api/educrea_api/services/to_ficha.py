@@ -11,7 +11,7 @@ import re
 from . import templates
 
 SUPPORTED = ("cuestionario", "escucha", "verdadero_falso", "huecos", "bateria", "emparejar", "ordenar",
-             "clasificar", "tarjetas", "lectura")
+             "clasificar", "tarjetas", "lectura", "sopa_letras")
 
 TEXT = {
     "es": {"goal": "Objetivo", "remember": "Recuerda", "activities": "Actividades",
@@ -25,7 +25,10 @@ TEXT = {
            "text": "Lee el texto y responde.", "listen": "Lee la transcripción y responde.",
            "selfeval": ["Sé responder a las preguntas sin mirar los apuntes.", "Puedo explicar mis respuestas.",
                         "He revisado la ficha antes de entregarla."],
-           "true": "V", "false": "F", "open": "Respuesta orientativa: "},
+           "true": "V", "false": "F", "open": "Respuesta orientativa: ",
+           "search": "Busca estas palabras en la sopa de letras. Están en horizontal, en vertical o en diagonal, siempre "
+                     "de izquierda a derecha o de arriba abajo, y sin tildes.", "clues": "Escribe la palabra que corresponde a cada pista.",
+           "found": "Solución de la sopa de letras:", "row": "fila", "col": "columna"},
     "va": {"goal": "Objectiu", "remember": "Recorda", "activities": "Activitats",
            "self": "Per a acabar: autoavaluació", "key": "Solucionari",
            "practise": "Repassar «{title}» en paper.", "read": "Llig amb atenció cada enunciat abans de respondre.",
@@ -37,7 +40,10 @@ TEXT = {
            "text": "Llig el text i respon.", "listen": "Llig la transcripció i respon.",
            "selfeval": ["Sé respondre les preguntes sense mirar els apunts.", "Puc explicar les meues respostes.",
                         "He revisat la fitxa abans d'entregar-la."],
-           "true": "V", "false": "F", "open": "Resposta orientativa: "},
+           "true": "V", "false": "F", "open": "Resposta orientativa: ",
+           "search": "Busca aquestes paraules en la sopa de lletres. Estan en horitzontal, en vertical o en diagonal, "
+                     "sempre d'esquerra a dreta o de dalt a baix, i sense accents.", "clues": "Escriu la paraula que correspon a cada pista.",
+           "found": "Solució de la sopa de lletres:", "row": "fila", "col": "columna"},
     "en": {"goal": "Objective", "remember": "Remember", "activities": "Activities",
            "self": "To finish: self-assessment", "key": "Answer key",
            "practise": "Review «{title}» on paper.", "read": "Read each question carefully before answering.",
@@ -49,7 +55,10 @@ TEXT = {
            "text": "Read the text and answer.", "listen": "Read the transcript and answer.",
            "selfeval": ["I can answer the questions without looking at my notes.", "I can explain my answers.",
                         "I checked the worksheet before handing it in."],
-           "true": "T", "false": "F", "open": "Sample answer: "},
+           "true": "T", "false": "F", "open": "Sample answer: ",
+           "search": "Find these words in the word search. They run across, down or diagonally, always left to right "
+                     "or top to bottom, without accents.", "clues": "Write the word that matches each clue.",
+           "found": "Word search solution:", "row": "row", "col": "column"},
 }
 TEXT["ca"] = templates.catalanise(TEXT["va"])
 
@@ -79,6 +88,7 @@ class _Sheet:
         self.t = TEXT.get(language, TEXT["es"])
         self.lines: list[str] = []
         self.key: list[str] = []
+        self.key_extra: list[str] = []
 
     def exercise(self, prompt: str, body: list[str], answer: str) -> None:
         self.lines += [f"{len(self.key) + 1}. **{_clean(prompt)}**", ""] + body + [""]
@@ -144,6 +154,27 @@ class _Sheet:
         for card in cards:
             self.exercise(card["front"], _image(card) + ["   ____", "", "   ____"], _clean(card["back"]))
 
+    def word_search(self, entries: list[dict], seed: str) -> None:
+        from . import puzzles
+        t, words = self.t, [entry["word"] for entry in entries]
+        grid, placements = puzzles.word_search(words, seed)
+        arrows = {(0, 1): "→", (1, 0): "↓", (1, 1): "↘", (-1, 1): "↗"}
+
+        def table(rows: list[list[str]]) -> list[str]:
+            return ["   |" + " |" * len(rows[0]), "   |" + "---|" * len(rows[0])] + [
+                "   | " + " | ".join(row) + " |" for row in rows]
+
+        listed = sorted(_clean(word).upper() for word in words)
+        self.exercise(t["search"], [f"   *{' – '.join(listed)}*", ""] + table(grid), "; ".join(
+            f"{_clean(word).upper()} ({t['row']} {p['row'] + 1}, {t['col']} {p['col'] + 1} {arrows[(p['dr'], p['dc'])]})"
+            for word, p in zip(words, placements)))
+        clues = [entries[i] for i in random.Random(seed + "clues").sample(range(len(entries)), len(entries))]
+        self.exercise(t["clues"], [f"   - {_clean(entry['clue'])} ____" for entry in clues],
+                      "; ".join(f"{_clean(entry['clue'])} → {_clean(entry['word']).upper()}" for entry in clues))
+        used = set().union(*(puzzles.cells(p) for p in placements))
+        solved = [[letter if (r, c) in used else "·" for c, letter in enumerate(row)] for r, row in enumerate(grid)]
+        self.key_extra += ["", f"**{t['found']}**", ""] + [line[3:] for line in table(solved)]
+
     def reading(self, sections: list[dict]) -> None:
         for section in sections:
             self.lines += [f"**{_clean(section['heading'])}**", "", _clean(section["text"]), ""]
@@ -156,7 +187,7 @@ class _Sheet:
         activities = "\n".join(preface + self.lines).strip()
         return (f"# {_clean(title)}\n\n## {t['goal']}\n\n{t['practise'].format(title=_clean(title))}\n\n"
                 f"## {t['remember']}\n\n- {_clean(intro) or t['read']}\n\n## {t['activities']}\n\n{activities}\n\n"
-                f"## {t['self']}\n\n{self_eval}\n\n## {t['key']}\n\n" + "\n".join(self.key) + "\n")
+                f"## {t['self']}\n\n{self_eval}\n\n## {t['key']}\n\n" + "\n".join(self.key + self.key_extra) + "\n")
 
 
 def ficha_from_data(template_id: str, content: str) -> str:
@@ -193,6 +224,8 @@ def ficha_from_data(template_id: str, content: str) -> str:
         sheet.classify(data["groups"], data["items"], seed)
     elif template_id == "tarjetas":
         sheet.cards(data["cards"])
+    elif template_id == "sopa_letras":
+        sheet.word_search(data["words"], seed)
     else:
         preface = [f"*{sheet.t['text']}*", ""]
         sheet.reading(data["sections"])

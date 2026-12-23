@@ -26,13 +26,13 @@ const lastProposal = ref<Proposal | null>(null)
 const missingSections = ref<string[]>([])
 const files = useFilesStore()
 type Activity = { kind: 'actividad' | 'situacion' | 'ficha'; title: string; instructions: string; language: string; level: string;
-  activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean }; answer_key: boolean
-  exercise_types: ExerciseType[]; exercise_count: number | null
+  activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean; font: PrintFont }; answer_key: boolean
+  exercise_types: ExerciseType[]; exercise_count: number | null; levels: 1 | 3
   calc_ops: CalcOp[]; calc_digits: number; calc_count: number; calc_problems: number
   area: string; course: string; sessions: number; context: string; challenge: string; final_product: string;
   evaluation: string; diversity: string }
 const defaults: Activity = { kind: 'actividad', title: '', instructions: '', language: 'es', level: 'primaria',
-  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false }, answer_key: false, exercise_types: [], exercise_count: null,
+  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false, font: 'normal' }, answer_key: false, exercise_types: [], exercise_count: null, levels: 1,
   calc_ops: ['add', 'sub'], calc_digits: 2, calc_count: 12, calc_problems: 3,
   area: '', course: '', sessions: 4, context: '', challenge: '', final_product: '', evaluation: '', diversity: '' }
 const activity = ref<Activity>(structuredClone(defaults))
@@ -47,6 +47,8 @@ const dirty = computed(() => JSON.stringify(activity.value) !== baseline.value)
 const templates = ref<TemplateInfo[]>([])
 const template = computed(() => templates.value.find(item => item.id === original.value.template) ?? null)
 // Exercise types of a printable worksheet (same ids as the API's FICHA_EXERCISES).
+const PRINT_FONTS = ['normal', 'cursive', 'dyslexia'] as const
+type PrintFont = typeof PRINT_FONTS[number]
 const EXERCISE_TYPES = ['choice', 'true_false', 'gap', 'order', 'match', 'classify', 'open', 'calc'] as const
 type ExerciseType = typeof EXERCISE_TYPES[number]
 // Calculation worksheet («calculo» template): the API generates the operations from these settings.
@@ -117,11 +119,13 @@ onMounted(async () => {
         language: typeof source.language === 'string' ? source.language : 'es',
         level: typeof source.level === 'string' ? source.level : 'primaria',
         activity_type: typeof source.activity_type === 'string' ? source.activity_type : 'cuestionario',
-        accessibility: { large_text: accessibility.large_text === true, high_contrast: accessibility.high_contrast === true },
+        accessibility: { large_text: accessibility.large_text === true, high_contrast: accessibility.high_contrast === true,
+          font: PRINT_FONTS.includes(accessibility.font as PrintFont) ? accessibility.font as PrintFont : 'normal' },
         answer_key: source.answer_key === true,
         exercise_types: Array.isArray(source.exercise_types)
           ? source.exercise_types.filter((kind): kind is ExerciseType => (EXERCISE_TYPES as readonly unknown[]).includes(kind)) : [],
         exercise_count: typeof source.exercise_count === 'number' ? source.exercise_count : null,
+        levels: source.levels === 3 ? 3 : 1,
         calc_ops: Array.isArray(source.calc_ops) && source.calc_ops.some(op => (CALC_OPS as readonly unknown[]).includes(op))
           ? source.calc_ops.filter((op): op is CalcOp => (CALC_OPS as readonly unknown[]).includes(op)) : ['add', 'sub'],
         calc_digits: typeof source.calc_digits === 'number' ? source.calc_digits : 2,
@@ -155,6 +159,7 @@ async function save() {
   // Calculation settings only belong to calculation worksheets; the worksheet fields not to interactive activities.
   if (!isCalc.value) for (const key of ['calc_ops', 'calc_digits', 'calc_count', 'calc_problems']) delete saved[key]
   if (activity.value.kind !== 'ficha') for (const key of ['answer_key', 'exercise_types', 'exercise_count']) delete saved[key]
+  if (activity.value.kind !== 'ficha' || isCalc.value || activity.value.levels !== 3) delete saved.levels
   const content = JSON.stringify(saved, null, 2) + '\n'
   try {
     file.value = file.value
@@ -287,6 +292,9 @@ async function generateFirstVersion() {
           <input v-model="activity.exercise_types" type="checkbox" :value="kind" />{{ t(`exercise_${kind}`) }}</label>
         <label>{{ t('exerciseCount') }}
           <input v-model.number="activity.exercise_count" type="number" min="2" max="12" :placeholder="t('exerciseCountAuto')" /></label>
+        <label class="check"><input type="checkbox" :checked="activity.levels === 3"
+          @change="activity.levels = ($event.target as HTMLInputElement).checked ? 3 : 1" />{{ t('multilevel') }}</label>
+        <span class="hint">{{ t('multilevelHint') }}</span>
       </fieldset>
       <label class="full">{{ t('instructions') }}<textarea v-model="activity.instructions" :maxlength="MAX_INSTRUCTIONS" rows="6" /></label>
       <StartingMaterial class="full" v-if="!loading && !blocked && file" :project-id="projectId" @changed="generated = false" />
@@ -297,6 +305,11 @@ async function generateFirstVersion() {
         <summary>{{ t('accessibility') }} <span class="hint">({{ t('optional') }})</span></summary>
         <label class="check"><input v-model="activity.accessibility.large_text" type="checkbox" />{{ t('largeText') }}</label>
         <label class="check"><input v-model="activity.accessibility.high_contrast" type="checkbox" />{{ t('highContrast') }}</label>
+        <label>{{ t('printFont') }}
+          <select v-model="activity.accessibility.font">
+            <option v-for="font in PRINT_FONTS" :key="font" :value="font">{{ t(`printFont_${font}`) }}</option>
+          </select>
+          <span class="hint">{{ t('printFontHint') }}</span></label>
       </details>
       <div class="full actions"><button type="submit" :disabled="!dirty && !!file">{{ t('saveActivity') }}</button>
         <span v-if="dirty">{{ t('unsaved') }}</span><span v-else-if="file" role="status">{{ t('saved') }}</span></div>

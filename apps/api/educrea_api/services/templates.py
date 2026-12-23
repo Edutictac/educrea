@@ -748,7 +748,8 @@ def instruction(template_id: str, brief: dict, base: str) -> str:
                 "usa tablas de 2-3 columnas. Cada ejercicio debe poder hacerse con lo que hay en la ficha: si pide ordenar, escribe "
                 "todos los pasos ya redactados y DESORDENADOS, con un hueco ____ delante de cada uno; si pide unir o clasificar, "
                 "escribe todos los elementos; nunca dejes solo las líneas vacías. «Autoevaluación»: 3-4 viñetas con frases «Sé…», «Puedo…» que el alumnado marcará "
-                "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML ni emojis." + answer_key_instruction(brief))
+                "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML ni emojis." + answer_key_instruction(brief)
+                + multilevel_instruction(brief))
     return (f"{base}\n\nEste proyecto es una infografía: modifica infografia.html conservando su estructura (HTML con "
             "SVG en línea, iconos ya incluidos y el aviso de licencia de Lucide), sin recursos externos.")
 
@@ -833,6 +834,44 @@ def calc_untouched(content: str, brief: dict | None) -> list[str]:
     return ["las operaciones generadas o su solucionario han cambiado"] if missing else []
 
 
+LEVELS = {"es": "Nivel", "va": "Nivell", "en": "Level"}
+
+
+def multilevel(brief: dict | None) -> bool:
+    return (brief or {}).get("levels") == 3
+
+
+def level_headings(brief: dict | None) -> list[str]:
+    language = (brief or {}).get("language")
+    activities = FICHA.get(language, FICHA["es"])[2]
+    return [f"{activities} · {LEVELS.get(language, LEVELS['es'])} {n}" for n in (1, 2, 3)]
+
+
+def multilevel_instruction(brief: dict) -> str:
+    """Three graded versions of the activities in one file; the layout prints each on its own page."""
+    if not multilevel(brief):
+        return ""
+    headings = ", ".join(f"«## {h}»" for h in level_headings(brief))
+    return ("\nFICHA MULTINIVEL: en lugar de una sola sección de actividades escribe tres, con estos títulos exactos y en "
+            f"este orden: {headings}. Las tres trabajan el MISMO objetivo y contenido, con el mismo número de ejercicios "
+            "y la misma numeración (1. 2. 3.…), en ese orden de dificultad: nivel 1 con apoyos (frases más cortas, banco de "
+            "palabras, opciones, ejemplos resueltos, menos elementos por ejercicio), nivel 2 el estándar del curso y nivel 3 "
+            "con más autonomía (respuestas abiertas, justificar, transferir a otra situación). Los tres niveles deben "
+            "quedarse dentro del curso indicado: no uses vocabulario ni contenidos de cursos superiores en el nivel 3 ni "
+            "infantilices el nivel 1. «Objetivo», «Recuerda» y la autoevaluación son comunes y aparecen una sola vez. "
+            "Si hay solucionario, sepáralo por niveles con una línea en negrita para cada uno.")
+
+
+def count_level_exercises(content: str, brief: dict | None) -> list[int]:
+    counts, current = {h: 0 for h in level_headings(brief)}, None
+    for line in content.splitlines():
+        if line.startswith("## "):
+            current = line[3:].strip() if line[3:].strip() in counts else None
+        elif current and re.match(r"^\d{1,2}[.)]\s", line):
+            counts[current] += 1
+    return list(counts.values())
+
+
 def answer_key_heading(brief: dict | None) -> str:
     return ANSWER_KEY.get((brief or {}).get("language"), ANSWER_KEY["es"])
 
@@ -884,6 +923,13 @@ def check_proposal(template_id: str, changes: list, audio_resources: list[dict] 
             problems.append("no modifica ficha.md")
         elif template_id == "calculo":
             problems += calc_untouched(content, brief)
+        elif multilevel(brief):
+            _, count = exercise_settings(brief)
+            for heading, found in zip(level_headings(brief), count_level_exercises(content, brief)):
+                if not found:
+                    problems.append(f"falta la sección «{heading}» con ejercicios numerados")
+                elif count and found != count:
+                    problems.append(f"«{heading}» tiene {found} ejercicios numerados y se pidieron {count}")
         else:
             _, count = exercise_settings(brief)
             found = count_exercises(content)

@@ -25,6 +25,16 @@ TEACHER_NOTE = {"es": "Para el docente", "ca": "Per al docent", "en": "For the t
 _ANSWER_NAMES = {name.casefold() for name in ANSWER_KEY.values()} | {"soluciones", "solucions", "answers"}
 
 
+# Multilevel worksheet: several activities sections named «Activitats · Nivell 1»… Each level prints as a whole sheet
+# on its own page (same objective, reminder and self-assessment), so the teacher hands out the page that fits.
+LEVEL = re.compile(r"^(?:actividades|activitats|activities)\s*[·:—–-]\s*(.+)$", re.IGNORECASE)
+
+
+def level_name(name: str) -> str | None:
+    match = LEVEL.match(name.strip())
+    return match.group(1).strip() if match else None
+
+
 def is_answer_key(name: str) -> bool:
     return name.strip().rstrip(":").casefold() in _ANSWER_NAMES
 
@@ -78,7 +88,7 @@ td .gap{border:0;min-width:0}
 .block img{max-width:100%;max-height:70mm;height:auto;display:block;margin:2mm auto}
 .block.remember img{max-height:48mm}
 .block blockquote{margin:0 0 2mm;padding-left:4mm;border-left:2mm solid var(--rule);color:#44566a}
-.sheet.answer-key{break-before:page}.sheet.answer-key .sheet-head h1{font-size:17pt}
+.sheet+.sheet.leveled{break-before:page}.sheet-head .level{border:1.5px solid var(--brand);border-radius:99px;padding:.5mm 3.5mm;color:var(--brand);font-weight:700;font-size:10pt;white-space:nowrap}table.letters{width:auto;margin:2mm auto 3mm}table.letters td{width:8.5mm;height:8.5mm;padding:0;text-align:center;vertical-align:middle;font:600 13pt/1 "DejaVu Sans Mono",monospace;text-transform:uppercase}.sheet.answer-key{break-before:page}.sheet.answer-key .sheet-head h1{font-size:17pt}
 .teacher-note{font-size:9pt;font-weight:700;color:#7a5a00;background:var(--warm);border:1px solid var(--warm-line);border-radius:2mm;padding:1mm 3mm;white-space:nowrap}
 .answer-key ol{margin:0 0 3mm;padding-left:7mm}.answer-key li{margin:0 0 2mm}
 .credits{font-size:8pt;color:#556;margin-top:6mm}
@@ -151,21 +161,17 @@ def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None
     sections = [section for section in all_sections if not is_answer_key(section[0])]
     keys = [section for section in all_sections if is_answer_key(section[0])]
     heading = html.escape(title_of(path, source, title))
-    out = [f'<article class="sheet"><header class="sheet-head"><h1>{heading}</h1></header>',
-           '<div class="fields">'
-           f'<div class="field wide">{html.escape(labels["name"])}<i></i></div>'
-           f'<div class="field">{html.escape(labels["mark"])}<i></i></div>'
-           f'<div class="field">{html.escape(labels["date"])}<i></i></div>'
-           f'<div class="field">{html.escape(labels["group"])}<i></i></div></div>']
-    if preface:
-        out.append(f'<section class="block extra">{_render(preface, env)}</section>')
-    for index, (name, body) in enumerate(sections):
-        kind = _kind(index, len(sections))
-        if kind == "selfeval":  # the layout already draws a box for every item
-            body = re.sub(r"^([ \t]*[-*+][ \t]+)☐ ", r"\1", body, flags=re.MULTILINE)
-        content = (_render(_exercises(body), {**env, "line_breaks": True}) if kind == "activities" else _render(body, env))
-        out.append(f'<section class="block {kind}"><h2>{html.escape(name)}</h2>{content}</section>')
-    out.append("</article>")
+    levels = [section for section in sections if level_name(section[0])]
+    out: list[str] = []
+    if len(levels) >= 2:
+        common = [section for section in sections if not level_name(section[0])]
+        first = sections.index(levels[0])
+        before = [section for section in common if sections.index(section) < first]
+        after = [section for section in common if sections.index(section) > first]
+        for level in levels:
+            out += _sheet(heading, labels, preface, before, [level], after, env, level_name(level[0]))
+    else:
+        out += _sheet(heading, labels, preface, sections, [], [], env)
     if answers and keys:
         key = html.escape(ANSWER_KEY.get(label_language(lang), ANSWER_KEY["es"]))
         note = html.escape(TEACHER_NOTE.get(label_language(lang), TEACHER_NOTE["es"]))
@@ -174,6 +180,32 @@ def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None
         out += [f'<section class="block">{_render(body, env)}</section>' for _, body in keys]
         out.append("</article>")
     return "".join(out)
+
+
+def _sheet(heading: str, labels: dict, preface: str, before: list, levels: list, after: list, env: dict,
+           level: str | None = None) -> list[str]:
+    badge = f'<span class="level">{html.escape(level)}</span>' if level else ""
+    out = [f'<article class="sheet{" leveled" if level else ""}"><header class="sheet-head"><h1>{heading}</h1>{badge}</header>',
+           '<div class="fields">'
+           f'<div class="field wide">{html.escape(labels["name"])}<i></i></div>'
+           f'<div class="field">{html.escape(labels["mark"])}<i></i></div>'
+           f'<div class="field">{html.escape(labels["date"])}<i></i></div>'
+           f'<div class="field">{html.escape(labels["group"])}<i></i></div></div>']
+    if preface:
+        out.append(f'<section class="block extra">{_render(preface, env)}</section>')
+    if levels:  # goal, remember, this level's activities (titled with the plain heading), self-assessment
+        parts = [(name, body, _kind(i, len(before)) if i < 2 else "extra") for i, (name, body) in enumerate(before)]
+        parts += [(name.split(level_name(name) or "", 1)[0].rstrip(" ·:—–-"), body, "activities") for name, body in levels]
+        parts += [(name, body, "selfeval" if i == len(after) - 1 else "extra") for i, (name, body) in enumerate(after)]
+    else:
+        parts = [(name, body, _kind(i, len(before))) for i, (name, body) in enumerate(before)]
+    for name, body, kind in parts:
+        if kind == "selfeval":  # the layout already draws a box for every item
+            body = re.sub(r"^([ \t]*[-*+][ \t]+)☐ ", r"\1", body, flags=re.MULTILINE)
+        content = (_render(_exercises(body), {**env, "line_breaks": True}) if kind == "activities" else _render(body, env))
+        out.append(f'<section class="block {kind}"><h2>{html.escape(name)}</h2>{content}</section>')
+    out.append("</article>")
+    return out
 
 
 def _exercises(body: str) -> str:
@@ -192,6 +224,17 @@ def _exercises(body: str) -> str:
     return "\n".join(out)
 
 
+LETTER_CELL = re.compile(r"<td[^>]*>([^<]*)</td>")
+
+
+def _letter_grid(match: re.Match) -> str:
+    """A table of single letters (word search) prints as a square grid."""
+    cells = LETTER_CELL.findall(match.group(1))
+    if len(cells) >= 36 and all(len(cell.strip()) == 1 for cell in cells):
+        return f'<table class="letters">{match.group(1)}</table>'
+    return match.group(0)
+
+
 def _render(markdown: str, env: dict) -> str:
     # Blanks become real lines, not emphasis or rules: a full line when alone, a short gap inside a sentence or a cell.
     markdown = re.sub(r"^([ \t]*)_{3,}[ \t]*$", lambda match: match.group(1) + LINE, tidy_tables(markdown), flags=re.MULTILINE)
@@ -200,14 +243,25 @@ def _render(markdown: str, env: dict) -> str:
     # An all-empty header row (calculation grids) is only Markdown syntax: do not print it.
     rendered = re.sub(r"<thead>\s*<tr>(?:\s*<th[^>]*>\s*</th>)+\s*</tr>\s*</thead>", "", rendered)
     rendered = re.sub(r"<p>\s*" + LINE + r"\s*</p>", '<p><span class="line"></span></p>', rendered)
+    rendered = re.sub(r"<table>(.*?)</table>", _letter_grid, rendered, flags=re.DOTALL)
     return rendered.replace(LINE, '<span class="line"></span>').replace(GAP, '<span class="gap"></span>')
 
 
+# Worksheets may embed their own font (school joined handwriting, dyslexia): allow data: fonts and nothing else.
+WORKSHEET_CSP = EXPORT_CSP.replace("img-src data:;", "img-src data:; font-src data:;")
+
+
+def style(font: str = "normal") -> str:
+    """Layout CSS plus, for the chosen font, its embedded face."""
+    from . import fonts
+    return STYLE + fonts.css(fonts.choice(font))
+
+
 def worksheet_document(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "",
-                       answers: bool = True) -> str:
+                       answers: bool = True, font: str = "normal") -> str:
     heading = html.escape(title_of(path, source, title))
     return (f'<!doctype html>\n<html lang="{html.escape(lang)}">\n<head>\n<meta charset="utf-8">\n'
-            f'<meta http-equiv="Content-Security-Policy" content="{EXPORT_CSP}">\n'
+            f'<meta http-equiv="Content-Security-Policy" content="{WORKSHEET_CSP}">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f"<title>{heading}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n"
+            f"<title>{heading}</title>\n<style>{style(font)}</style>\n</head>\n<body>\n"
             f'{worksheet_body(path, source, lang, assets, title, answers)}{credits_html(assets, lang)}</body>\n</html>\n')

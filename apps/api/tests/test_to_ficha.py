@@ -27,7 +27,7 @@ def test_every_supported_template_becomes_a_worksheet_with_answer_key(template_i
 def test_conversion_is_localised_and_rejects_puzzles_and_bad_data():
     assert "## Answer key" in to_ficha.ficha_from_data("cuestionario", sample("cuestionario", "en"))
     with pytest.raises(to_ficha.Unsupported):
-        to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras"))
+        to_ficha.ficha_from_data("crucigrama", sample("crucigrama"))
     with pytest.raises(ValueError):
         to_ficha.ficha_from_data("cuestionario", "window.EDUCREA_DATA = {};")
 
@@ -65,7 +65,7 @@ def test_convert_endpoint_writes_ficha_md_and_keeps_the_activity(client: TestCli
 
 def test_convert_endpoint_refuses_documents_and_puzzles(client: TestClient):
     headers = {"X-CSRF-Token": register(client, "refuse@example.org")}
-    for template_id in ("ficha", "sopa_letras"):
+    for template_id in ("ficha", "crucigrama"):
         base = f"/api/projects/{client.post('/api/projects', headers=headers, json={'title': 'R'}).json()['id']}"
         client.post(f"{base}/template", headers=headers, json={"template": template_id, "brief": {"title": "R"}})
         assert client.post(f"{base}/convert/ficha", headers=headers).status_code == 409

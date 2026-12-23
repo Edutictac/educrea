@@ -54,6 +54,8 @@ export const en = {
   activityTitle: 'Activity title', activityType: 'Activity type', language: 'Language',
   educationLevel: 'Education level', instructions: 'Description and instructions for the activity',
   accessibility: 'Accessibility preferences', largeText: 'Large text', highContrast: 'High contrast',
+  multilevel: 'Multilevel worksheet (3 levels)', multilevelHint: 'The same content in three graded versions; each level prints on its own page.',
+  printFont: 'Printed worksheet font', printFont_normal: 'Standard', printFont_cursive: 'School joined handwriting (Playwrite ES)', printFont_dyslexia: 'Dyslexia-friendly (OpenDyslexic)', printFontHint: 'Used in the worksheet, its PDF and the cut-out cards.',
   answerKey: 'Include answer key', answerKeyHint: 'On a separate page for the teacher; the «Student PDF» leaves it out.', studentPdf: 'Student PDF',
   cardsTitle: 'Cards to cut out', cardsIntro: 'Cards of about 6 × 6.5 cm with cut lines, ready to laminate. Review cards have their backs aligned for double-sided printing (flip on the long edge); matching cards are for memory or pairing games.', cardsPdf: 'Cards PDF',
   calcOps: 'Operations', calc_add: 'Additions', calc_sub: 'Subtractions', calc_mul: 'Multiplications', calc_div: 'Divisions (exact)', calc_mixed: 'Mixed operations', calcDigits: 'Digits of the numbers', calcCount: 'Number of operations', calcProblems: 'Word problems the AI will add (0 = none)', calcHint: 'EduCrea calculates the operations and their answers, without AI and without mistakes. Saving changes to these options generates them again.', calcNew: 'Other operations', calcUpdated: 'Operations updated.', calcGenerateProblems: 'Add word problems with AI',

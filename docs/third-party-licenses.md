@@ -103,6 +103,17 @@ CC0, CC BY o CC BY-SA; cada foto lleva la suya. Las fotos sin licencia, NC o ND 
   fecha y el enlace a la ficha de la obra.
 - **Límites:** si `primaryImage` supera 2 MB se usa `primaryImageSmall`. La búsqueda está en inglés.
 
+## Tipos de letra para fichas impresas — 2026-12-23
+
+**Uso:** se incrustan sin modificar (archivos originales en `apps/api/educrea_api/data/fonts`, con su licencia al lado) como
+`data:` en la ficha HTML, su PDF y las tarjetas cuando el docente elige esa letra. No se descargan en tiempo de ejecución.
+
+- **Playwrite ES** (letra escolar ligada, TypeTogether / The Playwrite Project Authors, repositorio google/fonts):
+  SIL Open Font License 1.1. Permite uso comercial e incrustación; sin nombre reservado.
+- **OpenDyslexic** Regular y Bold (Abbie Gonzalez): SIL Open Font License 1.1 con el nombre reservado «OpenDyslexic»:
+  no se recorta, convierte ni modifica; solo se incrustan los archivos originales.
+- La OFL es compatible con la AGPL del proyecto para distribuir las fuentes junto al código.
+
 ## Pie común de EduTicTac Commons
 
 La hoja `apps/web/src/styles/edutictac-footer.css` es copia sin modificar del pie canónico

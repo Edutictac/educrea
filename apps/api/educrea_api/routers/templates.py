@@ -19,7 +19,7 @@ router = APIRouter(tags=["templates"])
 CALC_FIELDS = ("calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_problems")
 
 BRIEF_FIELDS = ("title", "instructions", "language", "level", "accessibility", "area", "course", "illustrations",
-                "gap_mode", "mix", "answer_key", "exercise_types", "exercise_count",
+                "gap_mode", "mix", "answer_key", "exercise_types", "exercise_count", "levels",
                 "calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_problems")
 
 
@@ -57,8 +57,12 @@ def apply_template(project_id: UUID, data: ApplyTemplate, user: User = Depends(r
             brief["exercise_count"] = count
         else:
             brief.pop("exercise_count", None)
+        if service.multilevel(brief):
+            brief["levels"] = 3
+        else:
+            brief.pop("levels", None)
     else:
-        for key in ("answer_key", "exercise_types", "exercise_count"):
+        for key in ("answer_key", "exercise_types", "exercise_count", "levels"):
             brief.pop(key, None)
     if template.id == "calculo":
         if not isinstance(brief.get("calc_seed"), int):  # each new sheet gets its own operations
@@ -66,6 +70,7 @@ def apply_template(project_id: UUID, data: ApplyTemplate, user: User = Depends(r
         brief.update(calc.settings(brief), calc_problems=service.calc_problems(brief), answer_key=True)
         brief.pop("exercise_types", None)
         brief.pop("exercise_count", None)
+        brief.pop("levels", None)
     else:
         for key in CALC_FIELDS:
             brief.pop(key, None)

@@ -9,7 +9,7 @@ Cards are 3 × 4 per page (about 63 × 66 mm) with dashed cut lines. Images come
 
 import html
 
-from . import assets as asset_service, materials, templates
+from . import assets as asset_service, fonts, materials, templates
 
 SUPPORTED = ("tarjetas", "emparejar")
 COLUMNS, ROWS = 3, 4
@@ -73,7 +73,7 @@ def _mirror(cards: list[str]) -> list[str]:
     return out
 
 
-def document(template_id: str, content: str, assets: list | None = None) -> str:
+def document(template_id: str, content: str, assets: list | None = None, font: str = "normal") -> str:
     if template_id not in SUPPORTED:
         raise ValueError("Esta actividad no tiene tarjetas para recortar")
     problems = templates.validate_data(template_id, content)
@@ -104,5 +104,5 @@ def document(template_id: str, content: str, assets: list | None = None) -> str:
     classes = " ".join(name for name, on in (("big", access.get("large_text")), ("contrast", access.get("high_contrast"))) if on)
     credits = materials.credits_html(list({asset.path: asset for asset in used}.values()), language)
     return (f'<!doctype html><html lang="{language}"><head><meta charset="utf-8">'
-            f'<meta http-equiv="Content-Security-Policy" content="{materials.EXPORT_CSP}">'
-            f'<title>{title}</title><style>{STYLE}</style></head><body class="{classes}">{"".join(pages)}{credits}</body></html>')
+            f'<meta http-equiv="Content-Security-Policy" content="{materials.EXPORT_CSP.replace("img-src data:;", "img-src data:; font-src data:;")}">'
+            f'<title>{title}</title><style>{STYLE}{fonts.css(fonts.choice(font))}</style></head><body class="{classes}">{"".join(pages)}{credits}</body></html>')

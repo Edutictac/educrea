@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Project, ProjectFile, User
 from ..security import current_user
-from ..services import assets, audios, cards_print, converter, materials, render, scorm, worksheet
+from ..services import assets, audios, cards_print, converter, fonts, materials, render, scorm, worksheet
 from .files import file_for_owner
 from .projects import project_for_owner
 
@@ -35,6 +35,11 @@ def project_brief(db: Session, project_id: UUID) -> dict:
 def project_language(db: Session, project_id: UUID) -> str:
     value = project_brief(db, project_id).get("language")
     return {"ca": "ca", "va": "ca-ES-valencia", "en": "en", "es": "es"}.get(value if isinstance(value, str) else "", "es")
+
+
+def project_font(db: Session, project_id: UUID) -> str:
+    """Printable font chosen in the brief's accessibility options (normal, cursive or dyslexia)."""
+    return fonts.from_brief(project_brief(db, project_id))
 
 
 def document_title(db: Session, project_id: UUID, file: ProjectFile) -> str:
@@ -66,7 +71,7 @@ def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_us
     title = document_title(db, project_id, file)
     if is_worksheet(file):
         html = worksheet.worksheet_body(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title)
-        return {"html": html, "title": materials.title_of(file.path, file.content, title), "version": file.version, "style": worksheet.STYLE}
+        return {"html": html, "title": materials.title_of(file.path, file.content, title), "version": file.version, "style": worksheet.style(project_font(db, project_id))}
     return {"html": materials.render_markdown(file.content, assets.assets_for(db, project_id)), "title": materials.title_of(file.path, file.content, title),
             "version": file.version}
 
@@ -82,7 +87,8 @@ def export_file_html(project_id: UUID, file_id: UUID, answers: bool = Query(True
     file = markdown_for_owner(db, project_id, file_id, user)
     title = document_title(db, project_id, file)
     if is_worksheet(file):
-        return attachment(worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title, answers),
+        return attachment(worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title, answers,
+                                                                   project_font(db, project_id)),
                           "text/html; charset=utf-8", download_name(worksheet_name(answers), ".html"))
     return attachment(materials.export_html(file.path, file.content, lang=project_language(db, project_id), assets=assets.assets_for(db, project_id), title=title), "text/html; charset=utf-8",
                       download_name(file.path.rsplit(".", 1)[0], ".html"))
@@ -108,7 +114,8 @@ def export_file_converted(project_id: UUID, file_id: UUID, fmt: str, answers: bo
     file = markdown_for_owner(db, project_id, file_id, user)
     title = document_title(db, project_id, file)
     if fmt == "pdf" and is_worksheet(file):
-        document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title, answers)
+        document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title, answers,
+                                                project_font(db, project_id))
         return attachment(render.render_pdf(document), "application/pdf", download_name(worksheet_name(answers), ".pdf"))
     content, name = file.content, file.path.rsplit(".", 1)[0]
     if is_worksheet(file) and not answers:
@@ -168,7 +175,7 @@ def export_cards(project_id: UUID, fmt: str, user: User = Depends(current_user),
     if template not in cards_print.SUPPORTED or "datos.js" not in files:
         raise HTTPException(422, "Las tarjetas para recortar requieren una actividad de tarjetas o de emparejar")
     try:
-        document = cards_print.document(template, files["datos.js"], assets.assets_for(db, project_id))
+        document = cards_print.document(template, files["datos.js"], assets.assets_for(db, project_id), fonts.from_brief(brief))
     except ValueError as error:
         raise HTTPException(422, f"Los datos de la actividad no son válidos: {error}") from error
     name = download_name(f"{project.slug}-tarjetas", f".{fmt}")

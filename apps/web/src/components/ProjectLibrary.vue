@@ -140,7 +140,7 @@ async function removeProject(id: string, name: string) {
 .tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .9rem 0 0; font-size: .88rem; color: var(--c-muted); }
 .tag { min-height: 30px; padding: .2rem .7rem; border-radius: 999px; font-size: .84rem; gap: .3rem; background: var(--c-surface); color: var(--c-brand-700); border-color: var(--c-line-2); }
 .tag:hover:not(:disabled) { background: var(--c-brand-50); border-color: var(--c-brand); }
-.tag[aria-pressed=true] { background: var(--c-brand); color: #fff; border-color: var(--c-brand); }
+.tag[aria-pressed=true], .tag[aria-pressed=true]:hover:not(:disabled) { background: var(--c-brand); color: #fff; border-color: var(--c-brand); }
 .tag small { opacity: .75; }
 .on-card { position: relative; z-index: 1; width: fit-content; }
 .result { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; min-height: 42px; margin: .8rem 0 0; color: var(--c-muted); }

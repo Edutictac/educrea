@@ -17,7 +17,8 @@ EduCrea ofrece varias plantillas, en castellano, catalán, valenciano e inglés,
 | Clasificar | interactiva | motor + `datos.js` | `groups` e `items` |
 | Lectura por partes | interactiva | motor + `datos.js` | `sections` con «Saber más» y preguntas |
 | Infografía | HTML/SVG | `infografia.html` | el HTML, conservando su estructura |
-| Ficha imprimible | Markdown | `ficha.md` | las cuatro secciones |
+| Ficha imprimible | Markdown | `ficha.md` | las cuatro secciones y, si se pide, el solucionario (página aparte para el docente) |
+| Ficha de cálculo | Markdown | `ficha.md` | nada en la versión base: operaciones y soluciones las genera `services/calc.py`; la IA solo añade problemas de enunciado (opcional) y no puede tocar lo generado |
 
 ## Diseño
 

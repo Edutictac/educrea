@@ -17,6 +17,8 @@ from typing import Annotated, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from . import calc
+
 DATA_PATH = "datos.js"
 ENGINE_FILES = ("index.html", "style.css", "comun.js", "script.js")
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "data" / "templates"
@@ -485,6 +487,7 @@ FICHA = {
 LABELS["ca"] = {**catalanise(LABELS["va"]), "check": "Comprova", "flip": "Prem per girar"}
 PUZZLE_LABELS["ca"] = catalanise(PUZZLE_LABELS["va"])
 FICHA["ca"] = catalanise(FICHA["va"])
+calc.TEXT["ca"] = catalanise(calc.TEXT["va"])
 PUZZLE_SAMPLES["ca"] = catalanise(PUZZLE_SAMPLES["va"])
 for _samples in SAMPLES.values():
     _samples["ca"] = catalanise(_samples["va"])
@@ -591,6 +594,10 @@ TEMPLATES = {t.id: t for t in (
              {"es": "Documento para imprimir o exportar a PDF y DOCX: objetivo, recuerda, actividades y autoevaluación.",
               "va": "Document per a imprimir o exportar a PDF i DOCX: objectiu, recorda, activitats i autoavaluació.",
               "en": "Document to print or export to PDF and DOCX: objective, remember, activities and self-assessment."}, ""),
+    Template("calculo", "ficha", None, {"es": "Ficha de cálculo", "va": "Fitxa de càlcul", "en": "Calculation worksheet"},
+             {"es": "Sumas, restas, multiplicaciones, divisiones u operaciones combinadas generadas sin errores, con solucionario. La IA puede añadir problemas.",
+              "va": "Sumes, restes, multiplicacions, divisions o operacions combinades generades sense errors, amb solucionari. La IA pot afegir problemes.",
+              "en": "Additions, subtractions, multiplications, divisions or mixed operations generated without errors, with an answer key. The AI can add word problems."}, ""),
 )}
 
 
@@ -604,7 +611,7 @@ GROUPS = {
     "sopa_letras": "games", "crucigrama": "games", "emparejar": "games", "ordenar": "games",
     "tarjetas": "games", "clasificar": "games",
     "lectura": "reading", "escucha": "reading",
-    "infografia": "docs", "ficha": "docs",
+    "infografia": "docs", "ficha": "docs", "calculo": "docs",
 }
 
 
@@ -665,6 +672,8 @@ def initial_files(template_id: str, brief: dict) -> dict[str, str]:
     language = brief.get("language") if brief.get("language") in LABELS else "es"
     title = str(brief.get("title") or template.names[language]).strip()[:160]
     accessibility = brief.get("accessibility") if isinstance(brief.get("accessibility"), dict) else {}
+    if template_id == "calculo":
+        return {"ficha.md": calc.worksheet({**brief, "title": title, "language": language})}
     if template.kind == "ficha":
         sections = "\n\n".join(f"## {heading}\n\n" for heading in FICHA[language])
         return {"ficha.md": f"# {title}\n\n{sections}".rstrip() + "\n"}
@@ -726,20 +735,117 @@ def instruction(template_id: str, brief: dict, base: str) -> str:
                 "(comillas dobles, sin comentarios ni comas finales). Conserva language, accessibility y labels tal como "
                 f"están; rellena title, instructions (consigna breve para el alumnado) y {template.guide} Escribe todo el "
                 f"texto en {language}, adecuado al nivel educativo, claro y breve. Usa imágenes solo de available_images.")
+    if template_id == "calculo":
+        return calc_instruction(brief, base, language)
     if template.kind == "ficha":
         headings = ", ".join(f"«{h}»" for h in FICHA.get(brief.get("language"), FICHA["es"]))
         return (f"{base}\n\nEste proyecto es una ficha imprimible. Modifica SOLO ficha.md: conserva el título y las "
                 f"secciones de nivel 2 {headings} y rellénalas en {language}. No repitas el título ni añadas campos de nombre/fecha: la maqueta los pone. "
                 "«Objetivo»: una o dos frases. «Recuerda»: 2-4 viñetas breves con lo esencial. «Actividades»: lista NUMERADA "
-                "(1. 2. 3.) de 4 a 6 ejercicios variados y graduados; cada uno empieza con la consigna en negrita y, si hace "
+                f"(1. 2. 3.) {exercise_plan(brief)}; cada uno empieza con la consigna en negrita y, si hace "
                 "falta, continúa en líneas siguientes sangradas; para respuestas escritas pon una línea ____ por renglón "
                 "(una sola en cada línea; con guiones bajos, nunca con guiones ----), para completar usa tablas con celdas vacías, y para unir, clasificar u ordenar "
                 "usa tablas de 2-3 columnas. Cada ejercicio debe poder hacerse con lo que hay en la ficha: si pide ordenar, escribe "
                 "todos los pasos ya redactados y DESORDENADOS, con un hueco ____ delante de cada uno; si pide unir o clasificar, "
                 "escribe todos los elementos; nunca dejes solo las líneas vacías. «Autoevaluación»: 3-4 viñetas con frases «Sé…», «Puedo…» que el alumnado marcará "
-                "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML ni emojis.")
+                "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML ni emojis." + answer_key_instruction(brief))
     return (f"{base}\n\nEste proyecto es una infografía: modifica infografia.html conservando su estructura (HTML con "
             "SVG en línea, iconos ya incluidos y el aviso de licencia de Lucide), sin recursos externos.")
+
+
+ANSWER_KEY = {"es": "Solucionario", "ca": "Solucionari", "va": "Solucionari", "en": "Answer key"}
+
+# Exercise types the teacher can ask for in a printable worksheet, with how to lay each one out in Markdown.
+FICHA_EXERCISES = {
+    "choice": "tipo test: pregunta y 3-4 opciones a) b) c) d) en líneas sangradas, una sola correcta",
+    "true_false": "verdadero o falso: 4-6 afirmaciones en una tabla «Afirmación | V | F» con las casillas vacías",
+    "gap": "completar huecos: frases con ____ en el lugar de la palabra y, si conviene, un banco de palabras",
+    "order": "ordenar: elementos desordenados en una tabla «Orden | Paso» con la columna de orden vacía",
+    "match": "unir: tabla de 2 columnas con los elementos de la derecha desordenados",
+    "classify": "clasificar: banco de elementos y tabla con una columna vacía por categoría",
+    "open": "respuesta abierta: pregunta y 2-4 líneas ____ (una por renglón)",
+    "calc": "operaciones o problemas: enunciados numéricos con espacio de cálculo (líneas ____) y resultado",
+}
+MIN_EXERCISES, MAX_EXERCISES = 2, 12
+
+
+def exercise_settings(brief: dict | None) -> tuple[list[str], int | None]:
+    """Valid types and count chosen by the teacher (empty / None: the AI decides, as before)."""
+    brief = brief or {}
+    raw = brief.get("exercise_types")
+    types = [kind for kind in FICHA_EXERCISES if isinstance(raw, list) and kind in raw]
+    count = brief.get("exercise_count")
+    count = count if isinstance(count, int) and not isinstance(count, bool) and MIN_EXERCISES <= count <= MAX_EXERCISES else None
+    return types, count
+
+
+def exercise_plan(brief: dict) -> str:
+    types, count = exercise_settings(brief)
+    amount = f"de exactamente {count} ejercicios" if count else "de 4 a 6 ejercicios"
+    if not types:
+        return f"{amount} variados y graduados"
+    kinds = "; ".join(f"[{FICHA_EXERCISES[kind]}]" for kind in types)
+    return (f"{amount} graduados, usando SOLO estos tipos elegidos por el docente y repartidos entre ellos: {kinds}. "
+            "Ningún ejercicio de otro tipo")
+
+
+def count_exercises(content: str) -> int:
+    """Top-level numbered items in the activities section (third level-2 section of the worksheet)."""
+    sections, current = [], None
+    for line in content.splitlines():
+        if line.startswith("## "):
+            current = []
+            sections.append(current)
+        elif current is not None:
+            current.append(line)
+    if len(sections) < 3:
+        return 0
+    return sum(1 for line in sections[2] if re.match(r"^\d{1,2}[.)]\s", line))
+
+
+def calc_problems(brief: dict | None) -> int:
+    value = (brief or {}).get("calc_problems")
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 8 else 3
+
+
+def calc_instruction(brief: dict, base: str, language: str) -> str:
+    names = ", ".join(calc.TEXT["es"]["names"][op] for op in calc.settings(brief)["calc_ops"])
+    count = calc_problems(brief)
+    if not count:
+        return (f"{base}\n\nEste proyecto es una ficha de cálculo generada por el programa. No hace falta cambiar nada: "
+                "devuelve ficha.md sin modificar.")
+    return (f"{base}\n\nEste proyecto es una ficha de cálculo. Las operaciones y su solucionario los ha calculado el "
+            "programa: NO cambies, reordenes ni borres ninguna línea existente de ficha.md. Modifica SOLO ficha.md "
+            f"añadiendo, al final de la sección de actividades, {count} problemas de enunciado en {language}, adecuados "
+            f"al nivel y que se resuelvan con {names}. Numéralos continuando la numeración de la lista; cada uno con el "
+            "enunciado en negrita y debajo, sangradas, 2-3 líneas ____ (una por renglón) para el cálculo y la respuesta. "
+            "Añade la solución de cada problema al final del solucionario, con el mismo número, el cálculo y el "
+            "resultado con su unidad. Comprueba cada cálculo. Markdown limpio, sin HTML ni emojis.")
+
+
+def calc_untouched(content: str, brief: dict | None) -> list[str]:
+    """The generated operations and their answers must still be in ficha.md, line by line."""
+    language = (brief or {}).get("language")
+    language = language if language in calc.TEXT else "es"
+    lines, key = calc.exercises(brief, language)
+    present = {line.strip() for line in content.splitlines()}
+    missing = [line for line in lines + key if line.strip() and line.strip() not in present]
+    return ["las operaciones generadas o su solucionario han cambiado"] if missing else []
+
+
+def answer_key_heading(brief: dict | None) -> str:
+    return ANSWER_KEY.get((brief or {}).get("language"), ANSWER_KEY["es"])
+
+
+def answer_key_instruction(brief: dict) -> str:
+    """The optional answer key of a printable worksheet: the layout prints it on a separate teacher page."""
+    heading = answer_key_heading(brief)
+    if brief.get("answer_key") is not True:
+        return f" No añadas solucionario ni una sección «{heading}»."
+    return (f" Añade al final, después de la autoevaluación, una sección de nivel 2 «## {heading}» con una lista "
+            "NUMERADA cuyo número coincida con el de cada actividad. Da la respuesta de cada apartado de forma breve y "
+            "en el mismo orden (a, b, c… si los hay); en las preguntas abiertas escribe «Respuesta orientativa:» y una "
+            "o dos frases. La maqueta la imprime en una página aparte para el docente.")
 
 
 def check_proposal(template_id: str, changes: list, audio_resources: list[dict] | None = None,
@@ -772,8 +878,21 @@ def check_proposal(template_id: str, changes: list, audio_resources: list[dict] 
                     problems.append("elige un audio existente de la biblioteca del proyecto")
                 elif value.get("transcript") != audio["transcript"]:
                     problems.append("conserva la transcripción o descripción revisada del audio sin modificarla")
-    elif template.kind == "ficha" and "ficha.md" not in paths:
-        problems.append("no modifica ficha.md")
+    elif template.kind == "ficha":
+        content = next((change.content for change in changes if change.path == "ficha.md"), None)
+        if content is None:
+            problems.append("no modifica ficha.md")
+        elif template_id == "calculo":
+            problems += calc_untouched(content, brief)
+        else:
+            _, count = exercise_settings(brief)
+            found = count_exercises(content)
+            if count and found != count:
+                problems.append(f"«Actividades» tiene {found} ejercicios numerados y se pidieron {count}")
+        if content is not None and brief and brief.get("answer_key") is True and template_id != "calculo":
+            from .worksheet import is_answer_key
+            if not any(line.startswith("## ") and is_answer_key(line[3:]) for line in content.splitlines()):
+                problems.append(f"falta la sección «{answer_key_heading(brief)}» con las soluciones numeradas")
     return {"mode": "template", "kind": "plantilla", "template": template_id, "sources": [], "passages_used": [],
             "citations": [], "verified": 0, "unverified": 0, "not_covered": [], "template_problems": problems,
             "supported": not problems}

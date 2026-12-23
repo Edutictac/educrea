@@ -5,6 +5,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import TeacherWorkspace from '../components/TeacherWorkspace.vue'
 import AdvancedWorkspace from '../components/AdvancedWorkspace.vue'
 import AiAssistant from '../components/AiAssistant.vue'
+import ConvertToFicha from '../components/ConvertToFicha.vue'
 import MaterialsPanel from '../components/MaterialsPanel.vue'
 import DuaPanel from '../components/DuaPanel.vue'
 import CapabilitiesPanel from '../components/CapabilitiesPanel.vue'
@@ -13,6 +14,7 @@ import HistoryPanel from '../components/HistoryPanel.vue'
 import AssetsPanel from '../components/AssetsPanel.vue'
 import AudioPanel from '../components/AudioPanel.vue'
 import ProjectViewer from '../components/ProjectViewer.vue'
+import { CONVERTIBLE_TO_FICHA, templateStatus } from '../services/templates'
 import { PROMPT_APP_URL } from '../services/promptBridge'
 import AppIcon from '../components/AppIcon.vue'
 import AiPicker from '../components/AiPicker.vue'
@@ -43,6 +45,17 @@ const sourcesVersion = ref(0)
 const tab = ref<Tab>('work')
 const tool = ref<Tool>('sources')
 const filesStore = useFilesStore()
+const convertible = ref(false)
+const hasCards = ref(false)
+const hasFicha = computed(() => filesStore.items.some(item => item.path === 'ficha.md'))
+watch(() => filesStore.items, async () => {
+  if (!filesStore.items.some(item => item.path === 'datos.js')) { convertible.value = false; hasCards.value = false; return }
+  try {
+    const template = (await templateStatus(id)).template
+    convertible.value = template !== null && CONVERTIBLE_TO_FICHA.includes(template)
+    hasCards.value = template === 'tarjetas' || template === 'emparejar'
+  } catch { convertible.value = false; hasCards.value = false }
+}, { immediate: true })
 const hasActivity = computed(() => filesStore.items.some(item => item.path === 'index.html'))
 const viewer = ref<{ show: (path?: string) => Promise<void> } | null>(null)
 const media = typeof window === 'undefined' ? null : window.matchMedia('(min-width: 1100px)')
@@ -164,6 +177,14 @@ async function remove() {
               <details><summary>{{ t('scormHowTo') }}</summary><ol class="steps-list">
                 <li>{{ t('scormStep1') }}</li><li>{{ t('scormStep2') }}</li><li>{{ t('scormStep3') }}</li><li>{{ t('scormStep4') }}</li></ol></details>
             </template>
+            <div v-if="hasCards">
+              <h3>{{ t('cardsTitle') }}</h3>
+              <p class="hint">{{ t('cardsIntro') }}</p>
+              <div class="actions"><a class="button secondary" :href="`/api/projects/${id}/export.cards.pdf`"><AppIcon name="layers" :size="18" />{{ t('cardsPdf') }}</a>
+                <a class="button secondary" :href="`/api/projects/${id}/export.cards.html`">HTML</a></div>
+            </div>
+            <ConvertToFicha v-if="convertible" :project-id="id" :exists="hasFicha"
+              @converted="filesStore.load(id); refreshWorkspace()" />
             <h3>{{ t('classMaterials') }}</h3>
             <MaterialsPanel :project-id="id" :refresh-key="workspaceKey" embedded />
           </div>

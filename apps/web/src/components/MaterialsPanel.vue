@@ -43,6 +43,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
       <ul v-else class="history-list"><li v-for="item in documents" :key="item.id"><strong>{{ item.path }}</strong>
         <button type="button" class="secondary" @click="read(item)">{{ t('view') }}</button>
         <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf`">PDF</a>
+        <a v-if="item.path.toLowerCase() === 'ficha.md'" class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf?answers=false`">{{ t('studentPdf') }}</a>
         <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.docx`">DOCX</a>
         <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.html`">HTML</a></li></ul>
       <p v-if="error" role="alert">{{ error }}</p>

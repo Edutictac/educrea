@@ -12,7 +12,7 @@ const baseLanding = {
     question: '¿Qué necesita una planta para fabricar su alimento?', answers: ['Luz, agua y dióxido de carbono', 'Solo tierra y agua', 'Alimentos de otros seres vivos'],
     correct: '¡Exacto! Con la luz del sol, las plantas transforman agua y dióxido de carbono en su alimento. Es la fotosíntesis.', retry: 'Prueba otra vez. Piensa en la energía que recibe una planta del sol.', hint: 'Prueba esta actividad de ejemplo', reset: 'Volver a probar',
     floating: 'Una idea. Muchas posibilidades.', stamp: 'TÚ PONES LA PEDAGOGÍA', strip: ['Crea a tu manera', 'Adapta a tu grupo', 'Revisa y mejora', 'Llévalo a clase'],
-    resourcesLabel: 'UN TALLER PARA TUS IDEAS', resourcesTitle: '¿Qué vas a crear hoy?', resourcesLead: 'Desde una actividad para mañana hasta una secuencia de aprendizaje completa. Elige el formato que mejor encaje con tu clase.',
+    resourcesLabel: 'UN TALLER PARA TUS IDEAS', resourcesTitle: '¿Qué vas a crear hoy?', examples: 'Mira ejemplos creados con EduCrea en el Banco de recursos', resourcesLead: 'Desde una actividad para mañana hasta una secuencia de aprendizaje completa. Elige el formato que mejor encaje con tu clase.',
     resources: [
       { title: 'Actividades que invitan a participar', text: 'Cuestionarios, completar huecos, verdadero o falso, sopas de letras, crucigramas y actividades de escucha.', tag: 'Aprender haciendo' },
       { title: 'Materiales que se entienden', text: 'Fichas imprimibles e infografías para explicar, practicar y repasar. Un apoyo visual para tus explicaciones.', tag: 'Ideas más claras' },
@@ -53,7 +53,7 @@ const baseLanding = {
     question: 'Què necessita una planta per a fabricar el seu aliment?', answers: ['Llum, aigua i diòxid de carboni', 'Només terra i aigua', 'Aliments d’altres éssers vius'],
     correct: 'Exacte! Amb la llum del sol, les plantes transformen aigua i diòxid de carboni en el seu aliment. És la fotosíntesi.', retry: 'Torna a provar. Pensa en l’energia que rep una planta del sol.', hint: 'Prova esta activitat d’exemple', reset: 'Torna a provar',
     floating: 'Una idea. Moltes possibilitats.', stamp: 'TU HI POSES LA PEDAGOGIA', strip: ['Crea a la teua manera', 'Adapta al teu grup', 'Revisa i millora', 'Porta-ho a classe'],
-    resourcesLabel: 'UN TALLER PER A LES TEUES IDEES', resourcesTitle: 'Què crearàs hui?', resourcesLead: 'Des d’una activitat per a demà fins a una seqüència d’aprenentatge completa. Tria el format que millor encaixe amb la teua classe.',
+    resourcesLabel: 'UN TALLER PER A LES TEUES IDEES', resourcesTitle: 'Què crearàs hui?', examples: 'Mira exemples creats amb EduCrea en el Banc de recursos', resourcesLead: 'Des d’una activitat per a demà fins a una seqüència d’aprenentatge completa. Tria el format que millor encaixe amb la teua classe.',
     resources: [
       { title: 'Activitats que conviden a participar', text: 'Qüestionaris, completar buits, verdader o fals, sopes de lletres, mots encreuats i activitats d’escolta.', tag: 'Aprendre fent' },
       { title: 'Materials que s’entenen', text: 'Fitxes imprimibles i infografies per a explicar, practicar i repassar. Un suport visual per a les teues explicacions.', tag: 'Idees més clares' },
@@ -94,7 +94,7 @@ const baseLanding = {
     question: 'What does a plant need to make its own food?', answers: ['Light, water and carbon dioxide', 'Only soil and water', 'Food from other living things'],
     correct: 'Exactly! With sunlight, plants turn water and carbon dioxide into food. This is photosynthesis.', retry: 'Try again. Think about the energy a plant gets from the sun.', hint: 'Try this sample activity', reset: 'Try again',
     floating: 'One idea. So many possibilities.', stamp: 'YOU BRING THE PEDAGOGY', strip: ['Create your way', 'Adapt to your class', 'Review and refine', 'Bring it to class'],
-    resourcesLabel: 'A WORKSHOP FOR YOUR IDEAS', resourcesTitle: 'What will you create today?', resourcesLead: 'From an activity for tomorrow to a complete learning sequence. Choose the format that fits your class.',
+    resourcesLabel: 'A WORKSHOP FOR YOUR IDEAS', resourcesTitle: 'What will you create today?', examples: 'See examples made with EduCrea in the Resource Bank', resourcesLead: 'From an activity for tomorrow to a complete learning sequence. Choose the format that fits your class.',
     resources: [
       { title: 'Activities that invite participation', text: 'Quizzes, gap fills, true or false, word searches, crosswords and listening activities.', tag: 'Learning by doing' },
       { title: 'Materials that make sense', text: 'Printable worksheets and infographics to explain, practise and revise. Visual support for your teaching.', tag: 'Clearer ideas' },

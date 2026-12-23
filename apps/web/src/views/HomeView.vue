@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import { locale } from '../i18n'
 import { landingMessages } from '../i18n/landing'
+import { bancExamplesUrl } from '../services/bancExamples'
 const copy = computed(() => landingMessages[locale.value])
 const answer = ref<number | null>(null)
 const resourceIcons = ['puzzle', 'palette', 'book-open']
@@ -54,6 +55,7 @@ watch(locale, () => { answer.value = null })
         <span class="resource-icon"><AppIcon :name="resourceIcons[index]!" :size="30" /></span><p class="resource-tag">{{ item.tag }}</p><h3>{{ item.title }}</h3><p>{{ item.text }}</p>
         <RouterLink to="/projects?nuevo=1" class="resource-link" :aria-label="`${copy.start}: ${item.title}`"><AppIcon name="chevron-right" :size="22" /></RouterLink>
       </article></div>
+      <p class="examples-link"><a class="text-link" :href="bancExamplesUrl(locale)" target="_blank" rel="noopener">{{ copy.examples }}</a></p>
     </section>
     <section id="como-funciona" class="how-section" aria-labelledby="how-title"><div class="container section">
       <div class="section-heading"><p class="eyebrow">{{ copy.howLabel }}</p><h2 id="how-title">{{ copy.howTitle }}</h2></div>
@@ -101,6 +103,7 @@ watch(locale, () => { answer.value = null })
 .home .beta-note p { font-size: .8rem; line-height: 1.7; margin: 0; max-width: 900px; }
 .section { padding-block: 5.5rem; scroll-margin-top: 85px; }.section-heading { max-width: 650px; margin-bottom: 2.5rem; }.section-heading > p:last-child { line-height: 1.8; max-width: 590px; margin-top: 1rem; font-size: .95rem; }
 .resource-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }.resource-card { padding: 2rem 1.7rem; position: relative; border-radius: 10px; border: 1px solid #dde4dc; background: #edf2e9; min-width: 0; }.resource-1 { background: #f6efe5; border-color: #e8dfd0; }.resource-2 { background: #eaf0f2; border-color: #dce3e6; }.resource-icon { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #ffffff9c; margin-bottom: 2rem; }.resource-tag { text-transform: uppercase; letter-spacing: .1em; font-size: .58rem; font-weight: 700; }.resource-card h3 { font-size: 1.3rem; letter-spacing: -.025em; margin: .7rem 0 1rem; font-weight: 550; }.resource-card > p:last-of-type { font-size: .85rem; line-height: 1.85; padding-bottom: 2.2rem; }.resource-link { display: grid; place-items: center; position: absolute; right: 1.5rem; bottom: 1.5rem; height: 36px; width: 36px; border: 1px solid #aab7ab; border-radius: 50%; color: var(--ink); }.resource-link:hover { background: #fff; }
+.examples-link { margin-top: 1.8rem; }
 .how-section { background: #fffefa; border-block: 1px solid #e7e8df; scroll-margin-top: 60px; }.how-section .section-heading { max-width: 700px; }.steps { list-style: none; padding: 0; margin: 3rem 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; }.step-number { display: block; font-family: Georgia, serif; font-size: 2.5rem; color: #ac623e; padding-bottom: 1.2rem; border-bottom: 1px solid #dddfd3; margin-bottom: 1.4rem; }.steps h3 { font-size: 1.08rem; font-weight: 600; }.steps p { font-size: .88rem; line-height: 1.85; }
 .benefit-layout { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 6rem; }.benefit-lead { line-height: 1.8; font-size: .95rem; margin-top: 1.2rem; }.benefits { list-style: none; padding: 0; margin-top: 2rem; }.benefits li { display: flex; align-items: flex-start; gap: 1rem; margin-top: 1.7rem; }.benefits li > .icon { color: #7b8668; margin-top: .2rem; }.benefits h3 { margin: 0 0 .5rem; font-size: .94rem; line-height: 1.5; font-weight: 600; }.benefits p { font-size: .84rem; line-height: 1.8; }
 .example-note { background: #f2e9d8; border: 1px solid #e3d8c3; padding: 2.8rem 2.3rem; transform: rotate(2deg); border-radius: 5px 35px 5px 5px; box-shadow: 0 15px 35px #49412d0a; }.example-note > .icon { color: #a9683f; margin-bottom: 2rem; }.example-note .eyebrow { font-size: .6rem; }.example-note blockquote { margin: 1.5rem 0; font-family: Georgia, serif; font-size: clamp(1.4rem, 2vw, 1.8rem); line-height: 1.55; letter-spacing: -.02em; }.example-note > p:last-of-type { font-size: .75rem; margin-top: 2rem; }.note-line { display: block; width: 60px; height: 3px; background: #b16d44; margin-top: 2rem; }

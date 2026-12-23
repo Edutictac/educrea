@@ -19,10 +19,10 @@ INTERACTIVE = [t.id for t in service.TEMPLATES.values() if t.kind == "interactiv
 BROWSER = shutil.which("chromium") or shutil.which("chromium-browser")
 
 
-def test_catalog_has_fourteen_templates_in_four_languages(client: TestClient):
+def test_catalog_has_fifteen_templates_in_four_languages(client: TestClient):
     headers, _ = setup_user(client)
     items = client.get("/api/templates").json()
-    assert len(items) == 14 and all(item["names"]["es"] and item["names"]["ca"] and item["names"]["va"] and item["names"]["en"] for item in items)
+    assert len(items) == 15 and all(item["names"]["es"] and item["names"]["ca"] and item["names"]["va"] and item["names"]["en"] for item in items)
     assert {item["group"] for item in items} == {"quick", "games", "reading", "docs"}
 
 
@@ -522,3 +522,50 @@ def test_scorm_bridge_reports_best_score_to_the_lms():
     assert calls[0] == "init" and "cmi.core.lesson_status=incomplete" in calls
     assert "cmi.core.score.raw=0" in calls and calls.count("cmi.core.score.raw=100") == 1  # best score reported
     assert "cmi.core.lesson_status=completed" in calls
+
+
+def test_ficha_answer_key_brief_instruction_and_check(client: TestClient):
+    from educrea_api.services import templates as service
+    from educrea_api.services.ai.schemas import DraftChange
+    on, off = {"language": "va", "answer_key": True}, {"language": "va"}
+    assert "## Solucionari" in service.instruction("ficha", on, "base")
+    assert "No añadas solucionario" in service.instruction("ficha", off, "base")
+    sheet = "# T\n\n## Objectiu\n\nx\n\n## Activitats\n\n1. a\n"
+    missing = service.check_proposal("ficha", [DraftChange(path="ficha.md", content=sheet)], brief=on)
+    assert any("Solucionari" in problem for problem in missing["template_problems"])
+    ok = service.check_proposal("ficha", [DraftChange(path="ficha.md", content=sheet + "\n## Solucionari\n\n1. b\n")], brief=on)
+    assert not ok["template_problems"]
+    from test_auth_projects import register
+    headers = {"X-CSRF-Token": register(client, "key@example.org")}
+    project = client.post("/api/projects", headers=headers, json={"title": "Fitxa"}).json()
+    base = f"/api/projects/{project['id']}"
+    client.post(f"{base}/template", headers=headers, json={"template": "ficha", "brief": {"title": "F", "language": "va"}})
+    files = {item["path"]: item for item in client.get(f"{base}/files").json()}
+    brief = client.get(f"{base}/files/{files['activity.json']['id']}").json()["content"]
+    assert '"answer_key": true' in brief
+
+
+def test_ficha_exercise_types_and_count(client: TestClient):
+    from educrea_api.services import templates as service
+    from educrea_api.services.ai.schemas import DraftChange
+    from test_auth_projects import register
+    brief = {"language": "va", "exercise_types": ["order", "bogus", "calc"], "exercise_count": 3}
+    assert service.exercise_settings(brief) == (["order", "calc"], 3)
+    assert service.exercise_settings({"exercise_count": 40}) == ([], None)
+    assert service.exercise_settings({"exercise_count": True}) == ([], None)
+    text = service.instruction("ficha", brief, "base")
+    assert "exactamente 3 ejercicios" in text and "ordenar:" in text and "operaciones o problemas" in text
+    assert "tipo test" not in text
+    assert "de 4 a 6 ejercicios variados" in service.instruction("ficha", {"language": "va"}, "base")
+    sheet = "# T\n\n## Objectiu\n\nx\n\n## Recorda\n\n- y\n\n## Activitats\n\n1. a\n\n   1. sub\n\n2. b\n\n## Autoavaluació\n\n- Sé\n"
+    assert service.count_exercises(sheet) == 2
+    report = service.check_proposal("ficha", [DraftChange(path="ficha.md", content=sheet)], brief=brief)
+    assert any("se pidieron 3" in problem for problem in report["template_problems"])
+    ok = sheet.replace("2. b\n", "2. b\n\n3. c\n")
+    assert not service.check_proposal("ficha", [DraftChange(path="ficha.md", content=ok)], brief=brief)["template_problems"]
+    headers = {"X-CSRF-Token": register(client, "types@example.org")}
+    base = f"/api/projects/{client.post('/api/projects', headers=headers, json={'title': 'F'}).json()['id']}"
+    client.post(f"{base}/template", headers=headers, json={"template": "ficha", "brief": {"title": "F", **brief}})
+    files = {item["path"]: item for item in client.get(f"{base}/files").json()}
+    stored = json.loads(client.get(f"{base}/files/{files['activity.json']['id']}").json()["content"])
+    assert stored["exercise_types"] == ["order", "calc"] and stored["exercise_count"] == 3

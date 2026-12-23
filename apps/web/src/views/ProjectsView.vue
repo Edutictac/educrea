@@ -19,9 +19,9 @@ const GROUP_ORDER: GroupId[] = ['quick', 'games', 'reading', 'docs', 'other']
 const TEMPLATE_GROUPS: Record<string, GroupId> = {
   bateria: 'quick', cuestionario: 'quick', verdadero_falso: 'quick', huecos: 'quick',
   sopa_letras: 'games', crucigrama: 'games', emparejar: 'games', ordenar: 'games', tarjetas: 'games', clasificar: 'games',
-  lectura: 'reading', escucha: 'reading', infografia: 'docs', ficha: 'docs',
+  lectura: 'reading', escucha: 'reading', infografia: 'docs', ficha: 'docs', calculo: 'docs',
 }
-const ICONS: Record<string, string> = { sopa_letras: 'puzzle', crucigrama: 'puzzle', escucha: 'music', verdadero_falso: 'circle-help', huecos: 'file-text', cuestionario: 'circle-help', bateria: 'list-ordered', emparejar: 'puzzle', ordenar: 'list-ordered', tarjetas: 'layers', clasificar: 'shapes', lectura: 'book-open', infografia: 'palette', ficha: 'file-text', situacion: 'graduation-cap', libre: 'file-plus' }
+const ICONS: Record<string, string> = { sopa_letras: 'puzzle', crucigrama: 'puzzle', escucha: 'music', verdadero_falso: 'circle-help', huecos: 'file-text', cuestionario: 'circle-help', bateria: 'list-ordered', emparejar: 'puzzle', ordenar: 'list-ordered', tarjetas: 'layers', clasificar: 'shapes', lectura: 'book-open', infografia: 'palette', ficha: 'file-text', calculo: 'calculator', situacion: 'graduation-cap', libre: 'file-plus' }
 const auth = useAuthStore()
 const projects = useProjectsStore()
 const files = useFilesStore()

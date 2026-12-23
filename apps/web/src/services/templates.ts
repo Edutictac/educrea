@@ -81,3 +81,16 @@ export async function templateStatus(projectId: string): Promise<{ template: str
 export async function updateTemplateEngine(projectId: string, csrf: string): Promise<{ updated: string[] }> {
   return await (await checked(await fetch(`/api/projects/${projectId}/template/update`, { method: 'POST', headers: { 'X-CSRF-Token': csrf } }))).json() as { updated: string[] }
 }
+
+// Templates whose data can become a printable worksheet (same list as the API's to_ficha.SUPPORTED).
+export const CONVERTIBLE_TO_FICHA = ['cuestionario', 'escucha', 'verdadero_falso', 'huecos', 'bateria', 'emparejar', 'ordenar',
+  'clasificar', 'tarjetas', 'lectura']
+
+export async function convertToFicha(projectId: string, csrf: string): Promise<{ id: string; path: string; version: number }> {
+  return await (await checked(await fetch(`/api/projects/${projectId}/convert/ficha`, { method: 'POST', headers: { 'X-CSRF-Token': csrf } }))).json() as { id: string; path: string; version: number }
+}
+
+// Calculation worksheet: rewrite ficha.md from the saved settings; fresh = different operations (new seed).
+export async function regenerateCalc(projectId: string, csrf: string, fresh: boolean): Promise<{ id: string; version: number; calc_seed: number }> {
+  return await (await checked(await fetch(`/api/projects/${projectId}/calc${fresh ? '?new=true' : ''}`, { method: 'POST', headers: { 'X-CSRF-Token': csrf } }))).json() as { id: string; version: number; calc_seed: number }
+}

@@ -19,6 +19,25 @@ GAP = "\u0001GAP\u0001"
 DASHES = re.compile(r"^([ \t]*)-{3,}[ \t]*$")
 CHECKBOX = re.compile(r"^([ \t]*[-*+][ \t]+)\[[ xX]?\][ \t]+", re.MULTILINE)
 EXERCISE = re.compile(r"^(\d{1,2}[.)]\s+)")
+# Optional last section: printed on its own page, for the teacher. Its heading is fixed per language.
+ANSWER_KEY = {"es": "Solucionario", "ca": "Solucionari", "en": "Answer key"}
+TEACHER_NOTE = {"es": "Para el docente", "ca": "Per al docent", "en": "For the teacher"}
+_ANSWER_NAMES = {name.casefold() for name in ANSWER_KEY.values()} | {"soluciones", "solucions", "answers"}
+
+
+def is_answer_key(name: str) -> bool:
+    return name.strip().rstrip(":").casefold() in _ANSWER_NAMES
+
+
+def strip_answer_key(source: str) -> str:
+    """The worksheet without its answer key section (student copies, DOCX for students)."""
+    out, skipping = [], False
+    for line in source.splitlines():
+        if line.startswith("## "):
+            skipping = is_answer_key(line[3:])
+        if not skipping:
+            out.append(line)
+    return "\n".join(out).rstrip() + "\n"
 
 STYLE = """
 :root{--ink:#15232f;--brand:#126382;--brand-soft:#e6f1f5;--warm:#fff6dc;--warm-line:#e0b83a;--rule:#9aa9b3}
@@ -59,6 +78,9 @@ td .gap{border:0;min-width:0}
 .block img{max-width:100%;max-height:70mm;height:auto;display:block;margin:2mm auto}
 .block.remember img{max-height:48mm}
 .block blockquote{margin:0 0 2mm;padding-left:4mm;border-left:2mm solid var(--rule);color:#44566a}
+.sheet.answer-key{break-before:page}.sheet.answer-key .sheet-head h1{font-size:17pt}
+.teacher-note{font-size:9pt;font-weight:700;color:#7a5a00;background:var(--warm);border:1px solid var(--warm-line);border-radius:2mm;padding:1mm 3mm;white-space:nowrap}
+.answer-key ol{margin:0 0 3mm;padding-left:7mm}.answer-key li{margin:0 0 2mm}
 .credits{font-size:8pt;color:#556;margin-top:6mm}
 @page{size:A4;margin:0}
 @media print{html{background:#fff}.sheet{margin:0;box-shadow:none;width:auto;min-height:0;padding:0}
@@ -118,13 +140,18 @@ def tidy_answers(source: str, for_docx: bool = False) -> str:
     return "\n".join(out) + ("\n" if source.endswith("\n") else "")
 
 
-def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "") -> str:
+def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "",
+                   answers: bool = True) -> str:
+    """The student sheet; the answer key, if present, goes on a separate page (or is left out with answers=False)."""
     labels = LABELS.get(label_language(lang), LABELS["es"])
     from .assets import data_uri
 
     env = {"images": {asset.path: {"uri": data_uri(asset), "alt": asset.alt} for asset in assets or []}}
-    preface, sections = _sections(tidy_answers(source))
-    out = [f'<article class="sheet"><header class="sheet-head"><h1>{html.escape(title_of(path, source, title))}</h1></header>',
+    preface, all_sections = _sections(tidy_answers(source))
+    sections = [section for section in all_sections if not is_answer_key(section[0])]
+    keys = [section for section in all_sections if is_answer_key(section[0])]
+    heading = html.escape(title_of(path, source, title))
+    out = [f'<article class="sheet"><header class="sheet-head"><h1>{heading}</h1></header>',
            '<div class="fields">'
            f'<div class="field wide">{html.escape(labels["name"])}<i></i></div>'
            f'<div class="field">{html.escape(labels["mark"])}<i></i></div>'
@@ -138,7 +165,15 @@ def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None
             body = re.sub(r"^([ \t]*[-*+][ \t]+)☐ ", r"\1", body, flags=re.MULTILINE)
         content = (_render(_exercises(body), {**env, "line_breaks": True}) if kind == "activities" else _render(body, env))
         out.append(f'<section class="block {kind}"><h2>{html.escape(name)}</h2>{content}</section>')
-    return "".join(out) + "</article>"
+    out.append("</article>")
+    if answers and keys:
+        key = html.escape(ANSWER_KEY.get(label_language(lang), ANSWER_KEY["es"]))
+        note = html.escape(TEACHER_NOTE.get(label_language(lang), TEACHER_NOTE["es"]))
+        out.append(f'<article class="sheet answer-key"><header class="sheet-head"><h1>{key} · {heading}</h1>'
+                   f'<span class="teacher-note">{note}</span></header>')
+        out += [f'<section class="block">{_render(body, env)}</section>' for _, body in keys]
+        out.append("</article>")
+    return "".join(out)
 
 
 def _exercises(body: str) -> str:
@@ -162,14 +197,17 @@ def _render(markdown: str, env: dict) -> str:
     markdown = re.sub(r"^([ \t]*)_{3,}[ \t]*$", lambda match: match.group(1) + LINE, tidy_tables(markdown), flags=re.MULTILINE)
     markdown = re.sub(r"_{3,}", GAP, markdown)
     rendered = _MD.render(markdown, env)
+    # An all-empty header row (calculation grids) is only Markdown syntax: do not print it.
+    rendered = re.sub(r"<thead>\s*<tr>(?:\s*<th[^>]*>\s*</th>)+\s*</tr>\s*</thead>", "", rendered)
     rendered = re.sub(r"<p>\s*" + LINE + r"\s*</p>", '<p><span class="line"></span></p>', rendered)
     return rendered.replace(LINE, '<span class="line"></span>').replace(GAP, '<span class="gap"></span>')
 
 
-def worksheet_document(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "") -> str:
+def worksheet_document(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "",
+                       answers: bool = True) -> str:
     heading = html.escape(title_of(path, source, title))
     return (f'<!doctype html>\n<html lang="{html.escape(lang)}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{EXPORT_CSP}">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{heading}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n"
-            f'{worksheet_body(path, source, lang, assets, title)}{credits_html(assets, lang)}</body>\n</html>\n')
+            f'{worksheet_body(path, source, lang, assets, title, answers)}{credits_html(assets, lang)}</body>\n</html>\n')

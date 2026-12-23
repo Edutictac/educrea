@@ -147,3 +147,29 @@ def test_zip_includes_lucide_license_only_when_icons_are_used(client: TestClient
         packaged = archive.read("LICENSES/lucide-LICENSE.txt")
     official = Path(__file__).resolve().parents[3] / "third_party" / "lucide" / "LICENSE"
     assert packaged == official.read_bytes()
+
+
+WITH_KEY = ("# Fraccions\n\n## Objectiu\n\nSumar fraccions.\n\n## Recorda\n\n- Mateix denominador.\n\n"
+            "## Activitats\n\n1. **Suma** 1/4 + 2/4\n\n   ____\n\n## Per a acabar: autoavaluació\n\n- Sé sumar.\n\n"
+            "## Solucionari\n\n1. 3/4\n")
+
+
+def test_worksheet_answer_key_goes_on_teacher_page_and_can_be_left_out(client: TestClient):
+    headers = {"X-CSRF-Token": register(client, "key@example.org")}
+    base = f"/api/projects/{client.post('/api/projects', headers=headers, json={'title': 'F'}).json()['id']}"
+    file = client.post(f"{base}/files", headers=headers, json={"path": "ficha.md", "content": WITH_KEY}).json()
+    out = client.get(f"{base}/files/{file['id']}/render").json()["html"]
+    assert out.count('<article class="sheet') == 2 and 'class="sheet answer-key"' in out
+    student, key = out.split('class="sheet answer-key"')
+    assert "3/4" not in student and "3/4" in key and "selfeval" in student
+    full = client.get(f"{base}/files/{file['id']}/export.html")
+    assert 'class="sheet answer-key"' in full.text and 'filename="ficha.html"' in full.headers["content-disposition"]
+    copy = client.get(f"{base}/files/{file['id']}/export.html?answers=false")
+    assert 'class="sheet answer-key"' not in copy.text and "3/4" not in copy.text
+    assert 'filename="ficha-alumnado.html"' in copy.headers["content-disposition"]
+
+
+def test_strip_answer_key_keeps_the_rest():
+    from educrea_api.services.worksheet import strip_answer_key
+    out = strip_answer_key(WITH_KEY + "\n## Notes\n\nfinal\n")
+    assert "Solucionari" not in out and "3/4" not in out and "Sé sumar" in out and "## Notes" in out

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Project, ProjectFile, User
 from ..security import current_user
-from ..services import assets, audios, converter, materials, render, scorm, worksheet
+from ..services import assets, audios, cards_print, converter, materials, render, scorm, worksheet
 from .files import file_for_owner
 from .projects import project_for_owner
 
@@ -71,14 +71,19 @@ def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_us
             "version": file.version}
 
 
+def worksheet_name(answers: bool) -> str:
+    return "ficha" if answers else "ficha-alumnado"
+
+
 @router.get("/files/{file_id}/export.html")
-def export_file_html(project_id: UUID, file_id: UUID, user: User = Depends(current_user),
+def export_file_html(project_id: UUID, file_id: UUID, answers: bool = Query(True), user: User = Depends(current_user),
                      db: Session = Depends(get_db)) -> Response:
+    """Worksheets: answers=false leaves out the answer key page (student copies)."""
     file = markdown_for_owner(db, project_id, file_id, user)
     title = document_title(db, project_id, file)
     if is_worksheet(file):
-        return attachment(worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title),
-                          "text/html; charset=utf-8", download_name("ficha", ".html"))
+        return attachment(worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title, answers),
+                          "text/html; charset=utf-8", download_name(worksheet_name(answers), ".html"))
     return attachment(materials.export_html(file.path, file.content, lang=project_language(db, project_id), assets=assets.assets_for(db, project_id), title=title), "text/html; charset=utf-8",
                       download_name(file.path.rsplit(".", 1)[0], ".html"))
 
@@ -96,19 +101,23 @@ def export_infographic_png(project_id: UUID, file_id: UUID, width: int = Query(1
 
 
 @router.get("/files/{file_id}/export.{fmt}")
-def export_file_converted(project_id: UUID, file_id: UUID, fmt: str, user: User = Depends(current_user),
-                          db: Session = Depends(get_db)) -> Response:
+def export_file_converted(project_id: UUID, file_id: UUID, fmt: str, answers: bool = Query(True),
+                          user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
     if fmt not in converter.FORMATS:
         raise HTTPException(404, "Formato no encontrado")
     file = markdown_for_owner(db, project_id, file_id, user)
     title = document_title(db, project_id, file)
     if fmt == "pdf" and is_worksheet(file):
-        document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title)
-        return attachment(render.render_pdf(document), "application/pdf", download_name("ficha", ".pdf"))
-    source = worksheet.tidy_answers(file.content, for_docx=True) if is_worksheet(file) else file.content
-    data = converter.convert(source, materials.title_of(file.path, file.content, title), fmt,
+        document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title, answers)
+        return attachment(render.render_pdf(document), "application/pdf", download_name(worksheet_name(answers), ".pdf"))
+    content, name = file.content, file.path.rsplit(".", 1)[0]
+    if is_worksheet(file) and not answers:
+        content, name = worksheet.strip_answer_key(content), worksheet_name(False)
+    if is_worksheet(file):
+        content = worksheet.tidy_answers(content, for_docx=True)
+    data = converter.convert(content, materials.title_of(file.path, content, title), fmt,
                              assets.assets_for(db, project_id), project_language(db, project_id), is_worksheet(file))
-    return attachment(data, converter.FORMATS[fmt][1], download_name(file.path.rsplit(".", 1)[0], f".{fmt}"))
+    return attachment(data, converter.FORMATS[fmt][1], download_name(name, f".{fmt}"))
 
 
 @router.get("/export.zip")
@@ -141,3 +150,28 @@ def export_scorm(project_id: UUID, user: User = Depends(current_user), db: Sessi
     data = scorm.package(project.slug, title, [(row.path, row.content) for row in rows],
                          assets.assets_for(db, project_id), scored, audios.audios_for(db, project_id))
     return attachment(data, "application/zip", download_name(f"{project.slug}-scorm", ".zip"))
+
+
+@router.get("/export.cards.{fmt}")
+def export_cards(project_id: UUID, fmt: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    """Cards to cut out and laminate (review cards with their backs, or matching pairs), as PDF or HTML."""
+    if fmt not in ("pdf", "html"):
+        raise HTTPException(404, "Formato no encontrado")
+    project = project_for_owner(db, project_id, user.id)
+    files = {row.path: row.content for row in db.scalars(
+        select(ProjectFile).where(ProjectFile.project_id == project_id))}
+    try:
+        brief = json.loads(files.get("activity.json", "{}"))
+    except ValueError:
+        brief = {}
+    template = brief.get("template") if isinstance(brief, dict) else None
+    if template not in cards_print.SUPPORTED or "datos.js" not in files:
+        raise HTTPException(422, "Las tarjetas para recortar requieren una actividad de tarjetas o de emparejar")
+    try:
+        document = cards_print.document(template, files["datos.js"], assets.assets_for(db, project_id))
+    except ValueError as error:
+        raise HTTPException(422, f"Los datos de la actividad no son válidos: {error}") from error
+    name = download_name(f"{project.slug}-tarjetas", f".{fmt}")
+    if fmt == "html":
+        return attachment(document, "text/html; charset=utf-8", name)
+    return attachment(render.render_pdf(document), "application/pdf", name)

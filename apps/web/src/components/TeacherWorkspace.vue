@@ -6,7 +6,7 @@ import { locale, t } from '../i18n'
 import { changeProposal, type Proposal, AiError, streamTeacherAction } from '../services/ai'
 import { useAuthStore } from '../stores/auth'
 import { useFilesStore, type ProjectFile } from '../stores/files'
-import { listTemplates, templateStatus, updateTemplateEngine, type TemplateInfo } from '../services/templates'
+import { listTemplates, regenerateCalc, templateStatus, updateTemplateEngine, type TemplateInfo } from '../services/templates'
 import StartingMaterial from './StartingMaterial.vue'
 import BriefImages from './BriefImages.vue'
 import AudioPanel from './AudioPanel.vue'
@@ -26,11 +26,14 @@ const lastProposal = ref<Proposal | null>(null)
 const missingSections = ref<string[]>([])
 const files = useFilesStore()
 type Activity = { kind: 'actividad' | 'situacion' | 'ficha'; title: string; instructions: string; language: string; level: string;
-  activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean }
+  activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean }; answer_key: boolean
+  exercise_types: ExerciseType[]; exercise_count: number | null
+  calc_ops: CalcOp[]; calc_digits: number; calc_count: number; calc_problems: number
   area: string; course: string; sessions: number; context: string; challenge: string; final_product: string;
   evaluation: string; diversity: string }
 const defaults: Activity = { kind: 'actividad', title: '', instructions: '', language: 'es', level: 'primaria',
-  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false },
+  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false }, answer_key: false, exercise_types: [], exercise_count: null,
+  calc_ops: ['add', 'sub'], calc_digits: 2, calc_count: 12, calc_problems: 3,
   area: '', course: '', sessions: 4, context: '', challenge: '', final_product: '', evaluation: '', diversity: '' }
 const activity = ref<Activity>(structuredClone(defaults))
 const baseline = ref(JSON.stringify(defaults))
@@ -43,6 +46,22 @@ const loading = ref(true)
 const dirty = computed(() => JSON.stringify(activity.value) !== baseline.value)
 const templates = ref<TemplateInfo[]>([])
 const template = computed(() => templates.value.find(item => item.id === original.value.template) ?? null)
+// Exercise types of a printable worksheet (same ids as the API's FICHA_EXERCISES).
+const EXERCISE_TYPES = ['choice', 'true_false', 'gap', 'order', 'match', 'classify', 'open', 'calc'] as const
+type ExerciseType = typeof EXERCISE_TYPES[number]
+// Calculation worksheet («calculo» template): the API generates the operations from these settings.
+const CALC_OPS = ['add', 'sub', 'mul', 'div', 'mixed'] as const
+type CalcOp = typeof CALC_OPS[number]
+const isCalc = computed(() => original.value.template === 'calculo')
+const calcKey = (value: Activity) => JSON.stringify([value.calc_ops, value.calc_digits, value.calc_count])
+const calcBusy = ref(false)
+async function newOperations(fresh: boolean) {
+  if (calcBusy.value) return
+  calcBusy.value = true; error.value = ''
+  try { await regenerateCalc(props.projectId, auth.csrf, fresh); success.value = t('calcUpdated'); emit('generated') }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+  finally { calcBusy.value = false }
+}
 const documentKind = computed(() => activity.value.kind === 'situacion' || activity.value.kind === 'ficha')
 // «Desarrollar por secciones»: canonical (API) names with the title in the document language.
 const SECTIONS = ['Datos de la situación', 'Contexto y justificación', 'Reto y producto final',
@@ -99,6 +118,15 @@ onMounted(async () => {
         level: typeof source.level === 'string' ? source.level : 'primaria',
         activity_type: typeof source.activity_type === 'string' ? source.activity_type : 'cuestionario',
         accessibility: { large_text: accessibility.large_text === true, high_contrast: accessibility.high_contrast === true },
+        answer_key: source.answer_key === true,
+        exercise_types: Array.isArray(source.exercise_types)
+          ? source.exercise_types.filter((kind): kind is ExerciseType => (EXERCISE_TYPES as readonly unknown[]).includes(kind)) : [],
+        exercise_count: typeof source.exercise_count === 'number' ? source.exercise_count : null,
+        calc_ops: Array.isArray(source.calc_ops) && source.calc_ops.some(op => (CALC_OPS as readonly unknown[]).includes(op))
+          ? source.calc_ops.filter((op): op is CalcOp => (CALC_OPS as readonly unknown[]).includes(op)) : ['add', 'sub'],
+        calc_digits: typeof source.calc_digits === 'number' ? source.calc_digits : 2,
+        calc_count: typeof source.calc_count === 'number' ? source.calc_count : 12,
+        calc_problems: typeof source.calc_problems === 'number' ? source.calc_problems : 3,
         area: typeof source.area === 'string' ? source.area : '',
         course: typeof source.course === 'string' ? source.course : '',
         sessions: typeof source.sessions === 'number' ? source.sessions : 4,
@@ -118,16 +146,24 @@ onMounted(async () => {
 
 async function save() {
   error.value = ''; success.value = ''
-  const content = JSON.stringify({ ...original.value, ...activity.value,
+  const saved: Record<string, unknown> = { ...original.value, ...activity.value,
     accessibility: { ...(typeof original.value.accessibility === 'object' && original.value.accessibility !== null
       ? original.value.accessibility as Record<string, unknown> : {}), ...activity.value.accessibility },
-  }, null, 2) + '\n'
+    // An emptied number input gives '': store «let the AI decide» as null.
+    exercise_count: Number.isInteger(activity.value.exercise_count) ? activity.value.exercise_count : null,
+  }
+  // Calculation settings only belong to calculation worksheets; the worksheet fields not to interactive activities.
+  if (!isCalc.value) for (const key of ['calc_ops', 'calc_digits', 'calc_count', 'calc_problems']) delete saved[key]
+  if (activity.value.kind !== 'ficha') for (const key of ['answer_key', 'exercise_types', 'exercise_count']) delete saved[key]
+  const content = JSON.stringify(saved, null, 2) + '\n'
   try {
     file.value = file.value
       ? await files.save(props.projectId, file.value, content)
       : await files.create(props.projectId, 'activity.json', content)
+    const calcChanged = isCalc.value && calcKey(JSON.parse(baseline.value) as Activity) !== calcKey(activity.value)
     original.value = JSON.parse(content) as Record<string, unknown>
     baseline.value = JSON.stringify(activity.value)
+    if (calcChanged) await newOperations(false)
     success.value = t('saved')
     generated.value = false; needsProvider.value = false
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
@@ -233,6 +269,25 @@ async function generateFirstVersion() {
           <label>{{ t('diversityNotes') }}<textarea v-model="activity.diversity" maxlength="2000" rows="2" /></label>
         </details>
       </template>
+      <fieldset v-if="isCalc" class="full exercise-types">
+        <legend>{{ t('calcOps') }}</legend>
+        <label v-for="op in CALC_OPS" :key="op" class="check"><input v-model="activity.calc_ops" type="checkbox" :value="op" />{{ t(`calc_${op}`) }}</label>
+        <label>{{ t('calcDigits') }}<select v-model.number="activity.calc_digits">
+          <option v-for="digits in [1, 2, 3, 4]" :key="digits" :value="digits">{{ digits }}</option></select></label>
+        <label>{{ t('calcCount') }}<input v-model.number="activity.calc_count" type="number" min="4" max="40" /></label>
+        <label>{{ t('calcProblems') }}<input v-model.number="activity.calc_problems" type="number" min="0" max="8" /></label>
+        <p class="hint">{{ t('calcHint') }}</p>
+        <div class="actions"><button type="button" class="secondary" :disabled="dirty || calcBusy" @click="newOperations(true)">{{ t('calcNew') }}</button></div>
+      </fieldset>
+      <label v-if="activity.kind === 'ficha' && !isCalc" class="full check"><input v-model="activity.answer_key" type="checkbox" />{{ t('answerKey') }}
+        <span class="hint">{{ t('answerKeyHint') }}</span></label>
+      <fieldset v-if="activity.kind === 'ficha' && !isCalc" class="full exercise-types">
+        <legend>{{ t('exerciseTypes') }} <span class="hint">({{ t('exerciseTypesHint') }})</span></legend>
+        <label v-for="kind in EXERCISE_TYPES" :key="kind" class="check">
+          <input v-model="activity.exercise_types" type="checkbox" :value="kind" />{{ t(`exercise_${kind}`) }}</label>
+        <label>{{ t('exerciseCount') }}
+          <input v-model.number="activity.exercise_count" type="number" min="2" max="12" :placeholder="t('exerciseCountAuto')" /></label>
+      </fieldset>
       <label class="full">{{ t('instructions') }}<textarea v-model="activity.instructions" :maxlength="MAX_INSTRUCTIONS" rows="6" /></label>
       <StartingMaterial class="full" v-if="!loading && !blocked && file" :project-id="projectId" @changed="generated = false" />
       <IllustratePanel class="full" v-if="!loading && !blocked && file && !generating" :project-id="projectId" :disabled="dirty"
@@ -248,10 +303,10 @@ async function generateFirstVersion() {
     </form>
     <BriefImages v-if="!loading && !blocked && file" :project-id="projectId" :brief="activity" :disabled="generating"
       @changed="emit('resourceChanged')" />
-    <div v-if="!dirty && file" class="actions first-version"><span class="badge">{{ t('nextStep') }}</span>
+    <div v-if="!dirty && file && !(isCalc && activity.calc_problems === 0)" class="actions first-version"><span class="badge">{{ t('nextStep') }}</span>
       <button type="button" :disabled="generating" @click="generateFirstVersion">
         {{ generating ? t('generatingFirstVersion') : generated ? t('regenerateFirstVersion')
-          : activity.kind === 'situacion' ? t('generateSituation') : activity.kind === 'ficha' ? t('generateWorksheet') : t('generateFirstVersion') }}</button>
+          : activity.kind === 'situacion' ? t('generateSituation') : isCalc ? t('calcGenerateProblems') : activity.kind === 'ficha' ? t('generateWorksheet') : t('generateFirstVersion') }}</button>
     </div>
     <p v-if="needsProvider" class="notice">{{ t('needProviderFirst') }} <RouterLink to="/ai/providers">{{ t('myProviders') }}</RouterLink></p>
     <p v-if="!generated && !generating && !dirty && file" class="hint">{{ t('teacherNext') }}</p>

@@ -28,11 +28,17 @@ def _usage(data: dict) -> dict[str, int]:
 
 def _check(response: httpx.Response, provider: str) -> None:
     usage = {}
+    filtered = False
     if response.status_code >= 400:
         try:
-            usage = _usage(response.json())
+            body = response.json()
+            usage = _usage(body)
+            error = body.get("error")
+            filtered = isinstance(error, dict) and error.get("code") == "content_filter"
         except (ValueError, TypeError, AttributeError):
             pass
+    if filtered:
+        raise ProviderError(f"El filtro de contenido de {provider} rechazó la solicitud", 422, usage=usage, filtered=True)
     if response.status_code == 429:
         raise ProviderError(f"Cuota o límite de {provider} alcanzado", 429, usage=usage)
     if response.status_code in (503, 504):
@@ -42,9 +48,16 @@ def _check(response: httpx.Response, provider: str) -> None:
 
 
 
+def _filtered(provider: str, usage: dict) -> ProviderError:
+    return ProviderError(f"El filtro de contenido de {provider} rechazó la respuesta", 422, usage=usage,
+                         consumed_unknown=not usage, filtered=True)
+
+
 # OpenRouter's free models are slow but reliable (Nemotron: 23-81 s for valid answers in the AI battery of
 # 2026-11-07), so they get more room than the default.
 TIMEOUTS = {"openrouter": 120}
+# Reasoning models reject `temperature` and `max_tokens`; they take `max_completion_tokens` instead.
+NO_SAMPLING = ("openai", "azure")
 
 
 def timeout_for(provider: str) -> int:
@@ -67,14 +80,16 @@ class CompatibleProvider:
             return {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": stream,
                     "format": "json", "options": {"num_predict": 8192, "temperature": 0.2}}
         return {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": stream,
-                ("max_completion_tokens" if self.name == "openai" else "max_tokens"):
+                ("max_completion_tokens" if self.name in NO_SAMPLING else "max_tokens"):
                     self.max_output_tokens or (MAX_OUTPUT_TOKENS if self.name == "deepseek" else 16384),
                 **({"thinking": {"type": "disabled"}} if self.name == "deepseek" else {}),
-                **({} if self.name == "openai" else {"temperature": 0.2}),
+                **({} if self.name in NO_SAMPLING else {"temperature": 0.2}),
                 **({"stream_options": {"include_usage": True}} if stream else {}),
                 **self.extra_payload}
 
     def _headers(self, api_key: str) -> dict[str, str]:
+        if self.name == "azure":
+            return {"api-key": api_key}
         return {} if self.name == "ollama" else {"Authorization": f"Bearer {api_key}"}
 
     async def generate(self, api_key: str, model: str, prompt: str) -> ProviderResult:
@@ -96,6 +111,8 @@ class CompatibleProvider:
                 finished = reason == "stop"
                 if reason == "length":
                     raise ProviderError(f"{self.name} cortó la respuesta por el límite de tokens de salida", 502, truncated=True, usage=usage)
+                if reason == "content_filter":
+                    raise _filtered(self.name, usage)
             if not finished or not isinstance(text, str) or not text:
                 raise ProviderError(f"Respuesta incompleta de {self.name}", usage=usage,
                                     consumed_unknown=not bool(usage))
@@ -143,6 +160,8 @@ class CompatibleProvider:
                             reason = choice.get("finish_reason")
                             if reason == "length":
                                 raise ProviderError(f"{self.name} cortó la respuesta por el límite de tokens de salida", 502, truncated=True, usage=usage)
+                            if reason == "content_filter":
+                                raise _filtered(self.name, usage)
                             if reason not in (None, "stop"):
                                 raise ProviderError(f"Respuesta incompleta de {self.name}", usage=usage,
                                                     consumed_unknown=not bool(usage))

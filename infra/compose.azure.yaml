@@ -1,0 +1,12 @@
+# Optional: institutional Azure (Microsoft Foundry / Azure OpenAI) for IA EduCrea. Use it with the base file:
+#   docker compose -f compose.yaml -f compose.azure.yaml up -d
+# (or add it to COMPOSE_FILE in infra/.env, e.g. compose.yaml:compose.gemini.yaml:compose.azure.yaml).
+# The key is read from secrets/azure_api_key (0600) and only mounted into the API. See docs/included-ai.md.
+services:
+  api:
+    environment:
+      EDUCREA_AZURE_API_KEY_FILE: /run/secrets/azure_api_key
+    secrets: [azure_api_key]
+secrets:
+  azure_api_key:
+    file: ../secrets/azure_api_key

@@ -54,7 +54,7 @@ la opción institucional solo se ofrece a cuentas autorizadas y las elecciones B
   por un adaptador de **EduPrompt Core**; hay una prueba que sustituye el clasificador sin cambiar el gateway.
 - `services/ai/included.py`: configuración institucional, ejecución con los adaptadores existentes, reservas,
   límites, reconciliación y métricas. Recibe la decisión del router; no clasifica instrucciones ni llama a otro LLM.
-  Acepta tres proveedores institucionales: **Gemini (nivel gratuito)**, Qwen y DeepSeek. `FREE_AI_PRIMARY_PROVIDER`
+  Acepta cuatro proveedores institucionales: **Gemini (nivel gratuito)**, Qwen, DeepSeek y [Azure](#azure-con-presupuesto-cerrado). `FREE_AI_PRIMARY_PROVIDER`
   (por defecto `gemini`) elige el proveedor de todas las tareas cuando está configurado; si no lo está, se usa el rol
   del router (Qwen/DeepSeek). Así una clave gratuita de Gemini puede dar servicio a toda la beta sin tocar BYOK.
 - `routers/ai.py`: integra `mode: included`, `provider: educrea` y el modelo público vacío en los mismos endpoints
@@ -139,6 +139,50 @@ Modalidad pensada para dar IA a los betatesters con una sola clave gratuita. Rec
 La cuota mensual de créditos sigue existiendo: con coste cero cada petición útil consume el mínimo
 (`FREE_AI_MIN_CREDITS_PER_REQUEST`), de modo que el límite diario por usuario es el que normalmente se alcanza antes.
 
+## Azure con presupuesto cerrado
+
+Modelos servidos por Microsoft Foundry / Azure OpenAI mediante la API v1 (compatible con Chat Completions, sin
+`api-version`). Está cerrado por defecto: la ruta solo se abre si hay clave, despliegue, tarifas positivas, un
+**presupuesto total** y las fechas en las que se puede gastar.
+
+| Variables (`EDUCREA_…`) | Uso |
+|---|---|
+| `AZURE_ENABLED` | Interruptor del proveedor |
+| `AZURE_API_KEY` / `AZURE_API_KEY_FILE` | Clave del recurso; en Docker, `secrets/azure_api_key` con `infra/compose.azure.yaml` |
+| `AZURE_MODEL` | Nombre del **despliegue**, no del modelo |
+| `AZURE_BASE_URL` | `https://RECURSO.openai.azure.com/openai/v1` o `https://RECURSO.services.ai.azure.com/openai/v1`; se rechaza cualquier otro dominio o ruta |
+| `AZURE_INPUT_COST_PER_MILLION`, `AZURE_OUTPUT_COST_PER_MILLION` | Tarifas en USD del despliegue |
+| `AZURE_REASONING_EFFORT` | `none`, `minimal`, `low`, `medium` o `high`, según admita el modelo; vacío = no se envía |
+| `AZURE_TOTAL_BUDGET_USD` | Tope de **todo el periodo**; `0` cierra la ruta |
+| `AZURE_BUDGET_START`, `AZURE_BUDGET_END` | Fechas UTC `AAAA-MM-DD`; la de fin ya no permite gastar |
+| `FREE_AI_AZURE_FALLBACK_TO_GEMINI` | Alternativa opcional, desactivada por defecto |
+
+Para usarlo en todas las tareas: `FREE_AI_PRIMARY_PROVIDER=azure`.
+
+**Control del gasto.** Los presupuestos de Azure solo envían avisos y sus datos llegan con horas de retraso, así que
+el corte se hace aquí: bajo el mismo bloqueo que las demás reservas se suma todo lo gastado y reservado en Azure
+desde `AZURE_BUDGET_START` y se rechaza la petición cuyo coste máximo no quepa. Se aplican además los presupuestos
+diario y mensual, que deben ser mayores que cero. Los avisos del 50/75/90/100 % se registran con la clave `AZaa-mm`
+del inicio del periodo. El cálculo usa las tarifas configuradas: no sustituye la factura. Deja un margen (por ejemplo,
+un tope del 90 % del saldo), no uses la misma suscripción para otras cosas y configura también alertas en Azure.
+No cambies `AZURE_BUDGET_START` a mitad del periodo: el gasto anterior dejaría de contar.
+
+**Créditos de usuario.** Con tarifas distintas de cero, cada generación descuenta créditos según su coste. Con
+`FREE_AI_CREDITS_PER_USD=100000`, una petición puede reservar cientos de créditos y una cuota semanal de 100
+bloquearía todas las generaciones. Ajusta la conversión antes de activar Azure: con `1000`, un crédito
+equivale a 0,001 USD y 100 créditos semanales limitan el gasto a 0,10 USD por cuenta y semana.
+
+**Alternativa a Gemini.** Si se activa, Gemini institucional atiende la petición cuando Azure ha agotado cualquiera de
+sus presupuestos, ha caducado o responde 429/503/504 antes de transmitir texto. No se usa ante errores de validación,
+de autenticación, del filtro de contenido o de cuota del usuario. Implica enviar el encargo a **otro proveedor con
+otras condiciones**: el nivel gratuito de Gemini puede usar el contenido para mejorar sus productos.
+
+**Privacidad.** Elige una región de la UE y un despliegue `DataZoneStandard`; evita los globales. El filtro de
+contenido puede rechazar un encargo legítimo: se pide al docente que lo reformule y no se le descuentan créditos.
+
+**Comprobación antes de activar:** hacer una sola petición con datos sintéticos, comparar los tokens registrados con
+los del portal y verificar que el consumo aparece en la factura del recurso esperado.
+
 ## Cuota semanal para la beta
 
 `FREE_AI_WEEKLY_CREDITS=100` sustituye la bolsa mensual por 100 créditos por cuenta
@@ -193,7 +237,7 @@ abandonada deja de bloquear la concurrencia al vencer su TTL, con el mismo crite
 Si el proveedor informa más coste del reservado, se registra completo, se alerta y el usuario paga como máximo su
 reserva. Las nuevas operaciones quedan bloqueadas si ese coste alcanza los presupuestos globales.
 
-El fallback opcional solo pasa de DeepSeek a Qwen ante 429/503/504 o timeout y antes de transmitir texto. Nunca
+Hay dos fallbacks opcionales: Azure a Gemini, descrito arriba, y DeepSeek a Qwen. Este solo actúa ante 429/503/504 o timeout y antes de transmitir texto. Nunca
 responde a errores 400/401/403, configuración o validación; nunca pasa a BYOK ni de Qwen a DeepSeek. Cada intento
 mantiene su coste interno, mientras que solo el resultado útil consume créditos. Los intentos comparten `request_id`
 para contar como una petición en los límites temporales. Regenerar por petición del usuario crea una nueva operación.
@@ -201,7 +245,7 @@ para contar como una petición en los límites temporales. Regenerar por petici�
 ## Interfaz y observabilidad
 
 La elección predeterminada para una cuenta nueva invitada es **IA EduCrea**; para el resto es BYOK. No se muestra
-la elección de proveedor institucional (Gemini/Qwen/DeepSeek), ni el modelo interno, tokens, USD o estimaciones
+la elección de proveedor institucional (Gemini/Qwen/DeepSeek/Azure), ni el modelo interno, tokens, USD o estimaciones
 institucionales, incluso en las respuestas JSON/SSE de estado y propuestas. El panel mensual muestra porcentaje utilizado, porcentaje restante y renovación; al agotarse o pausarse
 se ofrece continuar con API propia. BYOK conserva sus selectores y sus estimaciones.
 

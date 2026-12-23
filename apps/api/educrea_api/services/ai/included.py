@@ -25,12 +25,16 @@ from .providers.compatible import CompatibleProvider
 from .providers.gemini import GeminiProvider
 
 logger = logging.getLogger(__name__)
-INSTITUTIONAL = ("gemini", "qwen", "deepseek")
+INSTITUTIONAL = ("gemini", "qwen", "deepseek", "azure")
+AZURE_HOSTS = (".openai.azure.com", ".services.ai.azure.com")
+AZURE_EFFORTS = ("", "none", "minimal", "low", "medium", "high")
 PAUSED = "IA EduCrea no está disponible ahora. Puedes utilizar tu propia API."
 EXHAUSTED = ("No tienes cuota mensual suficiente para esta generación de IA EduCrea. "
              "La cuota se renueva el 1 del próximo mes. Puedes seguir utilizando tu propia API.")
 GLOBAL_LIMIT = ("IA EduCrea ha alcanzado su límite diario de la beta. "
                 "Inténtalo mañana o utiliza tu propia API.")
+FILTERED = ("El filtro de contenido ha rechazado este encargo. Reformúlalo y vuelve a intentarlo, "
+            "o utiliza tu propia API.")
 IMAGE_TASK = "image"
 # Images have their own count-based limits (below): they never consume the text request limits or credits.
 NOT_IMAGE = or_(AiUsage.task_type.is_(None), AiUsage.task_type != IMAGE_TASK)
@@ -114,13 +118,39 @@ def route(provider):
     if (not price.input_rate or not price.output_rate or url.scheme != "https"
             or not url.hostname or url.username or url.password or url.query or url.fragment):
         raise HTTPException(503, PAUSED)
+    if provider == "azure" and (
+            not url.hostname.endswith(AZURE_HOSTS) or url.path != "/openai/v1"
+            or s.azure_reasoning_effort not in AZURE_EFFORTS or not azure_period_open(s, now_utc())
+            or not micro_usd(s.azure_total_budget_usd)):
+        raise HTTPException(503, PAUSED)
     return Route(provider, model, base + "/chat/completions", price, key.get_secret_value())
+
+
+def azure_period_open(s, now):
+    return bool(s.azure_budget_start and s.azure_budget_end
+                and s.azure_budget_start <= now.date() < s.azure_budget_end)
+
+
+def azure_spent(db):
+    """Micro-USD spent or reserved on Azure since the budget started, whatever the calendar month."""
+    start = get_settings().azure_budget_start
+    if start is None:
+        return 0
+    begin = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
+    return sum(map(ledger_cost, db.scalars(select(AiUsage).where(
+        AiUsage.mode == "included", AiUsage.provider == "azure", AiUsage.created_at >= begin))))
 
 
 def adapter(plan):
     if plan.provider == "gemini":
         return GeminiProvider()
-    extra = {"enable_thinking": False} if plan.provider == "qwen" else {"thinking": {"type": "disabled"}}
+    if plan.provider == "azure":
+        effort = get_settings().azure_reasoning_effort
+        extra = {"reasoning_effort": effort} if effort else {}
+    elif plan.provider == "qwen":
+        extra = {"enable_thinking": False}
+    else:
+        extra = {"thinking": {"type": "disabled"}}
     return CompatibleProvider(plan.provider, endpoint=plan.endpoint,
                               max_output_tokens=get_settings().free_ai_max_output_tokens, extra_payload=extra)
 
@@ -128,7 +158,10 @@ def adapter(plan):
 def resolve(selected):
     """Pick the institutional provider: preferred first, then the task role. No silent cross-role fallback."""
     preferred = get_settings().free_ai_primary_provider.strip().lower()
-    for name in dict.fromkeys((preferred, selected)):
+    order = [preferred, selected]
+    if preferred == "azure" and get_settings().free_ai_azure_fallback_to_gemini:
+        order.insert(1, "gemini")
+    for name in dict.fromkeys(order):
         if name in INSTITUTIONAL:
             try:
                 return route(name)
@@ -174,8 +207,16 @@ def totals(db, start):
 
 def alert(db, now):
     key, start, _ = period(now)
-    limit = micro_usd(get_settings().free_ai_global_monthly_budget_usd)
-    spent = sum(map(ledger_cost, totals(db, start)))
+    threshold_alerts(db, key, sum(map(ledger_cost, totals(db, start))),
+                     micro_usd(get_settings().free_ai_global_monthly_budget_usd))
+    s = get_settings()
+    if azure_period_open(s, now):
+        # Seven characters, like monthly keys: "AZ27-01" is the Azure budget that started in January 2027.
+        threshold_alerts(db, s.azure_budget_start.strftime("AZ%y-%m"), azure_spent(db),
+                         micro_usd(s.azure_total_budget_usd))
+
+
+def threshold_alerts(db, key, spent, limit):
     for threshold in (50, 75, 90, 100):
         if limit and spent * 100 >= limit * threshold and not db.get(AiBudgetAlert, (key, threshold)):
             db.add(AiBudgetAlert(period_key=key, threshold=threshold))
@@ -233,6 +274,8 @@ def reserve(db, user_id, plan, prompt, task_type="unknown", request_id=None):
                                   (start, micro_usd(s.free_ai_global_monthly_budget_usd))):
                 if not limit or sum(map(ledger_cost, totals(db, begin))) + maximum_cost > limit:
                     raise HTTPException(503, PAUSED)
+            if plan.provider == "azure" and azure_spent(db) + maximum_cost > micro_usd(s.azure_total_budget_usd):
+                raise HTTPException(503, PAUSED)
         entry = AiUsage(user_id=user_id, provider=plan.provider, model=plan.model, mode="included",
             request_id=request_id, period_key=key, reserved_credits=maximum_credits,
             credits_per_usd=s.free_ai_credits_per_usd, minimum_credits=s.free_ai_min_credits_per_request,
@@ -305,6 +348,13 @@ def summary(db, user_id):
                 routes.append(route(name))
             except HTTPException:
                 pass
+        if any(item.provider == "azure" for item in routes):
+            if azure_spent(db) >= micro_usd(s.azure_total_budget_usd):
+                routes = [item for item in routes if item.provider != "azure"]
+            if s.free_ai_primary_provider.strip().lower() == "azure":
+                # Azure serves every task; Gemini only counts when it is its declared fallback.
+                reachable = {"azure", "gemini"} if s.free_ai_azure_fallback_to_gemini else {"azure"}
+                routes = [item for item in routes if item.provider in reachable]
         available = available and bool(routes)
         if available and s.free_ai_global_daily_request_limit:
             recent = set(db.scalars(select(AiUsage.request_id).where(
@@ -350,6 +400,8 @@ def metrics(db, period_key=None):
             "providers": {name: {"requests": len([r for r in rows if r.provider == name]),
                 "cost_microusd": sum(ledger_cost(r) for r in rows if r.provider == name)}
                 for name in INSTITUTIONAL},
+            "azure_total_budget_microusd": micro_usd(get_settings().azure_total_budget_usd),
+            "azure_total_spent_microusd": azure_spent(db),
             "errors": sum(r.status in {"failed", "expired"} for r in rows),
             "average_latency_ms": sum(r.latency_ms or 0 for r in rows) / len(rows) if rows else 0}
 
@@ -357,7 +409,7 @@ def metrics(db, period_key=None):
 async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", streaming=True):
     """Use the existing adapters and proposal validator. Only useful results charge user credits.
 
-    At most one optional DeepSeek -> Qwen technical fallback, never after streamed text and never on
+    At most one optional technical fallback (DeepSeek -> Qwen or Azure -> Gemini), never after streamed text and never on
     authentication/configuration/validation errors. Each attempt records cost; one logical rate-limit request.
     """
     access.require_access(db, user_id)
@@ -370,9 +422,21 @@ async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", str
             names.append("qwen")
         except HTTPException:
             pass
+    if chosen.provider == "azure" and get_settings().free_ai_azure_fallback_to_gemini:
+        try:
+            route("gemini")
+            names.append("gemini")
+        except HTTPException:
+            pass
     for index, name in enumerate(names):
-        plan = route(name)
-        reservation = reserve(db, user_id, plan, prompt, task_type, request_id)
+        try:
+            plan = route(name)
+            reservation = reserve(db, user_id, plan, prompt, task_type, request_id)
+        except HTTPException as exc:
+            # Out of Azure budget: nothing was sent, so the declared fallback may serve the request.
+            if name == "azure" and exc.status_code == 503 and index + 1 < len(names):
+                continue
+            raise
         usage = None
         parts = []
         started = time.monotonic()
@@ -415,6 +479,8 @@ async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", str
                 continue
             if isinstance(exc, HTTPException):
                 raise
+            if getattr(exc, "filtered", False):
+                raise HTTPException(422, FILTERED) from None
             raise HTTPException(503 if transient else 502, "IA EduCrea no ha podido completar la generación. Inténtalo más tarde.") from None
         finally:
             if not settled:

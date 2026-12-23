@@ -5,6 +5,7 @@ import AppIcon from './components/AppIcon.vue'
 import AppFooter from './components/AppFooter.vue'
 import EduTicTacAccount from './components/EduTicTacAccount.vue'
 import { locale, t } from './i18n'
+import { guideText, guideUi } from './i18n/guideUi'
 import { bancExamplesUrl } from './services/bancExamples'
 import { includedStatus } from './services/ai'
 import { startAiChoice, clearAiChoice } from './services/aiChoice'
@@ -107,7 +108,8 @@ async function logout() {
       </RouterLink>
       <div class="topbar-end">
       <nav id="menu-principal" :class="{ open: menuOpen }" :aria-label="t('mainMenu')" @click="closeOnLink">
-        <RouterLink v-if="auth.user || route.meta.home" to="/projects"><AppIcon name="folder" :size="18" />{{ t('projects') }}</RouterLink>
+        <RouterLink v-if="auth.user || route.meta.public" to="/projects"><AppIcon name="folder" :size="18" />{{ t('projects') }}</RouterLink>
+        <RouterLink to="/guia"><AppIcon name="circle-help" :size="18" />{{ guideText(guideUi.nav, locale) }}</RouterLink>
         <a :href="bancExamplesUrl(locale)" target="_blank" rel="noopener"><AppIcon name="book-open" :size="18" />{{ t('examples') }}</a>
         <RouterLink v-if="auth.user?.is_admin" to="/admin/beta">{{ t('adminBeta') }}</RouterLink>
         <RouterLink v-if="auth.user" to="/ai/providers"><AppIcon name="key" :size="18" />{{ t('myProviders') }}</RouterLink>

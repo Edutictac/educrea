@@ -158,3 +158,9 @@ No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con pro
 `GET /api/projects/{id}/files/{file_id}/export.versions.pdf|html?count=2|3&answers=true|false` (botón «Versiones A/B/C» en «Materiales de aula»). `services/versions.py` las calcula al descargar, sin IA y sin guardar nada: la A es la ficha tal como está y las demás cambian el orden de las actividades, de las opciones de tipo test, de las afirmaciones de verdadero o falso, de las frases con huecos y de las operaciones de cálculo. La misma ficha da siempre las mismas versiones. El documento lleva primero las hojas del alumnado y al final un solucionario por versión.
 
 Un solucionario equivocado es peor que una ficha menos barajada: si la respuesta de una actividad no se puede reescribir con seguridad (dos respuestas correctas, «todas las anteriores», referencias a otra opción), esa actividad no cambia por dentro. Si las actividades dependen unas de otras, conservan su orden. Se rechazan (422) las fichas multinivel, las que tienen un solucionario que no coincide con las actividades y las que no dan para el número de versiones pedido.
+
+## Guía para docentes (`/guia`)
+
+Página pública enlazada desde el menú, la portada y «Mis proyectos». Los textos están en `apps/web/src/i18n/guide.ts`, con los idiomas uno al lado del otro; los nombres de botones se escriben como `{{clave}}` y salen de los textos de la interfaz, así que no se desfasan. Los bloques con `needs` solo aparecen si la instalación tiene esa función. Cada apartado tiene enlace propio (por ejemplo, `/guia#aules`).
+
+Al cambiar la interfaz, regenera las capturas con `scripts/guide/screenshots.py` contra una instalación local con base de datos desechable. Al añadir una función para docentes, añádela también a la guía.

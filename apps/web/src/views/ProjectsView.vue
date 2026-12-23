@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { guideText, guideUi } from '../i18n/guideUi'
 import { locale, t } from '../i18n'
 import { applyTemplate, INFOGRAPHIC_PATH, infographicTemplate, listTemplates, type TemplateGroup, type TemplateInfo } from '../services/templates'
 import { useAuthStore } from '../stores/auth'
@@ -129,7 +130,7 @@ async function create() {
 
 <template>
   <section>
-    <div class="page-head"><div><h1>{{ t('projects') }}</h1><p>{{ t('welcome') }}</p></div>
+    <div class="page-head"><div><h1>{{ t('projects') }}</h1><p>{{ t('welcome') }} <RouterLink to="/guia">{{ guideText(guideUi.title, locale) }}</RouterLink></p></div>
       <button v-if="projects.items.length && !creating" type="button" @click="startCreating"><AppIcon name="plus" :size="18" />{{ t('newProject') }}</button></div>
     <IncludedAiQuota v-if="auth.user" />
     <p v-if="error" role="alert">{{ error }}</p>

@@ -13,11 +13,15 @@ const EduPromptView = () => import('./views/EduPromptView.vue')
 const ProjectView = () => import('./views/ProjectView.vue')
 const AiProvidersView = () => import('./views/AiProvidersView.vue')
 const BetaAdminView = () => import('./views/BetaAdminView.vue')
+const GuideView = () => import('./views/GuideView.vue')
 const BetaRequestView = () => import('./views/BetaRequestView.vue')
 
 installAccountLanguage()
 
-const router = createRouter({ history: createWebHistory(), routes: [
+// Deep links into the guide (/guia#aules) land on their section; other pages keep the browser's behaviour.
+const guideScroll = (to: { path: string; hash: string }) => to.path === '/guia' ? (to.hash ? { el: to.hash, top: 16 } : { top: 0 }) : undefined
+
+const router = createRouter({ history: createWebHistory(), scrollBehavior: guideScroll, routes: [
   { path: '/', component: HomeView, meta: { public: true, home: true } },
   { path: '/explore', redirect: '/projects' },
   { path: '/login', component: LoginView },
@@ -26,6 +30,7 @@ const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/projects/:id', component: ProjectView, meta: { wide: true } },
   { path: '/admin/beta', component: BetaAdminView },
   { path: '/beta', component: BetaRequestView },
+  { path: '/guia', component: GuideView, meta: { public: true } },
   { path: '/ai/providers', component: AiProvidersView },
   // Keep billing hidden until the paid service is complete.
   { path: '/saldo', redirect: '/projects' },

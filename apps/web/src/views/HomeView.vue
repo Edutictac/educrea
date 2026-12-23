@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
+import { guideText, guideUi } from '../i18n/guideUi'
 import { locale } from '../i18n'
 import { landingMessages } from '../i18n/landing'
 import { bancExamplesUrl } from '../services/bancExamples'
@@ -22,7 +23,7 @@ watch(locale, () => { answer.value = null })
         <p class="eyebrow"><span></span>{{ copy.eyebrow }}</p>
         <h1 id="home-title">{{ copy.title }} <em>{{ copy.accent }}</em></h1>
         <p class="hero-lead">{{ copy.lead }}</p>
-        <div class="hero-actions"><RouterLink class="cta" to="/projects?nuevo=1">{{ copy.start }} <AppIcon name="chevron-right" /></RouterLink><a class="text-link" href="#como-funciona">{{ copy.discover }}</a></div>
+        <div class="hero-actions"><RouterLink class="cta" to="/projects?nuevo=1">{{ copy.start }} <AppIcon name="chevron-right" /></RouterLink><RouterLink class="text-link" to="/guia">{{ guideText(guideUi.title, locale) }}</RouterLink></div>
         <p class="hero-note">{{ copy.note }}</p>
       </div>
       <div class="hero-visual">

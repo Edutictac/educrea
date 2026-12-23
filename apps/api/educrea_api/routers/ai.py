@@ -1,6 +1,6 @@
 import json
 import hashlib
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -673,6 +673,8 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
         failed: list[str] = []
         rescued: list[str] = []
         written = 0
+        document_request = uuid4()  # all the sections count as one request in the teacher's limits
+        stopped = ""
         skip_providers: set[str] = set()
         skip_models: set[tuple[str, str]] = set()
         for index, section in enumerate(targets, 1):
@@ -703,7 +705,8 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                         if len(prompt.encode()) + 512 > included.get_settings().free_ai_max_context_tokens:
                             raise HTTPException(413, "El contexto supera el límite de IA EduCrea.")
                         async for event, value in included.run(db, user_id, get_router().select(TaskContext(task_type="planning")), prompt,
-                                                              validate_section, task_type="planning"):
+                                                              validate_section, task_type="planning",
+                                                              request_id=document_request):
                             if event == "token":
                                 pieces.append(value["text"])
                                 yield _sse("token", value)
@@ -743,6 +746,10 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                             name, model, key = alternative
                             continue
                         if institutional or (explicit and retryable):
+                            if written:
+                                # Keep what is already written: it becomes a proposal pending review.
+                                stopped = str(getattr(exc, "detail", exc))
+                                break
                             yield _sse("error", {"status_code": getattr(exc, "status_code", 502),
                                                  "message": str(getattr(exc, "detail", exc)),
                                                  "code": _error_code(exc), "provider": name, "explicit": True})
@@ -756,6 +763,9 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                                        "chars": len(parts_by_section.get(section, ""))})
             else:
                 failed.append(local[section])
+            if stopped:
+                failed += [local[name_] for name_ in targets[index:]]
+                break
         if not written:
             yield _sse("error", {"status_code": 502, "message": "No se ha podido redactar ninguna sección. "
                                  "Vuelve a intentarlo o elige otra IA.", "code": "provider_error", "provider": name})
@@ -776,6 +786,8 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                                                     "passages_used": [], "citations": [], "verified": 0,
                                                     "unverified": 0, "not_covered": []})
             problems = list(grounding.get("template_problems", []))
+            if stopped:
+                problems.append("la redacción se ha detenido: " + stopped)
             if failed:
                 problems.append("no se han podido redactar: " + ", ".join(failed) + " (se conserva el texto anterior)")
             if rescued:

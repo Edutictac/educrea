@@ -93,8 +93,8 @@ Todas las variables llevan el prefijo `EDUCREA_` (lista completa en `.env.exampl
 | `DEEPSEEK_INPUT_COST_PER_MILLION`, `DEEPSEEK_OUTPUT_COST_PER_MILLION` | Tarifas de DeepSeek en USD por millón |
 | `FREE_AI_MONTHLY_CREDITS` | Bolsa mensual única por usuario; 10000 por defecto |
 | `FREE_AI_CREDITS_PER_USD`, `FREE_AI_MIN_CREDITS_PER_REQUEST` | Conversión; 100000 y 1 por defecto |
-| `FREE_AI_MINUTE_REQUEST_LIMIT`, `FREE_AI_HOURLY_REQUEST_LIMIT`, `FREE_AI_DAILY_REQUEST_LIMIT` | Límites comunes: 15/min, 30/h y 100/día por defecto |
-| `FREE_AI_GLOBAL_DAILY_REQUEST_LIMIT` | Tope de peticiones de toda la instalación en 24 h; `0` lo desactiva |
+| `FREE_AI_MINUTE_REQUEST_LIMIT`, `FREE_AI_HOURLY_REQUEST_LIMIT`, `FREE_AI_DAILY_REQUEST_LIMIT` | Límites comunes por persona: 15/min, 30/h y 100/día por defecto. Una situación de aprendizaje completa cuenta como una petición |
+| `FREE_AI_GLOBAL_DAILY_REQUEST_LIMIT` | Tope de llamadas al proveedor de toda la instalación en 24 h; `0` lo desactiva |
 | `FREE_AI_MAX_CONCURRENT_REQUESTS` | Concurrencia común por usuario, 1 por defecto |
 | `FREE_AI_MAX_INPUT_TOKENS`, `FREE_AI_MAX_CONTEXT_TOKENS`, `FREE_AI_MAX_OUTPUT_TOKENS` | Límites de entrada, contexto y salida |
 | `FREE_AI_GLOBAL_DAILY_BUDGET_USD`, `FREE_AI_GLOBAL_MONTHLY_BUDGET_USD` | Presupuestos institucionales compartidos; cero desactiva nuevas generaciones |

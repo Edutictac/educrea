@@ -17,6 +17,7 @@ from educrea_api.models import AiUsage, AiCredential, AiBudgetAlert, User
 from educrea_api.services.ai import included, quotas, access
 from educrea_api.services.ai.routing import TaskContext, DeterministicRouter
 from educrea_api.services.ai.providers.base import ProviderChunk, ProviderResult, ProviderError
+from test_ai import stream_events
 from test_auth_projects import register
 from conftest import engine
 
@@ -641,3 +642,76 @@ def test_weekly_quota_handles_iso_year_boundary_and_environment():
     assert kind == 'weekly' and limit == 100
     assert start == datetime(2026, 12, 28, tzinfo=timezone.utc)
     assert end == datetime(2027, 1, 4, tzinfo=timezone.utc)
+
+
+class SectionStub(Stub):
+    """Writes valid sections and fails from the given provider call onwards."""
+
+    def __init__(self, calls, fail_from=None):
+        super().__init__(json.dumps({'summary': 's', 'changes': [
+            {'path': 'seccion.md', 'content': 'Texto de la sección con suficiente detalle. ' * 10}]}))
+        self.calls, self.fail_from = calls, fail_from
+
+    async def stream(self, *args):
+        self.calls.append(1)
+        if self.fail_from and len(self.calls) >= self.fail_from:
+            raise ProviderError('private upstream detail', 503)
+        async for chunk in super().stream():
+            yield chunk
+
+
+def write_situation(client, headers, settings, monkeypatch, fail_from=None):
+    settings.free_ai_monthly_credits = 1000000
+    calls = []
+    monkeypatch.setattr(included, 'adapter', lambda plan: SectionStub(calls, fail_from))
+    project = client.post('/api/projects', headers=headers, json={'title': 'Situación'}).json()['id']
+    assert client.post(f'/api/projects/{project}/files', headers=headers, json={
+        'path': 'activity.json', 'content': json.dumps(
+            {'kind': 'situacion', 'title': 'Las notas', 'language': 'es', 'level': 'primaria'})}).status_code < 300
+    response = client.post(f'/api/projects/{project}/ai/sections/stream', headers=headers,
+                           json={'provider': 'educrea', 'mode': 'included'})
+    return calls, stream_events(response)
+
+
+def test_whole_situation_counts_as_one_user_request(client, settings, monkeypatch):
+    headers, _, _ = account(client)
+    settings.free_ai_minute_request_limit = 1
+    calls, events = write_situation(client, headers, settings, monkeypatch)
+    assert len(calls) == 9 and events[-1][0] == 'proposal' and events[-1][1]['status'] == 'applied'
+    with Session(engine) as db:
+        rows = list(db.scalars(select(AiUsage)))
+        assert len(rows) == 9 and len({row.request_id for row in rows}) == 1
+        assert all(row.status == 'completed' and row.actual_credits > 0 for row in rows)
+    # The next document is a new request.
+    calls, events = write_situation(client, headers, settings, monkeypatch)
+    assert not calls and events[-1][0] == 'error' and events[-1][1]['status_code'] == 429
+
+
+def test_global_limit_counts_every_section_and_keeps_the_written_ones(client, settings, monkeypatch):
+    headers, _, _ = account(client)
+    settings.free_ai_global_daily_request_limit = 4
+    calls, events = write_situation(client, headers, settings, monkeypatch)
+    assert len(calls) == 4
+    name, proposal = events[-1]
+    assert name == 'proposal' and proposal['status'] == 'pending'
+    problems = ' '.join(proposal['grounding']['template_problems'])
+    assert 'límite diario' in problems and 'Evaluación' in problems and 'Materiales y recursos' in problems
+    assert proposal['changes'][0]['after_content'].count('Texto de la sección con suficiente detalle.') == 40
+    assert not client.get('/api/ai/included').json()['available']
+
+
+def test_provider_failure_midway_keeps_the_written_sections(client, settings, monkeypatch):
+    headers, _, _ = account(client)
+    calls, events = write_situation(client, headers, settings, monkeypatch, fail_from=3)
+    assert len(calls) == 3  # it stops instead of insisting with the remaining sections
+    name, proposal = events[-1]
+    assert name == 'proposal' and proposal['status'] == 'pending'
+    assert 'private upstream detail' not in json.dumps(proposal)
+    with Session(engine) as db:
+        assert sorted(db.scalars(select(AiUsage.status))) == ['completed', 'completed', 'failed']
+
+
+def test_failure_in_the_first_section_is_still_an_error(client, settings, monkeypatch):
+    headers, _, _ = account(client)
+    calls, events = write_situation(client, headers, settings, monkeypatch, fail_from=1)
+    assert len(calls) == 1 and events[-1][0] == 'error'

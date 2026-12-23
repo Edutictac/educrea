@@ -205,6 +205,11 @@ def totals(db, start):
     return list(db.scalars(select(AiUsage).where(AiUsage.mode == "included", AiUsage.created_at >= start)))
 
 
+def global_calls(db, now):
+    return db.scalar(select(func.count()).select_from(AiUsage).where(
+        AiUsage.mode == "included", AiUsage.created_at >= now - timedelta(days=1), NOT_IMAGE))
+
+
 def alert(db, now):
     key, start, _ = period(now)
     threshold_alerts(db, key, sum(map(ledger_cost, totals(db, start))),
@@ -252,20 +257,21 @@ def reserve(db, user_id, plan, prompt, task_type="unknown", request_id=None):
         if active >= s.free_ai_max_concurrent_requests:
             raise HTTPException(429, "Ya tienes una generación de IA EduCrea en curso.")
         request_id = request_id or uuid4()
-        # Rate limits use timestamps, including requests across a month boundary. Retries share request_id.
+        # Per-user limits count logical requests: retries and the sections of one document share request_id.
+        # They use timestamps, including requests across a month boundary.
         recent = list(db.scalars(select(AiUsage).where(AiUsage.mode == "included", AiUsage.user_id == user_id,
                                                       AiUsage.created_at >= now - timedelta(days=1), NOT_IMAGE)))
+        started = any(i.request_id == request_id for i in recent)  # a document already admitted may finish
         for seconds, maximum in ((60, s.free_ai_minute_request_limit), (3600, s.free_ai_hourly_request_limit),
                                  (86400, s.free_ai_daily_request_limit)):
             cutoff = (now - timedelta(seconds=seconds)).replace(tzinfo=None)
             ids = {i.request_id for i in recent if i.created_at.replace(tzinfo=None) >= cutoff}
-            if request_id not in ids and len(ids) >= maximum:
+            if not started and len(ids) >= maximum:
                 raise HTTPException(429, "Has alcanzado el límite temporal de IA EduCrea. Inténtalo más tarde.")
         if s.free_ai_global_daily_request_limit:
-            # A shared free-tier key has one installation-wide daily request ceiling, not a USD budget.
-            global_ids = set(db.scalars(select(AiUsage.request_id).where(
-                AiUsage.mode == "included", AiUsage.created_at >= now - timedelta(days=1), NOT_IMAGE)))
-            if request_id not in global_ids and len(global_ids) >= s.free_ai_global_daily_request_limit:
+            # A shared free-tier key has one installation-wide daily ceiling: count provider calls, because the
+            # provider bills every section and retry against its own daily quota.
+            if global_calls(db, now) >= s.free_ai_global_daily_request_limit:
                 raise HTTPException(429, GLOBAL_LIMIT)
         if maximum_cost:
             # Zero-cost free-tier routes are bounded by request limits above, not by USD budgets.
@@ -357,9 +363,7 @@ def summary(db, user_id):
                 routes = [item for item in routes if item.provider in reachable]
         available = available and bool(routes)
         if available and s.free_ai_global_daily_request_limit:
-            recent = set(db.scalars(select(AiUsage.request_id).where(
-                AiUsage.mode == "included", AiUsage.created_at >= now_utc() - timedelta(days=1), NOT_IMAGE)))
-            available = len(recent) < s.free_ai_global_daily_request_limit
+            available = global_calls(db, now_utc()) < s.free_ai_global_daily_request_limit
         if available and not any(item.free for item in routes):
             # USD budgets only apply when no zero-cost route can serve the request.
             for begin, limit in ((start, micro_usd(s.free_ai_global_monthly_budget_usd)),
@@ -406,14 +410,15 @@ def metrics(db, period_key=None):
             "average_latency_ms": sum(r.latency_ms or 0 for r in rows) / len(rows) if rows else 0}
 
 
-async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", streaming=True):
+async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", streaming=True, request_id=None):
     """Use the existing adapters and proposal validator. Only useful results charge user credits.
 
     At most one optional technical fallback (DeepSeek -> Qwen or Azure -> Gemini), never after streamed text and never on
     authentication/configuration/validation errors. Each attempt records cost; one logical rate-limit request.
+    Pass the same request_id to several runs that belong to one document so they count once for the user.
     """
     access.require_access(db, user_id)
-    request_id = uuid4()
+    request_id = request_id or uuid4()
     chosen = resolve(selected)
     names = [chosen.provider]
     if chosen.provider == "deepseek" and get_settings().free_ai_deepseek_fallback_to_qwen:

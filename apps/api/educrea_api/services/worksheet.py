@@ -7,7 +7,7 @@ self-assessment checkboxes. Nothing here runs user code (raw HTML in the source 
 import html
 import re
 
-from .materials import EXPORT_CSP, _MD, credits_html, label_language, tidy_tables, title_of
+from .materials import EXPORT_CSP, FENCE, _MD, credits_html, label_language, tidy_tables, title_of
 
 LABELS = {
     "es": {"name": "Nombre", "date": "Fecha", "group": "Curso / grupo", "mark": "Nota"},
@@ -16,6 +16,8 @@ LABELS = {
 }
 LINE = "\u0001LINE\u0001"
 GAP = "\u0001GAP\u0001"
+DASHES = re.compile(r"^([ \t]*)-{3,}[ \t]*$")
+CHECKBOX = re.compile(r"^([ \t]*[-*+][ \t]+)\[[ xX]?\][ \t]+", re.MULTILINE)
 EXERCISE = re.compile(r"^(\d{1,2}[.)]\s+)")
 
 STYLE = """
@@ -91,12 +93,37 @@ def _sections(source: str) -> tuple[str, list[tuple[str, str]]]:
     return "\n".join(preface).strip(), [(name, "\n".join(body).strip()) for name, body in sections]
 
 
+def tidy_answers(source: str, for_docx: bool = False) -> str:
+    """Models vary how they write the blanks. Inside a numbered activity, a line of dashes is an answer line (Markdown
+    would turn the sentence above into a heading), except a lone «---» after a blank line, which separates activities.
+    «- [ ]» becomes a printed box. For DOCX the answer lines are real underscores, one per paragraph."""
+    out, inside, fenced = [], False, False
+    for line in source.splitlines():
+        if FENCE.match(line):
+            fenced = not fenced
+        if not fenced:
+            if line.startswith("#"):
+                inside = False
+            elif EXERCISE.match(line):
+                inside = True
+            dashes = DASHES.match(line) if inside else None
+            if dashes and (line.rstrip() != "---" or (out and out[-1].strip())):
+                line = dashes.group(1) + "____"
+            line = CHECKBOX.sub(r"\1☐ ", line)
+            if for_docx and re.fullmatch(r"[ \t]*_{3,}[ \t]*", line):
+                pad = line[:len(line) - len(line.lstrip())]
+                out += ["", pad + "\\_" * 60, ""]
+                continue
+        out.append(line)
+    return "\n".join(out) + ("\n" if source.endswith("\n") else "")
+
+
 def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "") -> str:
     labels = LABELS.get(label_language(lang), LABELS["es"])
     from .assets import data_uri
 
     env = {"images": {asset.path: {"uri": data_uri(asset), "alt": asset.alt} for asset in assets or []}}
-    preface, sections = _sections(source)
+    preface, sections = _sections(tidy_answers(source))
     out = [f'<article class="sheet"><header class="sheet-head"><h1>{html.escape(title_of(path, source, title))}</h1></header>',
            '<div class="fields">'
            f'<div class="field wide">{html.escape(labels["name"])}<i></i></div>'
@@ -107,6 +134,8 @@ def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None
         out.append(f'<section class="block extra">{_render(preface, env)}</section>')
     for index, (name, body) in enumerate(sections):
         kind = _kind(index, len(sections))
+        if kind == "selfeval":  # the layout already draws a box for every item
+            body = re.sub(r"^([ \t]*[-*+][ \t]+)☐ ", r"\1", body, flags=re.MULTILINE)
         content = (_render(_exercises(body), {**env, "line_breaks": True}) if kind == "activities" else _render(body, env))
         out.append(f'<section class="block {kind}"><h2>{html.escape(name)}</h2>{content}</section>')
     return "".join(out) + "</article>"

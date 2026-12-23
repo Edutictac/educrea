@@ -105,7 +105,8 @@ def export_file_converted(project_id: UUID, file_id: UUID, fmt: str, user: User 
     if fmt == "pdf" and is_worksheet(file):
         document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title)
         return attachment(render.render_pdf(document), "application/pdf", download_name("ficha", ".pdf"))
-    data = converter.convert(file.content, materials.title_of(file.path, file.content, title), fmt,
+    source = worksheet.tidy_answers(file.content, for_docx=True) if is_worksheet(file) else file.content
+    data = converter.convert(source, materials.title_of(file.path, file.content, title), fmt,
                              assets.assets_for(db, project_id), project_language(db, project_id), is_worksheet(file))
     return attachment(data, converter.FORMATS[fmt][1], download_name(file.path.rsplit(".", 1)[0], f".{fmt}"))
 

@@ -733,9 +733,11 @@ def instruction(template_id: str, brief: dict, base: str) -> str:
                 "«Objetivo»: una o dos frases. «Recuerda»: 2-4 viñetas breves con lo esencial. «Actividades»: lista NUMERADA "
                 "(1. 2. 3.) de 4 a 6 ejercicios variados y graduados; cada uno empieza con la consigna en negrita y, si hace "
                 "falta, continúa en líneas siguientes sangradas; para respuestas escritas pon una línea ____ por renglón "
-                "(una sola en cada línea), para completar usa tablas con celdas vacías, y para unir, clasificar u ordenar "
-                "usa tablas de 2-3 columnas. «Autoevaluación»: 3-4 viñetas con frases «Sé…», «Puedo…» que el alumnado marcará "
-                "en una casilla. Markdown limpio, sin HTML ni emojis.")
+                "(una sola en cada línea; con guiones bajos, nunca con guiones ----), para completar usa tablas con celdas vacías, y para unir, clasificar u ordenar "
+                "usa tablas de 2-3 columnas. Cada ejercicio debe poder hacerse con lo que hay en la ficha: si pide ordenar, escribe "
+                "todos los pasos ya redactados y DESORDENADOS, con un hueco ____ delante de cada uno; si pide unir o clasificar, "
+                "escribe todos los elementos; nunca dejes solo las líneas vacías. «Autoevaluación»: 3-4 viñetas con frases «Sé…», «Puedo…» que el alumnado marcará "
+                "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML ni emojis.")
     return (f"{base}\n\nEste proyecto es una infografía: modifica infografia.html conservando su estructura (HTML con "
             "SVG en línea, iconos ya incluidos y el aviso de licencia de Lucide), sin recursos externos.")
 

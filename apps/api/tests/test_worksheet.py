@@ -64,6 +64,54 @@ def test_steps_to_order_keep_one_line_each_in_the_activities_only():
     assert re.search(r'gap"></span> Esperar\.<br>\s*<span class="gap"></span> Regar', activities)
 
 
+DASHED = """## Objectiu
+Text
+---
+
+## Recorda
+- Un.
+
+## Activitats
+1. **Escriu tres coses.**
+   ----
+   ----
+
+---
+
+2. **Marca:**
+   - [ ] Regar
+   - [x] Xafar
+3. **Copia:**
+---
+
+| a | b |
+| --- | --- |
+| 1 | |
+
+## Autoavaluació
+- [ ] Sé regar.
+- Sé [collir].
+"""
+
+
+def test_dashes_are_answer_lines_and_checkboxes_are_not_repeated():
+    body = worksheet.worksheet_body("ficha.md", DASHED, "ca")
+    activities = body.split('class="block activities"')[1].split("</section>")[0]
+    assert activities.count('class="line"') == 3 and "<h2>" not in activities.split("</h2>", 1)[1]
+    assert activities.count("<li>") == 5 and activities.count("<hr") == 1 and "<table>" in activities
+    assert "☐ Regar" in activities and "☐ Xafar" in activities and "[ ]" not in body
+    ending = body.split('class="block selfeval"')[1]
+    assert "<li>Sé regar.</li>" in ending and "Sé [collir]." in ending
+
+
+def test_answers_for_docx_are_real_lines_and_other_text_is_untouched():
+    shown = worksheet.tidy_answers(DASHED, for_docx=True)
+    assert shown.count("\\_" * 60) == 3 and "| --- | --- |" in shown and "Text\n---" in shown
+    assert "- ☐ Sé regar." in shown
+    code = "## Activitats\n1. Mira:\n```\n----\n- [ ] a\n```\n"
+    assert worksheet.tidy_answers(code) == code and worksheet.tidy_answers(SHEET) == SHEET
+
+
 def test_tidy_tables_leaves_correct_markdown_and_code_alone():
     good = "Text\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- x\n- y\n"
     code = "```\ntext\n| a | b |\n|---|---|\n```\n"

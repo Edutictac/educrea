@@ -39,6 +39,12 @@ INFOGRAPHIC_HINT = ("Es una infografía: cada ilustración acompaña a un bloque
                     "aparecen. Un único motivo central reconocible, encuadre sencillo y fondo liso claro, para que se "
                     "entienda aunque se vea pequeña junto al texto. ")
 MAX_TERMS = 3
+# The bank looks the word up without knowing the topic: «hoyo» is a pothole and «golpear» is a fight.
+WORD_CHOICE = ("El banco busca cada palabra sin conocer el tema: no uses palabras que también signifiquen otra cosa, "
+               "elige otra que solo se entienda de una manera (para hacer un hoyo en el huerto, «cavar» y no «hoyo»). "
+               "Si la acción depende del objeto, escríbela con él, como «tocar el tambor» y no «tocar» ni «golpear». "
+               "Evita verbos genéricos (hacer, poner, usar), colores y adjetivos: mejor un solo concepto claro que "
+               "varios dudosos")
 TAG = re.compile(r"<(script|style|svg)\b.*?</\1\s*>|<[^>]+>", re.IGNORECASE | re.DOTALL)
 
 
@@ -100,7 +106,7 @@ def instruction(brief: dict, count: int, content: str = "") -> str:
         "(sustantivo o verbo en infinitivo) que exista como pictograma, en el orden en que se leerían juntos para "
         "contar la idea; por ejemplo, «niña | regar | planta»"
         + ("" if language == "castellano" else ". Añade a cada uno su equivalente en castellano tras «=»; por ejemplo, "
-           "«xiqueta=niña | regar=regar»") + "\n"
+           "«xiqueta=niña | regar=regar»") + ". " + WORD_CHOICE + "\n"
         "PROMPT: descripción en castellano para un generador de imágenes (máximo 500 caracteres): sujeto, "
         "composición y fondo. Sin texto dentro de la imagen y sin personas reales identificables.")
 

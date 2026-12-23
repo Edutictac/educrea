@@ -205,6 +205,8 @@ def test_ideas_bring_single_words_to_search_in_the_free_banks(client: TestClient
     app.dependency_overrides[get_gemini_provider] = lambda: stub
     items = client.post(f"/api/projects/{project_id}/ai/illustrations/prompts", headers=headers, json={"count": 2}).json()
     assert [item["terms"] for item in items] == [["niña", "regar", "planta"], []]
+    assert illustrations.WORD_CHOICE in stub.prompts[0]
+    assert illustrations.search_terms("tocar el tabal=tocar el tambor | cavar") == ["tocar el tabal=tocar el tambor", "cavar"]
     assert "BUSCAR" in stub.prompts[0] and "xiqueta=niña" not in stub.prompts[0]
     assert "xiqueta=niña" in illustrations.instruction({**BRIEF, "language": "va", "kind": "ficha"}, 1)
     assert illustrations.search_terms("xiqueta=niña | regar= | =sol") == ["xiqueta=niña", "regar"]

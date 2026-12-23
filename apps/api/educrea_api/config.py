@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     azure_budget_end: date | None = None
     # Optional: serve the request with institutional Gemini when Azure is out of budget, expired or saturated.
     free_ai_azure_fallback_to_gemini: bool = False
+    # Optional public sentence per language about who covers the included AI. Installation text: keep it out of Git.
+    included_ai_credit_es: str = Field(default="", max_length=300)
+    included_ai_credit_va: str = Field(default="", max_length=300)
+    included_ai_credit_en: str = Field(default="", max_length=300)
     # Institutional Gemini for the beta: free tier only, so rates must stay at zero and limits are request-based.
     gemini_enabled: bool = True
     gemini_api_key: SecretStr | None = None

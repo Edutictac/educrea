@@ -170,6 +170,25 @@ def resolve(selected):
     raise HTTPException(503, PAUSED)
 
 
+def notice():
+    """Public transparency notice: only while Azure is the configured primary service. No model, budget or usage."""
+    s = get_settings()
+    if s.free_ai_primary_provider.strip().lower() != "azure":
+        return None
+    try:
+        route("azure")
+    except HTTPException:
+        return None
+    fallback = s.free_ai_azure_fallback_to_gemini
+    if fallback:
+        try:
+            route("gemini")
+        except HTTPException:
+            fallback = False
+    return {"provider": "azure", "gemini_fallback": fallback,
+            "credit": {lang: getattr(s, f"included_ai_credit_{lang}").strip() for lang in ("es", "va", "en")}}
+
+
 def lock(db):
     # Release any authentication/context read transaction before acquiring the shared write lock.
     db.rollback()

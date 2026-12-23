@@ -235,3 +235,21 @@ def test_content_filter_asks_to_rephrase(client, settings, stage, streaming, mon
                 assert [(r.provider, r.status, r.actual_credits) for r in rows] == [('azure', 'failed', 0)]
                 assert rows[0].actual_cost_microusd == (0 if stage == 'prompt' else 10)
     asyncio.run(run())
+
+
+def test_public_notice_only_while_azure_is_the_active_primary(client, settings):
+    settings.included_ai_credit_va = ' Frase de prova. '
+    notice = client.get('/api/ai/included/notice')
+    assert notice.status_code == 200  # no session needed
+    assert notice.json() == {'provider': 'azure', 'gemini_fallback': False,
+                             'credit': {'es': '', 'va': 'Frase de prova.', 'en': ''}}
+    assert KEY not in notice.text and 'educrea-text' not in notice.text
+    settings.free_ai_azure_fallback_to_gemini = True  # declared, but Gemini is not configured
+    assert client.get('/api/ai/included/notice').json()['gemini_fallback'] is False
+    with_gemini(settings)
+    assert client.get('/api/ai/included/notice').json()['gemini_fallback'] is True
+    settings.free_ai_primary_provider = 'gemini'
+    assert client.get('/api/ai/included/notice').json() is None
+    settings.free_ai_primary_provider = 'azure'
+    settings.azure_budget_end = datetime.now(timezone.utc).date()
+    assert client.get('/api/ai/included/notice').json() is None

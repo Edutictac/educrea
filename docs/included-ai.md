@@ -172,6 +172,13 @@ No cambies `AZURE_BUDGET_START` a mitad del periodo: el gasto anterior dejaría 
 bloquearía todas las generaciones. Ajusta la conversión antes de activar Azure: con `1000`, un crédito
 equivale a 0,001 USD y 100 créditos semanales limitan el gasto a 0,10 USD por cuenta y semana.
 
+**Aviso público.** `GET /api/ai/included/notice` no requiere sesión. Devuelve `null` salvo que Azure sea el proveedor
+principal y su configuración esté completa y en fecha. Entonces la portada añade una pregunta frecuente y el panel de
+IA EduCrea indica dónde se procesa el encargo; si la alternativa a Gemini está activa, se nombran los dos servicios.
+No expone modelo, despliegue, presupuesto ni consumo. `INCLUDED_AI_CREDIT_ES`, `_VA` y `_EN` añaden a la portada una
+frase opcional sobre quién cubre el servicio (máximo 300 caracteres); es texto de cada instalación y no va en Git.
+Antes de activar Azure, la política de privacidad enlazada en el pie debe describir este tratamiento.
+
 **Alternativa a Gemini.** Si se activa, Gemini institucional atiende la petición cuando Azure ha agotado cualquiera de
 sus presupuestos, ha caducado o responde 429/503/504 antes de transmitir texto. No se usa ante errores de validación,
 de autenticación, del filtro de contenido o de cuota del usuario. Implica enviar el encargo a **otro proveedor con
@@ -246,7 +253,8 @@ para contar como una petición en los límites temporales. Regenerar por petici�
 
 La elección predeterminada para una cuenta nueva invitada es **IA EduCrea**; para el resto es BYOK. No se muestra
 la elección de proveedor institucional (Gemini/Qwen/DeepSeek/Azure), ni el modelo interno, tokens, USD o estimaciones
-institucionales, incluso en las respuestas JSON/SSE de estado y propuestas. El panel mensual muestra porcentaje utilizado, porcentaje restante y renovación; al agotarse o pausarse
+institucionales, incluso en las respuestas JSON/SSE de estado y propuestas. La excepción es el
+[aviso público](#azure-con-presupuesto-cerrado) de Azure, que nombra el servicio que procesa los encargos. El panel mensual muestra porcentaje utilizado, porcentaje restante y renovación; al agotarse o pausarse
 se ofrece continuar con API propia. BYOK conserva sus selectores y sus estimaciones.
 
 La zona [Administración de la beta](beta-admin.md) muestra métricas exclusivamente a administradores.

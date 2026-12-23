@@ -1,4 +1,5 @@
-import { catalanise } from './index'
+import { catalanise, type Locale } from './index'
+import type { IncludedNotice } from '../services/includedNotice'
 
 const baseLanding = {
   es: {
@@ -138,3 +139,32 @@ Object.assign(ca, {
   note: 'Pots explorar sense registre · Castellà, català, valencià i English',
 })
 export const landingMessages = { ...baseLanding, ca }
+
+// Shown only while the server says that Azure is serving the included AI. The credit sentence is server configuration.
+const includedFaq = {
+  es: {
+    q: '¿Con qué servicio funciona la IA incluida?',
+    azure: 'La IA EduCrea funciona con modelos alojados en Microsoft Azure.',
+    fallback: 'La IA EduCrea funciona con modelos alojados en Microsoft Azure y, si no están disponibles, con Google Gemini. El nivel gratuito de Gemini puede usar el contenido para mejorar sus productos.',
+    rest: 'No tiene ningún coste para ti, pero los recursos son limitados: por eso hay una cuota de uso y acceso por invitación. Si prefieres otro proveedor, puedes usar tu propia clave.',
+  },
+  va: {
+    q: 'Amb quin servei funciona la IA inclosa?',
+    azure: 'La IA EduCrea funciona amb models allotjats en Microsoft Azure.',
+    fallback: 'La IA EduCrea funciona amb models allotjats en Microsoft Azure i, si no estan disponibles, amb Google Gemini. El nivell gratuït de Gemini pot usar el contingut per a millorar els seus productes.',
+    rest: 'No té cap cost per a tu, però els recursos són limitats: per això hi ha una quota d’ús i accés per invitació. Si prefereixes un altre proveïdor, pots usar la teua pròpia clau.',
+  },
+  en: {
+    q: 'Which service powers the included AI?',
+    azure: 'EduCrea AI runs on models hosted on Microsoft Azure.',
+    fallback: 'EduCrea AI runs on models hosted on Microsoft Azure and, when they are unavailable, on Google Gemini. The free tier of Gemini may use content to improve its products.',
+    rest: 'It costs you nothing, but resources are limited, so there is a usage quota and access is by invitation. If you prefer another provider, you can use your own key.',
+  },
+}
+export function includedNoticeFaq(notice: IncludedNotice | null, language: Locale): { q: string; a: string } | null {
+  if (!notice) return null
+  const base = language === 'ca' ? 'va' : language
+  const text = includedFaq[base]
+  const parts = [notice.gemini_fallback ? text.fallback : text.azure, notice.credit[base], text.rest].filter(Boolean).join(' ')
+  return language === 'ca' ? { q: catalanise(text.q), a: catalanise(parts) } : { q: text.q, a: parts }
+}

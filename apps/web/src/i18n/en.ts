@@ -92,6 +92,8 @@ export const en = {
   adminImageLimitsHint: 'How many images each teacher can generate per week and how many in total per day across the installation. 0 per teacher leaves them without images; 0 in the total disables that cap.',
   adminImageLimitsDisabled: 'EduCrea AI image generation is not enabled on the server; the changes will apply when it is.',
   adminImagesWeekly: 'Images per teacher and week', adminImagesDaily: 'Images in total per day',
+  includedNoticeAzure: "Your request is processed on Microsoft Azure. Do not include personal student data.",
+  includedNoticeFallback: "Your request is processed on Microsoft Azure or, when it is unavailable, on Google Gemini. Do not include personal student data.",
   includedTitle: 'EduCrea AI', includedIntro: 'AI included in the beta for invited accounts. You do not need to configure any API.',
   betaWaitlist: 'Beta waiting list', betaWaitlistPurpose: 'Request to join the EduCrea AI beta. Signing up does not grant automatic access.',
   betaRequestPageTitle: 'Request access to the EduCrea beta', betaRequestPageIntro: 'This page is only for requesting access to the EduCrea AI beta. If you already have an account, complete the request; if you are signed in as a guest, create a free account to keep your projects.', betaWaitlistAccepted: 'Your request has been accepted. You can now use EduCrea AI when the service is available.',

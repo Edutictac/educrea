@@ -32,8 +32,6 @@ const router = createRouter({ history: createWebHistory(), scrollBehavior: guide
   { path: '/beta', component: BetaRequestView },
   { path: '/guia', component: GuideView, meta: { public: true } },
   { path: '/ai/providers', component: AiProvidersView },
-  // Keep billing hidden until the paid service is complete.
-  { path: '/saldo', redirect: '/projects' },
 ] })
 
 const pinia = createPinia()

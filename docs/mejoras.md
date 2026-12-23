@@ -45,7 +45,6 @@ Lista acordada con el usuario el 2026-11-06 para ir implementando poco a poco. M
 - [x] (2026-11-08; implementación local) **Puente Prompt → EduCrea más preciso:** el enlace directo envía también el idioma y el nivel del formulario (`idioma`, `nivel`) y la landing los prerrellena. Las correspondencias se amplían (situación, infografía, cuestionario para opción múltiple/GIFT/QTI/H5P y batería para HTML-game) y, si una plantilla de Prompt no tiene equivalente directo, ya no cae en «ficha imprimible»: se propone un proyecto en blanco con el encargo y se invita a elegir otro tipo.
 - [ ] Corrección de trabajos del alumnado con rúbrica (fase nueva; decidir antes la protección de datos: anonimizar, proveedores sin entrenamiento, la nota final siempre del docente).
 - [ ] Biblioteca compartida entre docentes (nivel 2 de Commons): publicar una plantilla rellenada para que otros la dupliquen.
-- [ ] Prototipo de monetización con Stripe en modo de pruebas, cuando estén revisados los bloqueantes legales de [monetizacion.md](monetizacion.md).
 
 - [x] (2026-11-09; implementación local, pendiente de commit y despliegue) **Entrada directa al editor:** elegir un tipo de material abre su borrador sin el formulario intermedio de «Crear y abrir». Los datos se completan en el editor y la IA solo se inicia al solicitarla allí, con «Siguiente paso» debajo de «Guardar actividad». Se conserva el encargo del puente con Prompt y se bloquean clics repetidos durante la creación.
 

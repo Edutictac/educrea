@@ -6,7 +6,7 @@ Cada docente usa su propia clave de API cifrada en el servidor. Configura un pre
 
 Antes de llamar al proveedor, PostgreSQL reserva el coste calculado dentro del presupuesto mensual del usuario y la cuota diaria. Un bloqueo transaccional serializa las reservas. Tras la respuesta, la API reconcilia con los tokens comunicados por el proveedor. Si el uso es desconocido, la reserva íntegra sigue contando. El endpoint `/api/ai/budget` muestra el gasto o reserva internos del mes UTC. El proveedor es la fuente de verdad de la facturación: cargos adicionales, tokens ocultos, redondeos, cambios de tarifa o demoras en su informe pueden hacer que la factura difiera del cálculo de EduCrea. Conviene configurar también un límite de gasto en la consola del proveedor.
 
-Esta fase **no** incluye cobro a usuarios, cuenta institucional de API, créditos ni reventa. El servicio alojado de pago del roadmap requiere acuerdos comerciales, contabilidad, impuestos y autorización posteriores.
+Cada docente paga directamente a su proveedor con su propia clave: el dinero no pasa por EduCrea.
 
 ## DeepSeek (API directa)
 

@@ -43,9 +43,8 @@ y lo guarda en la biblioteca del proyecto.
   bajo la misma licencia.
 - **Atribución que se guarda:** cada imagen importada lleva en su crédito «Sergio Palao / ARASAAC / CC BY-NC-SA 4.0»
   y el enlace al pictograma de origen. La interfaz muestra la licencia y el enlace antes de importar.
-- **Límite de uso:** el servicio de pago de EduCrea no debe reutilizar estos pictogramas en materiales vendidos sin
-  revisar la cláusula NC. Para uso docente sin ánimo de lucro encaja; si se comercializa, hay que filtrar el banco o
-  sustituirlo.
+- **Límite de uso:** la cláusula NC no permite reutilizar estos pictogramas en materiales vendidos. Para uso docente sin ánimo
+  de lucro encaja.
 
 ## Openverse (imágenes) — 2026-11-13
 

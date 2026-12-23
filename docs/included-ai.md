@@ -273,5 +273,5 @@ No se activa el servicio, no se inventan precios, no se despliega ni se migra la
 La contabilidad es una estimación interna: no sustituye la factura del proveedor. Ante uso desconocido puede
 pausarse antes por el presupuesto conservador. Se recomienda también configurar límites en la cuenta institucional.
 Las cuentas locales aún no verifican correo; un lanzamiento abierto requiere controlar registros múltiples
-antes de prometer una cuota por persona. No hay streaming de conversaciones ajeno al contexto de proyecto,
-compra de créditos, planes, suscripciones, Stripe ni selección manual del modelo institucional.
+antes de prometer una cuota por persona. No hay streaming de conversaciones ajeno al contexto de proyecto
+ni selección manual del modelo institucional. La IA incluida es gratuita para las cuentas invitadas y no se vende.

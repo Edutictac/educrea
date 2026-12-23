@@ -152,3 +152,9 @@ la puntuación al SCORM. El puente conserva la mejor puntuación de la sesión. 
 casillas legibles con desplazamiento en pantallas pequeñas y estilos de impresión. La impresión
 se realiza desde el HTML abierto en el navegador; no se genera un PDF de la actividad interactiva.
 No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con profesorado/Aules real.
+
+## Versiones A/B/C de una ficha
+
+`GET /api/projects/{id}/files/{file_id}/export.versions.pdf|html?count=2|3&answers=true|false` (botón «Versiones A/B/C» en «Materiales de aula»). `services/versions.py` las calcula al descargar, sin IA y sin guardar nada: la A es la ficha tal como está y las demás cambian el orden de las actividades, de las opciones de tipo test, de las afirmaciones de verdadero o falso, de las frases con huecos y de las operaciones de cálculo. La misma ficha da siempre las mismas versiones. El documento lleva primero las hojas del alumnado y al final un solucionario por versión.
+
+Un solucionario equivocado es peor que una ficha menos barajada: si la respuesta de una actividad no se puede reescribir con seguridad (dos respuestas correctas, «todas las anteriores», referencias a otra opción), esa actividad no cambia por dentro. Si las actividades dependen unas de otras, conservan su orden. Se rechazan (422) las fichas multinivel, las que tienen un solucionario que no coincide con las actividades y las que no dan para el número de versiones pedido.

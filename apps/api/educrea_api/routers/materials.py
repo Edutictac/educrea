@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Project, ProjectFile, User
 from ..security import current_user
-from ..services import assets, audios, cards_print, converter, fonts, materials, render, scorm, worksheet
+from ..services import assets, audios, cards_print, converter, fonts, materials, render, scorm, versions, worksheet
 from .files import file_for_owner
 from .projects import project_for_owner
 
@@ -104,6 +104,27 @@ def export_infographic_png(project_id: UUID, file_id: UUID, width: int = Query(1
     files = {row.path: row.content for row in db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id))}
     data = render.render_png(file.content, files, width, height, assets.assets_for(db, project_id))
     return attachment(data, "image/png", download_name(file.path.rsplit(".", 1)[0], ".png"))
+
+
+@router.get("/files/{file_id}/export.versions.{fmt}")
+def export_versions(project_id: UUID, file_id: UUID, fmt: str, count: int = Query(3, ge=2, le=3), answers: bool = Query(True),
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    """Versions A/B(/C) of a worksheet in one document, with their answer keys at the end."""
+    if fmt not in ("pdf", "html"):
+        raise HTTPException(404, "Formato no encontrado")
+    file = markdown_for_owner(db, project_id, file_id, user)
+    if not is_worksheet(file):
+        raise HTTPException(422, "Solo se pueden hacer versiones de una ficha imprimible")
+    try:
+        document = versions.document(file.path, file.content, count, project_language(db, project_id),
+                                     assets.assets_for(db, project_id), document_title(db, project_id, file), answers,
+                                     project_font(db, project_id))
+    except versions.NotPossible as error:
+        raise HTTPException(422, f"No se pueden hacer versiones de esta ficha: {error}") from error
+    name = download_name(f"{worksheet_name(answers)}-versiones", f".{fmt}")
+    if fmt == "html":
+        return attachment(document, "text/html; charset=utf-8", name)
+    return attachment(render.render_pdf(document), "application/pdf", name)
 
 
 @router.get("/files/{file_id}/export.{fmt}")

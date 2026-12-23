@@ -151,8 +151,9 @@ def tidy_answers(source: str, for_docx: bool = False) -> str:
 
 
 def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "",
-                   answers: bool = True) -> str:
-    """The student sheet; the answer key, if present, goes on a separate page (or is left out with answers=False)."""
+                   answers: bool = True, version: str = "") -> str:
+    """The student sheet; the answer key, if present, goes on a separate page (or is left out with answers=False).
+    `version` («Versión B») is printed as a label on both."""
     labels = LABELS.get(label_language(lang), LABELS["es"])
     from .assets import data_uri
 
@@ -171,12 +172,13 @@ def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None
         for level in levels:
             out += _sheet(heading, labels, preface, before, [level], after, env, level_name(level[0]))
     else:
-        out += _sheet(heading, labels, preface, sections, [], [], env)
+        out += _sheet(heading, labels, preface, sections, [], [], env, version or None)
     if answers and keys:
         key = html.escape(ANSWER_KEY.get(label_language(lang), ANSWER_KEY["es"]))
         note = html.escape(TEACHER_NOTE.get(label_language(lang), TEACHER_NOTE["es"]))
+        badge = f'<span class="level">{html.escape(version)}</span>' if version else ""
         out.append(f'<article class="sheet answer-key"><header class="sheet-head"><h1>{key} · {heading}</h1>'
-                   f'<span class="teacher-note">{note}</span></header>')
+                   f'{badge}<span class="teacher-note">{note}</span></header>')
         out += [f'<section class="block">{_render(body, env)}</section>' for _, body in keys]
         out.append("</article>")
     return "".join(out)
@@ -260,8 +262,13 @@ def style(font: str = "normal") -> str:
 def worksheet_document(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "",
                        answers: bool = True, font: str = "normal") -> str:
     heading = html.escape(title_of(path, source, title))
+    return page(heading, worksheet_body(path, source, lang, assets, title, answers) + credits_html(assets, lang), lang, font)
+
+
+def page(heading: str, body: str, lang: str, font: str = "normal") -> str:
+    """Complete printable HTML document around already rendered sheets."""
     return (f'<!doctype html>\n<html lang="{html.escape(lang)}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{WORKSHEET_CSP}">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{heading}</title>\n<style>{style(font)}</style>\n</head>\n<body>\n"
-            f'{worksheet_body(path, source, lang, assets, title, answers)}{credits_html(assets, lang)}</body>\n</html>\n')
+            f'{body}</body>\n</html>\n')

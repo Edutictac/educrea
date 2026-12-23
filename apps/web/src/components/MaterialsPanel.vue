@@ -2,6 +2,7 @@
 import { apiError } from '../i18n/apiErrors'
 import { computed, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { downloadVersions, VersionsImpossible } from '../services/versions'
 import { useFilesStore, type FileSummary } from '../stores/files'
 
 const props = defineProps<{ projectId: string; embedded?: boolean; refreshKey?: number }>()
@@ -9,6 +10,8 @@ const files = useFilesStore()
 const open = ref(false)
 const shown = ref<{ path: string; html: string } | null>(null)
 const error = ref('')
+const working = ref(false)
+const notice = ref('')
 defineExpose({ openLatest })
 const documents = computed(() => files.items.filter((item: FileSummary) => item.path.toLowerCase().endsWith('.md')))
 
@@ -32,6 +35,15 @@ async function read(item: FileSummary) {
     shown.value = { path: item.path, html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>img{max-width:100%;height:auto}body{font-family:system-ui,sans-serif;line-height:1.6;margin:1rem}h1,h2{color:#126382}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:.3rem .5rem;vertical-align:top}pre{background:#f3f3f3;padding:.6rem;overflow:auto}blockquote{border-left:4px solid #bbb;margin-left:0;padding-left:1rem;color:#444}</style>${data.html}` }
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
+async function versions(item: FileSummary) {
+  if (working.value) return
+  working.value = true; error.value = ''; notice.value = t('versionsWorking')
+  try { await downloadVersions(props.projectId, item.id); notice.value = t('versionsReady') }
+  catch (cause) {
+    notice.value = ''
+    error.value = cause instanceof VersionsImpossible ? t('versionsImpossible') : cause instanceof Error ? cause.message : t('error')
+  } finally { working.value = false }
+}
 onMounted(() => { if (props.embedded && !open.value) void toggle() })
 </script>
 
@@ -44,8 +56,10 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
         <button type="button" class="secondary" @click="read(item)">{{ t('view') }}</button>
         <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf`">PDF</a>
         <a v-if="item.path.toLowerCase() === 'ficha.md'" class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf?answers=false`">{{ t('studentPdf') }}</a>
+        <button v-if="item.path.toLowerCase() === 'ficha.md'" type="button" class="secondary" :title="t('versionsHint')" :aria-disabled="working" @click="versions(item)">{{ t('versionsPdf') }}</button>
         <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.docx`">DOCX</a>
         <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.html`">HTML</a></li></ul>
+      <p role="status">{{ notice }}</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="shown"><h3>{{ shown.path }}</h3>
         <iframe class="reading-frame" sandbox="" :srcdoc="shown.html" :title="shown.path"></iframe></template>

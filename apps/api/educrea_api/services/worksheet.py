@@ -107,7 +107,7 @@ def worksheet_body(path: str, source: str, lang: str = "es", assets: list | None
         out.append(f'<section class="block extra">{_render(preface, env)}</section>')
     for index, (name, body) in enumerate(sections):
         kind = _kind(index, len(sections))
-        content = _render(_exercises(body) if kind == "activities" else body, env)
+        content = (_render(_exercises(body), {**env, "line_breaks": True}) if kind == "activities" else _render(body, env))
         out.append(f'<section class="block {kind}"><h2>{html.escape(name)}</h2>{content}</section>')
     return "".join(out) + "</article>"
 

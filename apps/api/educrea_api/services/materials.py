@@ -42,6 +42,13 @@ def _parser() -> MarkdownIt:
         token.attrSet("rel", "noopener noreferrer nofollow")
         return self.renderToken(tokens, idx, options, env)
 
+    def softbreak(self, tokens, idx, options, env):
+        # Worksheets keep the line breaks of their activities (steps to order, options…). Images are already blocks.
+        beside = tokens[max(0, idx - 1):idx] + tokens[idx + 1:idx + 2]
+        keep = (env or {}).get("line_breaks") and not any(token.type == "image" for token in beside)
+        return "<br>\n" if keep else "\n"
+
+    md.add_render_rule("softbreak", softbreak)
     md.add_render_rule("image", image)
     md.add_render_rule("link_open", link_open)
     return md

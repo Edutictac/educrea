@@ -68,7 +68,8 @@ def lua_filter(image_paths: list[str]) -> str:
     return LUA_FILTER.replace("{ALLOWED_IMAGES}", "{" + table + "}")
 
 
-def convert(source: str, title: str, fmt: str, assets: list | None = None, lang: str = "es") -> bytes:
+def convert(source: str, title: str, fmt: str, assets: list | None = None, lang: str = "es",
+            line_breaks: bool = False) -> bytes:
     if fmt not in FORMATS:
         raise HTTPException(422, "Formato no admitido")
     if not (shutil.which("pandoc") and shutil.which("bwrap")):
@@ -87,7 +88,7 @@ def convert(source: str, title: str, fmt: str, assets: list | None = None, lang:
                 target = workdir / asset.path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(asset.data)
-            args = ["pandoc", "-f", READER, "--lua-filter=filter.lua", "--metadata-file=metadata.yaml", "-o", f"output.{fmt}"]
+            args = ["pandoc", "-f", READER + ("+hard_line_breaks" if line_breaks else ""), "--lua-filter=filter.lua", "--metadata-file=metadata.yaml", "-o", f"output.{fmt}"]
             if fmt == "pdf":
                 args += ["--pdf-engine=xelatex", "-V", "mainfont=DejaVu Serif", "-V", "geometry:margin=2.5cm"]
             try:

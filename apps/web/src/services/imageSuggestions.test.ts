@@ -43,8 +43,9 @@ describe('importedBankIds', () => {
   })
   it('recognises Wikimedia, Met, Mulberry and iNaturalist imports', () => {
     const keys = importedBankKeys([asset('1', 'imagenes/wikimedia-17009186.jpg'), asset('2', 'imagenes/met-552027.jpg'),
-      asset('5', 'imagenes/mulberry-688476.png'), asset('6', 'imagenes/inaturalist-70.jpg')])
-    expect([...keys]).toEqual(['wikimedia:17009186', 'met:552027', 'mulberry:688476', 'inaturalist:70'])
+      asset('5', 'imagenes/mulberry-688476.png'), asset('6', 'imagenes/inaturalist-70.jpg'),
+      asset('7', 'imagenes/inaturalist-t51-2.jpg')])
+    expect([...keys]).toEqual(['wikimedia:17009186', 'met:552027', 'mulberry:688476', 'inaturalist:70', 'inaturalist:t51-2'])
   })
 })
 

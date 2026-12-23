@@ -27,7 +27,7 @@ Lista acordada con el usuario el 2026-11-06 para ir implementando poco a poco. M
 
 ## 4. Nuevas funciones
 
-- [x] (2026-12-23) **Ficha imprimible corregida:** las tablas y los párrafos escritos bajo una actividad quedan dentro de su recuadro, el título sale del encargo, los huecos son cortos dentro de una frase, «Recuerda» se reparte entre páginas y los créditos siguen el idioma de la ficha.
+- [x] (2026-12-23) **Ficha imprimible corregida:** las tablas y los párrafos escritos bajo una actividad quedan dentro de su recuadro, el título sale del encargo, los huecos son cortos dentro de una frase, cada paso o línea de una actividad se mantiene en la suya, «Recuerda» se reparte entre páginas y los créditos siguen el idioma de la ficha.
 - [x] (2026-12-23) **Mulberry e iNaturalist:** dos bancos libres más, sin clave. Las palabras con varios sentidos («terra») eligen el pictograma que coincide en valenciano y en castellano.
 - [x] (2026-12-23) **Ilustrar este recurso, con pictogramas primero:** la IA propone ideas, EduCrea busca pictogramas de ARASAAC y permite combinarlos en tiras; generar una imagen con IA vuelve como última opción y gasta 5 créditos.
 - [x] (2026-11-13) **Wikimedia Commons y The Met integrados:** tercer y cuarto bancos además de ARASAAC y Openverse; búsqueda por API en el servidor, filtro a licencias adecuadas, importación con atribución y selector de proveedor. The Met usa la búsqueda paginada `v1.1` y solo dominio público.

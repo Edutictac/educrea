@@ -106,7 +106,7 @@ export function importedBankKeys(assets: Asset[]): Set<string> {
     if (arasaac) { keys.add(`arasaac:${arasaac[1]}`); continue }
     const openverse = /^imagenes\/openverse-([0-9a-f-]+)\.(?:png|jpg)$/i.exec(asset.path)
     if (openverse) keys.add(`openverse:${openverse[1]}`)
-    const bank = /^imagenes\/(wikimedia|met|mulberry|inaturalist)-(\d+)\.(?:png|jpg)$/.exec(asset.path)
+    const bank = /^imagenes\/(wikimedia|met|mulberry|inaturalist)-(\d+|t\d+-\d+)\.(?:png|jpg)$/.exec(asset.path)
     if (bank) keys.add(`${bank[1]}:${bank[2]}`)
   }
   return keys

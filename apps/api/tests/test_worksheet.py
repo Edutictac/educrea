@@ -53,6 +53,17 @@ def test_blanks_are_full_lines_alone_and_short_gaps_inside_text_or_cells():
     assert re.search(r'aigua i <span class="gap"></span> per a', body)
 
 
+def test_steps_to_order_keep_one_line_each_in_the_activities_only():
+    sheet = ("## Objectiu\nUna línia\ni una altra.\n\n## Recorda\nText.\n\n## Activitats\n1. **Ordena:**\n![Foto](imagenes/a.png)\n"
+             "____ Esperar.\n____ Regar.\n____ Plantar.\n")
+    body = worksheet.worksheet_body("ficha.md", sheet, "ca", [SimpleNamespace(
+        path="imagenes/a.png", alt="Foto", credit="", media_type="image/png", data=b"x")])
+    goal, activities = body.split('class="block activities"')
+    assert "<br>" not in goal
+    assert activities.count("<br>") == 2  # between the steps, not around the image
+    assert re.search(r'gap"></span> Esperar\.<br>\s*<span class="gap"></span> Regar', activities)
+
+
 def test_tidy_tables_leaves_correct_markdown_and_code_alone():
     good = "Text\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- x\n- y\n"
     code = "```\ntext\n| a | b |\n|---|---|\n```\n"

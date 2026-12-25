@@ -44,7 +44,7 @@ def audio_for_owner(db: Session, project_id: UUID, audio_id: UUID, user_id: UUID
 @router.get("", response_model=list[AudioOut])
 def list_audios(project_id: UUID, user: User = Depends(current_user), db: Session = Depends(get_db)):
     project_for_owner(db, project_id, user.id)
-    return service.audios_for(db, project_id)
+    return service.metadata_for(db, project_id)
 
 
 class AudioUpload(AudioMetadata):

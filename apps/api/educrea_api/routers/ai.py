@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,7 +26,7 @@ from ..services.ai.providers.base import ProviderError
 from ..services.ai.providers.gemini import GeminiProvider, get_gemini_provider
 from ..services.ai.providers import registry
 from ..services.ai.schemas import (BudgetInput, CredentialInput, DuaInput, FreeConfirmation, GenerateInput,
-                                   PreferredModel, ProposalOut, SectionsInput, WaitlistInput)
+                                   PreferredModel, ProposalOut, ProposalSummaryOut, SectionsInput, WaitlistInput)
 
 router = APIRouter(tags=["ai"])
 
@@ -103,7 +104,7 @@ def paid_draft(db, draft, save):
 async def included_events(db, project_id, user_id, data, *, dua_target=None, proofread=False):
     try:
         # Same context, structured output, ownership, proposal history and apply/undo as BYOK.
-        _, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
+        _, prompt, snapshot, selected, passages = await run_in_threadpool(engine.prepare, db, project_id, user_id, data)
         brief = engine.read_brief(db, project_id)
         path = dua_target or (data.context_paths[0] if len(data.context_paths) == 1 else "")
         chosen = get_router().select(TaskContext.from_project(data.task_type, data.output_type, data.generator_type, path, brief))
@@ -141,7 +142,7 @@ async def included_events(db, project_id, user_id, data, *, dua_target=None, pro
 
 
 async def included_proposal(db, project_id, user_id, data, *, dua_target=None, proofread=False):
-    _, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
+    _, prompt, snapshot, selected, passages = await run_in_threadpool(engine.prepare, db, project_id, user_id, data)
     chosen = get_router().select(TaskContext.from_project(data.task_type, data.output_type, data.generator_type,
         dua_target or (data.context_paths[0] if len(data.context_paths) == 1 else ""),
         engine.read_brief(db, project_id)))
@@ -255,9 +256,10 @@ def revoke_provider_key(provider_name: str, user: User = Depends(require_csrf),
         db.commit()
 
 
-@router.get("/projects/{project_id}/ai/proposals", response_model=list[ProposalOut])
+@router.get("/projects/{project_id}/ai/proposals", response_model=list[ProposalSummaryOut])
 def list_proposals(project_id: UUID, user: User = Depends(current_user),
                    db: Session = Depends(get_db)) -> list[AiProposal]:
+    """Without the text of each file: thirty proposals may weigh several megabytes. The detail has it."""
     from .projects import project_for_owner
 
     project_for_owner(db, project_id, user.id)
@@ -368,7 +370,7 @@ async def generate_proposal(project_id: UUID, data: GenerateInput,
     user_id = user.id
     if data.mode == "included":
         return await included_proposal(db, project_id, user_id, data)
-    key, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
+    key, prompt, snapshot, selected, passages = await run_in_threadpool(engine.prepare, db, project_id, user_id, data)
     maximum_cost, price, maximum_tokens = paid_terms(data, prompt)
     name, model = data.provider, data.model
     prompt, selected, trace = await consult(db, user_id, project_id, data,
@@ -453,7 +455,7 @@ async def generate_with_first_free(db: Session, project_id: UUID, user_id: UUID,
         **{**engine.GenerateInput.model_construct().model_dump(), "instruction": instruction, "provider": name,
            "model": model, "automatic": True, "auto_apply": auto_apply, "mode": "free",
            "source_ids": source_ids or [], "whole_sources": bool(source_ids)})
-    prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)[1:]
+    prompt, snapshot, selected, passages = (await run_in_threadpool(engine.prepare, db, project_id, user_id, data))[1:]
     adapter = provider if name == "gemini" else registry.adapter(name)
     prompt, selected, trace = await consult(db, user_id, project_id, data, adapter, key, name, model, prompt,
                                             snapshot, selected)
@@ -595,7 +597,7 @@ async def stream_proposal(project_id: UUID, data: GenerateInput,
         from .projects import project_for_owner
         project_for_owner(db, project_id, user_id)
         return _streaming(included_events(db, project_id, user_id, data))
-    key, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
+    key, prompt, snapshot, selected, passages = await run_in_threadpool(engine.prepare, db, project_id, user_id, data)
     maximum_cost, price, maximum_tokens = paid_terms(data, prompt)
     return _streaming(ai_events(db, project_id, user_id, data, provider, key, prompt, snapshot, selected, passages,
                                 maximum_cost, price, maximum_tokens))
@@ -651,8 +653,8 @@ async def stream_from_brief(project_id: UUID, choice: PreferredModel | None = No
     if wants_included(db, user.id, choice):
         return _streaming(included_events(db, project_id, user.id, included_request(instruction, True, source_ids),
                                           proofread=True))
-    data, key, prompt, snapshot, selected, passages = first_free_request(db, project_id, user.id, instruction, True,
-                                                                        choice, source_ids)
+    data, key, prompt, snapshot, selected, passages = await run_in_threadpool(
+        first_free_request, db, project_id, user.id, instruction, True, choice, source_ids)
     return _streaming(ai_events(db, project_id, user.id, data, provider, key, prompt, snapshot, selected, passages))
 
 
@@ -664,8 +666,8 @@ async def stream_dua(project_id: UUID, data: DuaInput, user: User = Depends(requ
     if wants_included(db, user.id, data):
         return _streaming(included_events(db, project_id, user.id,
             included_request(instruction, data.auto_apply), dua_target=data.path))
-    request, key, prompt, snapshot, selected, passages = first_free_request(db, project_id, user.id, instruction,
-                                                                           data.auto_apply, data)
+    request, key, prompt, snapshot, selected, passages = await run_in_threadpool(
+        first_free_request, db, project_id, user.id, instruction, data.auto_apply, data)
     return _streaming(ai_events(db, project_id, user.id, request, provider, key, prompt, snapshot, selected, passages,
                                 dua_target=data.path))
 
@@ -718,7 +720,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
         raise HTTPException(409, "Configura un proveedor gratuito y confirma un modelo antes de generar")
     files = list(db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id)))
     snapshot = {row.path: {"content": row.content, "version": row.version} for row in files}
-    images = asset_service.for_prompt(asset_service.assets_for(db, project_id))
+    images = asset_service.for_prompt(asset_service.metadata_for(db, project_id))
     current = snapshot.get(engine.SITUATION_PATH, {}).get("content", "")
     source_ids = list(db.scalars(select(Source.id).where(Source.project_id == project_id).order_by(Source.created_at)))
     language = brief.get("language") if brief.get("language") in ("es", "ca", "va", "en") else "es"
@@ -747,8 +749,9 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
             if source_ids:
                 query = " ".join([section, title, str(brief.get("area") or ""), str(brief.get("challenge") or ""),
                                   data.request])
-                passages = source_service.retrieve(db, project_id, source_ids, query, budget=SECTION_PASSAGE_BUDGET,
-                                                   whole_if_fits=True)
+                # Searching a long source takes a second of processor: outside the event loop, everybody else goes on.
+                passages = await run_in_threadpool(source_service.retrieve, db, project_id, source_ids, query,
+                                                   budget=SECTION_PASSAGE_BUDGET, whole_if_fits=True)
             document = section_service.join(title, preamble, parts_by_section, language)
             prompt = section_service.section_prompt(brief, section, document, passages, data.request, images=images or None,
                                                     annexes=institutional)
@@ -855,8 +858,9 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                     break
                 yield _sse("status", {"stage": "generating", "provider": name, "retry": retry, "index": total, "total": total,
                                       "section": section_service.ANNEX_TITLE[language]})
-                passages = (source_service.retrieve(db, project_id, source_ids, f"{title} {context[:1000]}",
-                                                    budget=SECTION_PASSAGE_BUDGET, whole_if_fits=True) if source_ids else None)
+                passages = (await run_in_threadpool(source_service.retrieve, db, project_id, source_ids,
+                                                    f"{title} {context[:1000]}", budget=SECTION_PASSAGE_BUDGET,
+                                                    whole_if_fits=True) if source_ids else None)
                 prompt = section_service.annex_prompt(brief, parts_by_section, pending_annexes, passages)
                 db.rollback()
 

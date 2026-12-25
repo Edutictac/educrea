@@ -59,13 +59,6 @@ def quota_window(now):
     return "weekly", start, start + timedelta(days=7), s.free_ai_weekly_credits
 
 
-def quota_rows(db, user_id, start, end):
-    # Include usage recorded before enabling weekly quotas; preserve monthly history.
-    return list(db.scalars(select(AiUsage).where(
-        AiUsage.mode == "included", AiUsage.user_id == user_id,
-        AiUsage.created_at >= start, AiUsage.created_at < end)))
-
-
 def micro_usd(value):
     try:
         amount = Decimal(str(value))
@@ -173,8 +166,7 @@ def azure_spent(db):
     if start is None:
         return 0
     begin = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
-    return sum(map(ledger_cost, db.scalars(select(AiUsage).where(
-        AiUsage.mode == "included", AiUsage.provider == "azure", AiUsage.created_at >= begin))))
+    return total_cost(db, begin, provider="azure")
 
 
 def adapter(plan):
@@ -258,8 +250,22 @@ def expire(db, now):
     db.flush()
 
 
-def totals(db, start):
-    return list(db.scalars(select(AiUsage).where(AiUsage.mode == "included", AiUsage.created_at >= start)))
+def _ledger_sum(db, actual, reserved, *conditions):
+    # Added up by the database: this runs under the shared lock, so it must not load the whole month.
+    db.flush()
+    return int(db.scalar(select(func.coalesce(func.sum(func.coalesce(actual, reserved)), 0)).where(
+        AiUsage.mode == "included", *conditions)))
+
+
+def total_cost(db, start, provider=None):
+    conditions = [AiUsage.created_at >= start] + ([AiUsage.provider == provider] if provider else [])
+    return _ledger_sum(db, AiUsage.actual_cost_microusd, AiUsage.reserved_cost_microusd, *conditions)
+
+
+def quota_used(db, user_id, start, end):
+    # Include usage recorded before enabling weekly quotas; preserve monthly history.
+    return _ledger_sum(db, AiUsage.actual_credits, AiUsage.reserved_credits, AiUsage.user_id == user_id,
+                       AiUsage.created_at >= start, AiUsage.created_at < end)
 
 
 def global_calls(db, now):
@@ -269,7 +275,7 @@ def global_calls(db, now):
 
 def alert(db, now):
     key, start, _ = period(now)
-    threshold_alerts(db, key, sum(map(ledger_cost, totals(db, start))),
+    threshold_alerts(db, key, total_cost(db, start),
                      micro_usd(get_settings().free_ai_global_monthly_budget_usd))
     s = get_settings()
     if azure_period_open(s, now):
@@ -306,9 +312,8 @@ def reserve(db, user_id, plan, prompt, task_type="unknown", request_id=None):
             raise HTTPException(401, "Sesión no válida")
         expire(db, now)
         quota_period, quota_start, quota_end, quota_limit = quota_window(now)
-        mine = quota_rows(db, user_id, quota_start, quota_end)
-        spare_credits = quota_limit - sum(map(ledger_credits, mine))
-        spare = [micro_usd(limit) - sum(map(ledger_cost, totals(db, begin))) for begin, limit in (
+        spare_credits = quota_limit - quota_used(db, user_id, quota_start, quota_end)
+        spare = [micro_usd(limit) - total_cost(db, begin) for begin, limit in (
             (now.replace(hour=0, minute=0, second=0, microsecond=0), s.free_ai_global_daily_budget_usd),
             (start, s.free_ai_global_monthly_budget_usd))]
         if plan.provider == "azure":
@@ -346,7 +351,7 @@ def reserve(db, user_id, plan, prompt, task_type="unknown", request_id=None):
             for begin, limit in ((now.replace(hour=0, minute=0, second=0, microsecond=0),
                                    micro_usd(s.free_ai_global_daily_budget_usd)),
                                   (start, micro_usd(s.free_ai_global_monthly_budget_usd))):
-                if not limit or sum(map(ledger_cost, totals(db, begin))) + maximum_cost > limit:
+                if not limit or total_cost(db, begin) + maximum_cost > limit:
                     raise HTTPException(503, PAUSED)
             if plan.provider == "azure" and azure_spent(db) + maximum_cost > micro_usd(s.azure_total_budget_usd):
                 raise HTTPException(503, PAUSED)
@@ -411,7 +416,7 @@ def summary(db, user_id):
                                                AiUsage.period_key == key)))
     monthly_used = sum(map(ledger_credits, rows))
     quota_period, quota_start, quota_end, quota_limit = quota_window(now_utc())
-    used = sum(map(ledger_credits, quota_rows(db, user_id, quota_start, quota_end)))
+    used = quota_used(db, user_id, quota_start, quota_end)
     access_status = access.status(db, user_id)
     authorized = access_status == "invited"
     available = s.free_ai_enabled and authorized
@@ -437,7 +442,7 @@ def summary(db, user_id):
             for begin, limit in ((start, micro_usd(s.free_ai_global_monthly_budget_usd)),
                                 (now_utc().replace(hour=0, minute=0, second=0, microsecond=0),
                                  micro_usd(s.free_ai_global_daily_budget_usd))):
-                available = available and bool(limit) and sum(map(ledger_cost, totals(db, begin))) < limit
+                available = available and bool(limit) and total_cost(db, begin) < limit
     except HTTPException:
         available = False
     db.commit()
@@ -468,7 +473,7 @@ def metrics(db, period_key=None):
             "monthly_budget_used_percent": (100 * sum(map(ledger_cost, rows)) /
                 micro_usd(get_settings().free_ai_global_monthly_budget_usd)
                 if micro_usd(get_settings().free_ai_global_monthly_budget_usd) else 0),
-            "exhausted_users": sum(sum(map(ledger_credits, quota_rows(db, user, quota_start, quota_end))) >= quota_limit for user in users),
+            "exhausted_users": sum(quota_used(db, user, quota_start, quota_end) >= quota_limit for user in users),
             "providers": {name: {"requests": len([r for r in rows if r.provider == name]),
                 "cost_microusd": sum(ledger_cost(r) for r in rows if r.provider == name)}
                 for name in INSTITUTIONAL},
@@ -685,7 +690,7 @@ def image_status(db, user_id):
 
 def _credits_left(db, user_id):
     _, start, end, limit = quota_window(now_utc())
-    return limit - sum(map(ledger_credits, quota_rows(db, user_id, start, end)))
+    return limit - quota_used(db, user_id, start, end)
 
 
 def reserve_image(db, user_id, model, maximum_cost):

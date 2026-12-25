@@ -122,6 +122,7 @@ class Settings(BaseSettings):
     oidc_link_by_email: bool = True
     # Closed unless enabled on purpose: a missing variable must never open local registration.
     local_auth_enabled: bool = False
+    banc_url: str = "https://recursos.edutictac.es"  # public Resource Bank shown in «Inspírate»; empty: hidden
     allow_insecure_urls: bool = False  # only for local development with http:// sources
     mcp_servers_json: str = "{}"
     ai_max_user_budget_microusd: int = 20000000

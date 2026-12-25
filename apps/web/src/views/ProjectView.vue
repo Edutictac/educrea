@@ -42,7 +42,10 @@ const mode = ref<'teacher' | 'advanced'>('teacher')
 const workspace = ref<Workspace | null>(null)
 const workspaceKey = ref(0)
 const sourcesVersion = ref(0)
-const tab = ref<Tab>('work')
+// «Inspírate» → what the teacher wants to change, already written in the assistant. Used once: not again on reload.
+const adapt = typeof window !== 'undefined' && typeof window.history.state?.adapt === 'string' ? window.history.state.adapt as string : ''
+if (adapt) window.history.replaceState({ ...window.history.state, adapt: undefined }, '')
+const tab = ref<Tab>(adapt ? 'assistant' : 'work')
 const tool = ref<Tool>('sources')
 const filesStore = useFilesStore()
 const convertible = ref(false)
@@ -173,7 +176,7 @@ async function remove() {
             <AdvancedWorkspace v-else :key="workspaceKey" ref="workspace" :project-id="id" />
           </div>
           <div v-show="tab === 'assistant'" id="pane-assistant" role="tabpanel" aria-labelledby="tab-assistant">
-            <AiAssistant :project-id="id" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :can-generate="canGenerate" :can-apply="canApply" @project-changed="generated" />
+            <AiAssistant :project-id="id" :initial-instruction="adapt" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :can-generate="canGenerate" :can-apply="canApply" @project-changed="generated" />
           </div>
           <div v-show="tab === 'export'" id="pane-export" role="tabpanel" aria-labelledby="tab-export" class="card">
             <h2>{{ t('tabExport') }}</h2>

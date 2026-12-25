@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { guideText, guideUi } from '../i18n/guideUi'
 import { locale, t } from '../i18n'
@@ -9,6 +9,7 @@ import { useFilesStore } from '../stores/files'
 import { useProjectsStore } from '../stores/projects'
 import AppIcon from '../components/AppIcon.vue'
 import BetaInvite from '../components/BetaInvite.vue'
+import InspirePanel from '../components/InspirePanel.vue'
 import ProjectLibrary from '../components/ProjectLibrary.vue'
 import IncludedAiQuota from '../components/IncludedAiQuota.vue'
 import { fillInstructions, parseBridgeQuery, takePendingPrompt } from '../services/promptBridge'
@@ -41,19 +42,29 @@ const bridgeMessage = ref('')
 const bridgeError = ref('')
 const error = ref('')
 const loaded = ref(false)
-// Two tabs. The address says which one is open (?nuevo=1), so links, reloads and the back button work.
-const tab = computed<'mine' | 'new'>(() => route.query.nuevo === '1' || (loaded.value && !projects.items.length) ? 'new' : 'mine')
+// The address says which tab is open (?nuevo=1, ?inspira=1), so links, reloads and the back button work.
+type TabId = 'mine' | 'new' | 'inspire'
+const QUERIES: Record<TabId, Record<string, string>> = { mine: {}, new: { nuevo: '1' }, inspire: { inspira: '1' } }
+const tab = computed<TabId>(() => route.query.inspira === '1' ? 'inspire'
+  : route.query.nuevo === '1' || (loaded.value && !projects.items.length) ? 'new' : 'mine')
 const tabs = computed(() => [
-  { id: 'mine' as const, icon: 'folder', label: t('projects') },
-  { id: 'new' as const, icon: 'plus', label: t('newProject') },
+  { id: 'mine' as const, icon: 'folder', label: t('projects'), disabled: loaded.value && !projects.items.length },
+  { id: 'new' as const, icon: 'plus', label: t('newProject'), disabled: false },
+  { id: 'inspire' as const, icon: 'lightbulb', label: t('inspire'), disabled: false },
 ])
-async function openTab(next: 'mine' | 'new') {
-  if (next !== tab.value) await router.push({ path: '/projects', query: next === 'new' ? { nuevo: '1' } : {} })
+// On a phone the tabs do not all fit: keep the open one in sight.
+watch([tab, loaded], async ([next]) => {
+  await nextTick()
+  document.getElementById(`tab-${next}`)?.scrollIntoView({ block: 'nearest', inline: 'center' })
+}, { immediate: true })
+async function openTab(next: TabId) {
+  if (next !== tab.value) await router.push({ path: '/projects', query: QUERIES[next] })
 }
 async function onTabKey(event: KeyboardEvent) {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-  const next = tab.value === 'mine' ? 'new' : 'mine'
-  if (next === 'mine' && !projects.items.length) return
+  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+  if (!step) return
+  const usable = tabs.value.filter(item => !item.disabled)
+  const next = usable[(usable.findIndex(item => item.id === tab.value) + step + usable.length) % usable.length]!.id
   await openTab(next); await nextTick()
   document.getElementById(`tab-${next}`)?.focus()
 }
@@ -144,11 +155,12 @@ async function create() {
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="tabbar" role="tablist" :aria-label="t('projects')">
       <button v-for="item in tabs" :id="`tab-${item.id}`" :key="item.id" type="button" role="tab" :aria-selected="tab === item.id"
-        :aria-controls="`pane-${item.id}`" :tabindex="tab === item.id ? 0 : -1" :disabled="item.id === 'mine' && loaded && !projects.items.length"
+        :aria-controls="`pane-${item.id}`" :tabindex="tab === item.id ? 0 : -1" :disabled="item.disabled"
         @click="openTab(item.id)" @keydown="onTabKey"><AppIcon :name="item.icon" :size="18" />{{ item.label }}
         <span v-if="item.id === 'mine' && projects.items.length" class="count">{{ projects.items.length }}</span></button>
     </div>
     <div v-if="tab === 'mine'" id="pane-mine" role="tabpanel" aria-labelledby="tab-mine"><ProjectLibrary v-if="loaded" :kinds="kinds" /></div>
+    <div v-else-if="tab === 'inspire'" id="pane-inspire" role="tabpanel" aria-labelledby="tab-inspire"><InspirePanel :kinds="kinds" /></div>
     <section v-else id="pane-new" class="card create-card" role="tabpanel" aria-labelledby="tab-new">
       <h2>{{ t('createGuided') }}</h2>
       <ol class="stepper" :aria-label="t('steps')">

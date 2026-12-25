@@ -90,10 +90,17 @@ const valencian: Record<string, string> = {
   'Sesión no válida': 'Sessió no vàlida',
 }
 
+const PROJECT_LIMIT = /^Sin cuenta puedes tener hasta (\d+) proyectos\./
 export function apiMessage(detail: unknown): string {
   if (typeof detail !== 'string' || !detail) return t('error')
-  if (locale.value === 'ca' || locale.value === 'va') return Object.hasOwn(valencian, detail) ? valencian[detail] : detail
+  if (locale.value === 'ca' || locale.value === 'va') {
+    const projects = PROJECT_LIMIT.exec(detail)
+    if (projects) return `Sense compte pots tindre fins a ${projects[1]} projectes. Entra amb el teu compte o elimina’n algun per a crear-ne més.`.replace('tindre', locale.value === 'ca' ? 'tenir' : 'tindre')
+    return Object.hasOwn(valencian, detail) ? valencian[detail] : detail
+  }
   if (locale.value !== 'en') return detail
+  const projects = PROJECT_LIMIT.exec(detail)
+  if (projects) return `Without an account you can have up to ${projects[1]} projects. Sign in or delete one to create more.`
   if (Object.hasOwn(english, detail)) return english[detail]
   const key = /^Configura tu clave de (.+) antes de generar$/.exec(detail)
   if (key) return `Set up your ${key[1]} key before generating`

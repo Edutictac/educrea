@@ -47,12 +47,6 @@ const baseMessages = {
     missingTemporaryKey: "Introduce tu clave temporal antes de confirmar el modelo",
     streamUnavailable: "Streaming no disponible",
     incompleteResponse: "Respuesta incompleta",
-    guestActivityTitle: "Mi actividad",
-    guestActivityInstructions: "Describe aquí la actividad para tu clase.",
-    guestStartHere: "Empieza a crear aquí.",
-    guestInteractions: "Añade interacciones aquí.",
-    guestImporting: "Importación en curso",
-    guestDraftDescription: "Borrador creado como invitado",
     infographicIdeaAlt: "Bombilla: una idea",
     infographicExampleAlt: "Nota musical: un ejemplo",
     infographicCheckAlt: "Marca de verificación: lo que hay que recordar",
@@ -200,10 +194,8 @@ const baseMessages = {
     freeAcknowledgement: 'He comprobado en mi cuenta del proveedor que este modelo dispone de cuota gratuita.',
     confirmFree: 'Confirmar para mi cuenta', modelConfirmed: 'Confirmado para mi cuenta', modelUnconfirmed: 'Pendiente de confirmar', disableModel: 'Dejar de usar', modelDisabled: 'Modelo desactivado: la IA automática ya no lo usará. Puedes volver a confirmarlo cuando quieras.', freeBillingWarning: 'Si tu clave tiene la facturación activa, Google cobra también estos modelos y EduCrea no lo cuenta en tu presupuesto. En ese caso pulsa «Dejar de usar» o usa el modo de pago.', alsoFreeModel: 'el mismo modelo que en modo gratuito; con clave con facturación, Google lo cobra siempre',
     contextFiles: 'Archivos que se enviarán al proveedor', contextPrivacy: 'Solo se enviará el contenido de los archivos marcados. No incluyas datos personales del alumnado.',
-    explore: 'Explorar', exploreWithoutAccount: 'Explorar sin cuenta', guestTitle: 'Prueba EduCrea sin registrarte',
-    guestIntro: 'Prepara una actividad en modo docente o edita sus archivos en modo avanzado. Puedes cambiar de modo sin perder el borrador.',
-    guestLimit: 'El borrador se pierde al recargar o cerrar la página. Para conservarlo como proyecto, crea una cuenta o entra en la tuya. La IA requiere una cuenta y una clave configurada.',
-    saveWithAccount: 'Guardar con una cuenta', guestSignIn: 'Entra o crea una cuenta para guardar el borrador que has preparado.',
+    explore: 'Explorar', exploreWithoutAccount: 'Explorar sin cuenta',
+    saveWithAccount: 'Guardar con una cuenta',
     duaTitle: 'Adaptación DUA', duaIntro: 'La IA revisa un material con el Diseño Universal para el Aprendizaje: detecta las barreras y lo adapta con medidas de representación, de acción y expresión y de implicación. El objetivo de aprendizaje no cambia.',
     duaMaterial: 'Material que se adapta', duaNeeds: 'Necesidades del grupo (opcional)', duaNeedsPlaceholder: 'Por ejemplo: alumnado que aún no lee con fluidez, dos alumnos con baja visión… Sin nombres ni datos personales.',
     duaAdapt: 'Adaptar con DUA', duaAdapting: 'Adaptando…', duaNoMaterials: 'Primero necesitas una actividad HTML o un documento Markdown.',
@@ -363,12 +355,6 @@ const baseMessages = {
     missingTemporaryKey: "Introdueix la clau temporal abans de confirmar el model",
     streamUnavailable: "Transmissió no disponible",
     incompleteResponse: "Resposta incompleta",
-    guestActivityTitle: "La meua activitat",
-    guestActivityInstructions: "Descriu ací l’activitat per a la teua classe.",
-    guestStartHere: "Comença a crear ací.",
-    guestInteractions: "Afig interaccions ací.",
-    guestImporting: "Importació en curs",
-    guestDraftDescription: "Esborrany creat com a invitat",
     infographicIdeaAlt: "Bombeta: una idea",
     infographicExampleAlt: "Nota musical: un exemple",
     infographicCheckAlt: "Marca de verificació: què cal recordar",
@@ -516,10 +502,8 @@ const baseMessages = {
     freeAcknowledgement: 'He comprovat en el meu compte del proveïdor que este model té quota gratuïta.',
     confirmFree: 'Confirmar per al meu compte', modelConfirmed: 'Confirmat per al meu compte', modelUnconfirmed: 'Pendent de confirmar', disableModel: 'Deixar d\'usar', modelDisabled: 'Model desactivat: la IA automàtica ja no l\'usarà. Pots tornar a confirmar-lo quan vulgues.', freeBillingWarning: 'Si la teua clau té la facturació activa, Google també cobra estos models i EduCrea no ho compta en el teu pressupost. En eixe cas prem «Deixar d\'usar» o usa el mode de pagament.', alsoFreeModel: 'el mateix model que en mode gratuït; amb clau amb facturació, Google el cobra sempre',
     contextFiles: 'Fitxers que s’enviaran al proveïdor', contextPrivacy: 'Només s’enviarà el contingut dels fitxers marcats. No inclogues dades personals de l’alumnat.',
-    explore: 'Explorar', exploreWithoutAccount: 'Explorar sense compte', guestTitle: 'Prova EduCrea sense registrar-te',
-    guestIntro: 'Prepara una activitat en mode docent o edita els fitxers en mode avançat. Pots canviar de mode sense perdre l’esborrany.',
-    guestLimit: 'L’esborrany es perd en recarregar o tancar la pàgina. Per a conservar-lo com a projecte, crea un compte o entra en el teu. La IA requereix un compte i una clau configurada.',
-    saveWithAccount: 'Guardar amb un compte', guestSignIn: 'Entra o crea un compte per a guardar l’esborrany que has preparat.',
+    explore: 'Explorar', exploreWithoutAccount: 'Explorar sense compte',
+    saveWithAccount: 'Guardar amb un compte',
     duaTitle: 'Adaptació DUA', duaIntro: 'La IA revisa un material amb el Disseny Universal per a l’Aprenentatge: detecta les barreres i l’adapta amb mesures de representació, d’acció i expressió i d’implicació. L’objectiu d’aprenentatge no canvia.',
     duaMaterial: 'Material que s’adapta', duaNeeds: 'Necessitats del grup (opcional)', duaNeedsPlaceholder: 'Per exemple: alumnat que encara no llig amb fluïdesa, dos alumnes amb baixa visió… Sense noms ni dades personals.',
     duaAdapt: 'Adaptar amb DUA', duaAdapting: 'Adaptant…', duaNoMaterials: 'Primer necessites una activitat HTML o un document Markdown.',
@@ -685,7 +669,7 @@ const CATALAN_REPLACEMENTS: [RegExp, string][] = [
   [/\bIx\b/g, 'Surt'], [/\bix\b/g, 'surt'],
   [/\bApega\b/g, 'Enganxa'], [/\bapega\b/g, 'enganxa'], [/\bapegar\b/g, 'enganxar'],
   [/\bVertader\b/g, 'Veritable'], [/\bvertader\b/g, 'veritable'], [/\bvertadera\b/g, 'veritable'],
-  [/\bvertaderes\b/g, 'veritables'], [/\bvertaders\b/g, 'veritables'], [/\bAnglés\b/g, 'Anglès'],
+  [/\bvertaderes\b/g, 'veritables'], [/\bvertaders\b/g, 'veritables'], [/\bAnglés\b/g, 'Anglès'], [/\banglés\b/g, 'anglès'],
   [/\bmentres\b/g, 'mentre'], [/\bconéixer\b/g, 'conèixer'], [/\btindre\b/g, 'tenir'], [/\bvindre\b/g, 'venir'],
   [/\bservici\b/g, 'servei'], [/\bservicis\b/g, 'serveis'], [/\bxicotet\b/g, 'petit'], [/\bxicoteta\b/g, 'petita'],
   [/\bcreïlles\b/g, 'patates'], [/\bObri\b/g, 'Obre'], [/\bobri\b/g, 'obre'], [/\bDescobrix\b/g, 'Descobreix'],
@@ -702,7 +686,12 @@ const CATALAN_REPLACEMENTS: [RegExp, string][] = [
   [/\bdecidisca\b/g, 'decideixi'], [/\bdecidisquen\b/g, 'decideixin'],
 ]
 
-export const catalanise = (text: string) => CATALAN_REPLACEMENTS.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text)
+// In JavaScript \b only knows ASCII letters: «Ací» or «Açò» would never match, and «este» would inside a longer word.
+// No lookbehind: Safari before 16.4 rejects the whole script.
+const CATALAN_WORDS = CATALAN_REPLACEMENTS.map(([pattern, replacement]) =>
+  [new RegExp(`(^|[^\\p{L}\\p{N}_])${pattern.source.replaceAll('\\b', '')}(?![\\p{L}\\p{N}_])`, 'gu'), `$1${replacement}`] as const)
+
+export const catalanise = (text: string) => CATALAN_WORDS.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text)
 const catalan = Object.fromEntries(Object.entries(baseMessages.va).map(([key, value]) => [key, catalanise(value)])) as Record<keyof typeof baseMessages.es, string>
 Object.assign(catalan, {
   sourceRights: 'Tinc dret a utilitzar aquest document i entenc que el seu contingut s’enviarà al proveïdor d’IA (no hi posis dades personals de l’alumnat).',

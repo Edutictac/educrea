@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { detectLocale, intlLocale, locale, messages, t } from './index'
+import { catalanise, detectLocale, intlLocale, locale, messages, t } from './index'
 import { apiMessage } from './apiErrors'
 import { PROVIDER_NAMES } from '../services/aiChoice'
 
@@ -30,6 +30,12 @@ describe('translation coverage', () => {
     expect(intlLocale()).toBe('ca')
     expect(t('logout')).toBe('Sortir')
   })
+  it('turns Valencian forms into Catalan, also next to accented letters', () => {
+    expect(catalanise('Ací, ací i d’ací. Açò i açò.')).toBe('Aquí, aquí i d’aquí. Això i això.')
+    expect(catalanise('este este (este)')).toBe('aquest aquest (aquest)')
+    expect(catalanise('sesteïar, estes_x i haçaña')).toBe('sesteïar, estes_x i haçaña')
+    for (const text of Object.values(messages.ca)) expect(text).not.toMatch(/(^|[^\p{L}])(ací|açò|anglés)(?!\p{L})/iu)
+  })
   it('translates known API messages without changing unknown provider diagnostics', () => {
     locale.value = 'en'
     expect(apiMessage('Proyecto no encontrado')).toBe('Project not found')
@@ -37,6 +43,9 @@ describe('translation coverage', () => {
     expect(apiMessage('IA EduCrea no está disponible ahora. Puedes utilizar tu propia API.')).toContain('EduCrea AI is unavailable')
     expect(apiMessage('Provider returned code X-123')).toBe('Provider returned code X-123')
     expect(apiMessage(null)).toBe(t('error'))
+    expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('up to 20 projects')
+    locale.value = 'va'
+    expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('fins a 20 projectes')
     locale.value = 'es'
     expect(apiMessage('Proyecto no encontrado')).toBe('Proyecto no encontrado')
   })

@@ -25,7 +25,9 @@ STAGES = {
         "🍎🍎🍎). No combines emojis para inventar un dibujo, ni uses el mismo para dos cosas distintas ni un emoji que no represente bien el elemento: si no "
         "existe (por ejemplo, la cría de un animal), elige otros elementos o añade una pista visual clara. Acciones "
         "posibles en papel: rodear, tachar, unir, repasar, colorear, dibujar o pegar; no pidas escribir frases ni "
-        "rellenar tablas de texto. Consignas de una sola acción, máximo 8 palabras. Tono de juego y sin nota. Propón "
+        "rellenar tablas de texto. Con 3 años, 3 o 4 elementos y una sola idea por ficha. Para «unir», una pareja por "
+        "elemento, sin repetir ninguno. Círculo, cuadrado y triángulo son formas planas: usa objetos planos (una señal, una "
+        "galleta), no una pelota. Consignas de una sola acción, máximo 8 palabras. Tono de juego y sin nota. Propón "
         "manipulación con objetos reales, movimiento o conversación siempre que el formato lo permita.")),
     "primaria": ("Educación Primaria", (
         "Ajusta la lectura al curso: 1.º-2.º, frases de hasta 8 palabras, una idea por frase, 5-8 ítems y apoyo de emojis "
@@ -57,7 +59,8 @@ STAGES = {
         "Ajusta vocabulario, tiempos verbales y longitud al nivel. Enfoque comunicativo: situaciones "
         "auténticas (viajes, trabajo, trámites, vida social), lengua natural y actual, registro coherente. La "
         "comprensión pregunta por idea principal, detalle, inferencia e intención, con opciones que reformulan el texto en "
-        "vez de copiarlo. En gramática, cada frase da contexto suficiente para que solo valga lo previsto, y answers "
+        "vez de copiarlo. En gramática, cada frase da contexto suficiente para que solo valga lo previsto (en "
+        "preposiciones, el lugar exacto; en tiempos verbales, el marcador temporal y si la acción está acabada), y answers "
         "recoge todas las variantes correctas (contracciones incluidas). La explicación aclara el uso, no solo la regla.")),
     "otros": ("otro nivel", ""),
 }
@@ -71,8 +74,10 @@ QUALITY = (
     "y forma parecidas a la correcta; nada absurdo, ni «todas las anteriores». Pon 4 opciones a partir de 5.º de Primaria "
     "y 3 antes. "
     "3) Explicaciones: di por qué es correcto y aclara el error más probable, con una pista que sirva para el siguiente; "
-    "no repitas solo la solución. No cites opciones por su letra o posición. "
-    "4) Variedad y progresión: de lo más accesible a lo más exigente, sin dos ítems que comprueben lo mismo. "
+    "no repitas solo la solución. En una ficha, el solucionario muestra los pasos de los problemas, no solo el resultado. "
+    "Escribe feedback siempre que el formato lo admita. No cites opciones por su letra o posición. "
+    "4) Cantidad: la indicada para la etapa y el curso, no el máximo que admita el formato; el alumnado tiene una sesión. "
+    "Variedad y progresión: de lo más accesible a lo más exigente, sin dos ítems que comprueben lo mismo. "
     "5) Contexto: situaciones diversas, sin estereotipos y con lenguaje inclusivo natural. "
     "6) Coherencia: la consigna pide solo lo que el formato permite hacer (si solo se elige o se completa, no pidas razonar, "
     "configurar ni escribir) y nada en el enunciado, los emojis o el orden revela la respuesta. En huecos, la frase "
@@ -84,7 +89,7 @@ QUALITY = (
 
 VALENCIAN = (
     "Lengua: valenciano normativo de la AVL, natural y escolar (este, esta, meua, seua, hui, xiquet, faena, servici, "
-    "per a + infinitivo, verbos en -isc y subjuntivos en -e/-a: cante, òmpliga); sin castellanismos ni formas solo "
+    "per a + infinitivo, verbos en -isc y subjuntivos en -e/-a: cante, òmpliga, confonga); sin castellanismos ni formas solo "
     "orientales (aquest, meva, avui, nen, feina). "
 )
 

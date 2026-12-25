@@ -58,11 +58,12 @@ def mechanical(result):
 
 def judge(path):
     result = json.loads(path.read_text())
-    if not content(result).strip() or result["status"] not in (200, 201):
-        return result["id"], None, [str(result.get("error") or result.get("last_event") or "sin material")]
+    if not content(result).strip() or not result["ok"]:  # an unusable material counts as 0
+        return result["id"], None, [str(result.get("error") or result.get("problems") or result.get("last_event") or "sin material")]
     case = result["case"]
     prompt = (f"{RUBRIC}\n\nENCARGO: {json.dumps(case['brief'], ensure_ascii=False)}\nTIPO: {case.get('template') or case.get('kind')}"
-              + ("\nLa plantilla interactiva desordena, corrige y dibuja; en 'ordenar', items va en el orden correcto a propósito."
+              + ("\nLa plantilla interactiva desordena, corrige y dibuja; en 'ordenar', items va en el orden correcto a propósito; "
+                 "en 'emparejar', varias parejas pueden compartir la misma respuesta y se corrige por el texto."
                  if case.get("template") else "") + f"\n\nMATERIAL:\n{content(result)}")
     response = httpx.post(os.environ["EDUCREA_AZURE_BASE_URL"] + "/chat/completions", timeout=300,
                           headers={"api-key": os.environ["EDUCREA_AZURE_API_KEY"]},

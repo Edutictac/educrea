@@ -30,7 +30,9 @@ SECTION_GUIDE = {
     "Atención a la diversidad (DUA)": "Medidas organizadas por los tres principios del DUA (representación, acción y "
                                       "expresión, implicación), indicando la barrera que elimina cada una, y medidas "
                                       "para el alumnado con necesidades específicas sin etiquetarlo.",
-    "Materiales y recursos": "Materiales, espacios y recursos digitales, indicando cuáles son accesibles y alternativas.",
+    "Materiales y recursos": "Materiales, espacios y recursos digitales, indicando cuáles son accesibles y alternativas. "
+                             "Incluye ya redactados, listos para fotocopiar, uno o dos de los materiales que anuncian las "
+                             "sesiones (ficha, casos, textos breves, tarjetas o lista de comprobación).",
 }
 HEADING_LINE = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.MULTILINE)
 DOCUMENT_CONTEXT_CHARS = 18_000

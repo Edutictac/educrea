@@ -34,6 +34,10 @@ def run(case):
             events = [line for line in stream.iter_lines() if line.strip()]
         out["status"], last = stream.status_code, events[-1][:600] if events else ""
         out["last_event"] = last
+        if events and '"changes"' in events[-1]:
+            body = json.loads(events[-1].removeprefix("data: "))
+            out.update(state=body["status"], problems=(body.get("grounding") or {}).get("template_problems"),
+                       proposal={c["path"]: c["after_content"] for c in body["changes"]})
     else:
         response = client.post(f"/projects/{pid}/ai/from-brief")
         out["status"] = response.status_code
@@ -47,7 +51,7 @@ def run(case):
     files = {f["path"]: client.get(f"/projects/{pid}/files/{f['id']}").json()["content"]
              for f in client.get(f"/projects/{pid}/files").json()}
     out["files"] = {**files, **out.pop("proposal", {})}
-    out["ok"] = out["status"] in (200, 201) and out.get("state", "applied") == "applied"
+    out["ok"] = out["status"] in (200, 201) and out.get("state") == "applied"
     out["project"] = pid
     (OUT / f"{case['id']}.json").write_text(json.dumps({**out, "case": case}, ensure_ascii=False, indent=1))
     return out

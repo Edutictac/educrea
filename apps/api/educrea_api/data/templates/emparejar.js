@@ -12,7 +12,7 @@
     var select = h('select', { id: id }, h('option', { value: '', text: E.label('choose', 'Elige…') }))
     options.forEach(function (text) { select.append(h('option', { value: text, text: text })) })
     var mark = h('span', { 'aria-live': 'polite' })
-    rows.push({ select: select, mark: mark, answer: pair.right })
+    rows.push({ select: select, mark: mark, answer: pair.right, why: pair.feedback })
     list.append(h('li', { class: 'bloque' }, h('div', { class: 'fila' },
       h('label', { for: id }, E.image(pair), h('strong', { text: pair.left })), E.choices(select, pair.left)), mark))
   })
@@ -24,6 +24,7 @@
       if (ok) right++
       row.mark.className = ok ? 'bien' : 'mal'
       row.mark.textContent = ok ? E.label('correct', '¡Correcto!') : E.label('incorrect', 'No es correcto.')
+      if (row.why && row.select.value !== '') row.mark.textContent += ' ' + row.why
     })
     result.textContent = E.score(right, rows.length)
     E.say(result.textContent)

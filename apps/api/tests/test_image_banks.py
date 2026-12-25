@@ -2,6 +2,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from educrea_api.services import image_banks
@@ -19,9 +20,19 @@ def install(monkeypatch, handler):
     monkeypatch.setattr(image_banks, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
 
 
-def install_openverse(monkeypatch, handler):
+PUBLIC = "93.184.216.34"
+
+
+def install_openverse(monkeypatch, handler, resolve=lambda host: PUBLIC):
+    def by_name(request: httpx.Request) -> httpx.Response:
+        if request.url.host == PUBLIC:  # a download, connected to the address that was checked
+            assert request.extensions["sni_hostname"] == request.headers["host"]
+            request.url = request.url.copy_with(host=request.headers["host"])
+        return handler(request)
+
+    monkeypatch.setattr(image_banks.net, "resolve", lambda host: [(None, None, None, "", (resolve(host), 443))])
     monkeypatch.setattr(image_banks, "openverse_client",
-                        lambda: httpx.Client(transport=httpx.MockTransport(handler)))
+                        lambda: httpx.Client(transport=httpx.MockTransport(by_name)))
 
 
 @pytest.fixture(autouse=True)
@@ -349,3 +360,26 @@ def test_mulberry_is_stored_as_png_and_inaturalist_keeps_its_author(client: Test
     animal = client.post(f"{base}/from-bank", headers=headers, json={"provider": "inaturalist", "id": 70, "alt": "Gato"}).json()
     assert animal["path"] == "imagenes/inaturalist-70.jpg"
     assert animal["credit"].startswith("Ana Pi · CC BY 4.0 · iNaturalist")
+
+
+def test_downloads_never_reach_an_internal_address(monkeypatch):
+    asked = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.path == "/loop":
+            return httpx.Response(302, headers={"location": "/loop"})
+        if request.url.path == "/moved":
+            return httpx.Response(302, headers={"location": "/cat.png"})
+        if request.url.path == "/inside":
+            return httpx.Response(302, headers={"location": "https://intranet.test/cat.png"})
+        return httpx.Response(200, content=PNG)
+
+    install_openverse(monkeypatch, handler, lambda host: "10.0.0.7" if host == "intranet.test" else PUBLIC)
+    assert image_banks._download("https://bank.test/moved") == (PNG, "image/png")
+    for url in ("https://intranet.test/cat.png", "https://bank.test/inside", "http://bank.test/cat.png",
+                "https://bank.test/loop"):
+        with pytest.raises(HTTPException) as caught:
+            image_banks._download(url)
+        assert caught.value.status_code == 502
+    assert set(asked) == {"bank.test"}

@@ -3,6 +3,7 @@
 Protections against SSRF (the server must never be used to reach the internal network):
 - https (and http only if EDUCREA_ALLOW_INSECURE_URLS=true), standard ports, no credentials in the URL;
 - every host name is resolved and *every* address must be public (no loopback, private, link-local, reserved);
+- the connection goes to the address that was checked, so a second DNS answer cannot change the target;
 - redirects are followed manually (max 3) and each hop is validated again;
 - content type must be HTML, plain text, Markdown or PDF; size and time are capped.
 """
@@ -16,6 +17,7 @@ import httpx
 from fastapi import HTTPException
 
 from ..config import get_settings
+from .pinned_http import pinned
 
 MAX_BYTES = 25 * 1024 * 1024
 TIMEOUT = 20
@@ -49,7 +51,8 @@ def is_public(address: str) -> bool:
     return ip.is_global
 
 
-def validate(url: str) -> str:
+def validate(url: str) -> tuple[str, str]:
+    """Returns the URL and the public address to connect to."""
     parts = urlsplit(url.strip())
     schemes = ("https", "http") if get_settings().allow_insecure_urls else ("https",)
     if parts.scheme not in schemes:
@@ -62,21 +65,22 @@ def validate(url: str) -> str:
     addresses = resolve(parts.hostname)
     if not addresses or not all(is_public(address) for address in addresses):
         raise HTTPException(422, "Esa URL apunta a una dirección interna; no se puede descargar")
-    return url.strip()
+    # IPv4 first: containers often have no IPv6 route, and only one address is tried.
+    return url.strip(), min(addresses, key=lambda address: ipaddress.ip_address(address).version)
 
 
 def fetch(url: str) -> tuple[str, str, bytes]:
     """Returns (final URL, extension, bytes)."""
-    current = validate(url)
+    current, address = validate(url)
     with client() as http:
         for _ in range(MAX_REDIRECTS + 1):
             try:
-                with http.stream("GET", current) as response:
+                with http.stream("GET", **pinned(current, address)) as response:
                     if response.status_code in (301, 302, 303, 307, 308):
                         location = response.headers.get("location")
                         if not location:
                             raise HTTPException(502, "La URL redirige a un destino no válido")
-                        current = validate(str(httpx.URL(current).join(location)))
+                        current, address = validate(str(httpx.URL(current).join(location)))
                         continue
                     if response.status_code == 404:
                         raise HTTPException(422, "La URL no existe (404)")

@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from educrea_api.config import get_settings
 from educrea_api.services import fetch_url
+from educrea_api.services.pinned_http import pinned
 from test_sources import CURRICULUM, project, upload
 
 HTML = f"<html><head><title>Currículum de Primària</title></head><body><h1>Currículum</h1><p>{CURRICULUM}</p></body></html>".encode()
@@ -12,7 +13,9 @@ HTML = f"<html><head><title>Currículum de Primària</title></head><body><h1>Cur
 def fake_net(routes: dict[str, httpx.Response]):
     """MockTransport keyed by URL, with an injectable resolver that returns public addresses."""
     def handler(request: httpx.Request) -> httpx.Response:
-        return routes.get(str(request.url), httpx.Response(404))
+        # The connection goes to the checked address; the name travels in Host and SNI.
+        assert request.url.host == "93.184.216.34" and request.extensions["sni_hostname"] == request.headers["host"]
+        return routes.get(str(request.url.copy_with(host=request.headers["host"])), httpx.Response(404))
     return handler
 
 
@@ -82,4 +85,12 @@ def test_http_only_when_explicitly_allowed(monkeypatch):
     with pytest.raises(Exception):
         fetch_url.validate("http://samuelsoriano.es/x")
     monkeypatch.setattr(get_settings(), "allow_insecure_urls", True)
-    assert fetch_url.validate("http://samuelsoriano.es/x").startswith("http://")
+    assert fetch_url.validate("http://samuelsoriano.es/x")[0].startswith("http://")
+
+
+def test_ipv4_is_preferred_and_ipv6_is_a_valid_target(monkeypatch):
+    monkeypatch.setattr(fetch_url, "resolve", lambda host: ["2606:4700::1", "93.184.216.34"])
+    assert fetch_url.validate("https://dual.test/x")[1] == "93.184.216.34"
+    request = pinned("https://dual.test/x?a=1", "2606:4700::1")
+    assert str(request["url"]) == "https://[2606:4700::1]/x?a=1"
+    assert request["headers"] == {"Host": "dual.test"} and request["follow_redirects"] is False

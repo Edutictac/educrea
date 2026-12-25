@@ -21,8 +21,9 @@ from urllib.parse import quote
 import httpx
 from fastapi import HTTPException
 
-from ..vendor.edutictac_banks import INATURALIST, MULBERRY, Banks
+from ..vendor.edutictac_banks import INATURALIST, MULBERRY, Banks, net
 from .bank_engine import ENGINE, run
+from .pinned_http import pinned
 
 ARASAAC = "arasaac"
 OPENVERSE = "openverse"
@@ -67,6 +68,7 @@ _met_cache: dict[str, tuple[float, dict]] = {}
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_PROXY_BYTES = 4 * 1024 * 1024
+MAX_REDIRECTS = 3
 USER_AGENT = "Mozilla/5.0 (compatible; EduCrea/0.1; +https://crea.edutictac.es)"
 LANGUAGES = {"es": "es", "ca": "ca", "va": "ca", "en": "en"}
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -367,26 +369,37 @@ def _openverse_detail(identifier: str) -> dict:
     return data
 
 
-def _download(url: str, max_bytes: int = MAX_BYTES) -> tuple[bytes, str]:
-    chunks: list[bytes] = []
-    total = 0
-    try:
-        with openverse_client() as http:
-            with http.stream("GET", url) as response:
+def _fetch(url: str, max_bytes: int) -> bytes:
+    """The address of an image comes from the bank's answer, so every hop must be https and public."""
+    with openverse_client() as http:
+        for _hop in range(MAX_REDIRECTS + 1):
+            url, address = run(net.check_url, url)
+            with http.stream("GET", **pinned(url, address)) as response:
+                if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
+                    url = str(httpx.URL(url).join(response.headers["location"]))
+                    continue
                 if response.status_code == 404:
                     raise HTTPException(404, "Imagen no encontrada")
-                if response.status_code >= 400:
+                if response.status_code >= 300:
                     raise HTTPException(502, f"El banco de imágenes respondió {response.status_code}")
+                chunks: list[bytes] = []
+                total = 0
                 for chunk in response.iter_bytes():
                     total += len(chunk)
                     if total > max_bytes:
                         raise HTTPException(413, "La imagen del banco supera el tamaño permitido")
                     chunks.append(chunk)
+                return b"".join(chunks)
+    raise HTTPException(502, "No se ha podido descargar la imagen")
+
+
+def _download(url: str, max_bytes: int = MAX_BYTES) -> tuple[bytes, str]:
+    try:
+        data = _fetch(url, max_bytes)
     except httpx.TimeoutException as exc:
         raise HTTPException(504, "La imagen ha tardado demasiado en descargarse") from exc
     except httpx.RequestError as exc:
         raise HTTPException(502, "No se ha podido descargar la imagen") from exc
-    data = b"".join(chunks)
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return data, "image/png"
     if data.startswith(b"\xff\xd8\xff"):

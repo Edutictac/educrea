@@ -183,8 +183,6 @@ def test_invited_account_without_own_ai_describes_with_ia_educrea(client: TestCl
                  deepseek_input_cost_per_million="3", deepseek_output_cost_per_million="6",
                  free_ai_global_daily_budget_usd="10", free_ai_global_monthly_budget_usd="100")
     monkeypatch.setattr(included, "get_settings", lambda: s)
-    from educrea_api.routers import ai as ai_router
-    monkeypatch.setattr(ai_router.included, "get_settings", lambda: s)
     monkeypatch.setattr(included, "adapter", lambda plan: IncludedStub(answer(2)))
     headers, project_id, _ = account(client)
     assert client.post(f"/api/projects/{project_id}/template", headers=headers,

@@ -57,8 +57,8 @@ la opción institucional solo se ofrece a cuentas autorizadas y las elecciones B
   Acepta cuatro proveedores institucionales: **Gemini (nivel gratuito)**, Qwen, DeepSeek y [Azure](#azure-con-presupuesto-cerrado). `FREE_AI_PRIMARY_PROVIDER`
   (por defecto `gemini`) elige el proveedor de todas las tareas cuando está configurado; si no lo está, se usa el rol
   del router (Qwen/DeepSeek). Así una clave gratuita de Gemini puede dar servicio a toda la beta sin tocar BYOK.
-- `routers/ai.py`: integra `mode: included`, `provider: educrea` y el modelo público vacío en los mismos endpoints
-  de propuestas, streaming, primera versión, DUA y redacción por secciones. Los atajos sin elección explícita usan
+- `services/ai/generation.py` y `services/ai/situation.py`: integran `mode: included`, `provider: educrea` y el modelo
+  público vacío en las mismas propuestas, primera versión, DUA y redacción por secciones; `routers/ai.py` solo las sirve. Los atajos sin elección explícita usan
   IA EduCrea cuando está habilitada y la cuenta tiene invitación. Una elección explícita de BYOK siempre se respeta.
 - `AiUsage`: el registro existente distingue `mode=included` de `free/paid` BYOK. Migración reversible
   `0013_included_ai`. No se duplica el sistema de proveedores ni se crea un saldo distinto por modelo.

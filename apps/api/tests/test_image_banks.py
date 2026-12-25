@@ -1,9 +1,11 @@
+import io
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from educrea_api.services import image_banks
 from educrea_api.services.bank_engine import ENGINE
@@ -383,3 +385,28 @@ def test_downloads_never_reach_an_internal_address(monkeypatch):
             image_banks._download(url)
         assert caught.value.status_code == 502
     assert set(asked) == {"bank.test"}
+
+
+@pytest.mark.parametrize("mode, media_type", [("RGB", "image/jpeg"), ("RGBA", "image/png")])
+def test_webp_downloads_become_jpeg_or_png(monkeypatch, mode, media_type):
+    webp = io.BytesIO()
+    Image.new(mode, (30, 20), (200, 30, 30, 90)[:len(mode)]).save(webp, "WEBP")
+    install_openverse(monkeypatch, lambda request: httpx.Response(200, content=webp.getvalue()))
+    data, found = image_banks._download("https://bank.test/thumb")
+    assert found == media_type
+    with Image.open(io.BytesIO(data)) as picture:
+        assert picture.size == (30, 20) and picture.get_format_mimetype() == media_type
+
+
+def test_broken_or_huge_webp_is_rejected(monkeypatch):
+    webp = io.BytesIO()
+    Image.new("RGB", (30, 20)).save(webp, "WEBP")
+    install_openverse(monkeypatch, lambda request: httpx.Response(200, content=webp.getvalue()))
+    monkeypatch.setattr(image_banks, "MAX_PIXELS", 100)
+    with pytest.raises(HTTPException) as huge:
+        image_banks._download("https://bank.test/thumb")
+    assert huge.value.status_code == 413
+    install_openverse(monkeypatch, lambda request: httpx.Response(200, content=webp.getvalue()[:24]))
+    with pytest.raises(HTTPException) as broken:
+        image_banks._download("https://bank.test/thumb")
+    assert broken.value.status_code == 422

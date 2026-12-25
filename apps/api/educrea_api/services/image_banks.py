@@ -13,6 +13,7 @@ network defences and SVG sanitiser. Mulberry symbols are stored as PNG: the proj
 """
 
 import html
+import io
 import re
 import time
 from typing import Literal
@@ -20,6 +21,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import HTTPException
+from PIL import Image
 
 from ..vendor.edutictac_banks import INATURALIST, MULBERRY, Banks, net
 from .bank_engine import ENGINE, run
@@ -69,6 +71,7 @@ _met_cache: dict[str, tuple[float, dict]] = {}
 MAX_BYTES = 2 * 1024 * 1024
 MAX_PROXY_BYTES = 4 * 1024 * 1024
 MAX_REDIRECTS = 3
+MAX_PIXELS = 40_000_000
 USER_AGENT = "Mozilla/5.0 (compatible; EduCrea/0.1; +https://crea.edutictac.es)"
 LANGUAGES = {"es": "es", "ca": "ca", "va": "ca", "en": "en"}
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -393,6 +396,22 @@ def _fetch(url: str, max_bytes: int) -> bytes:
     raise HTTPException(502, "No se ha podido descargar la imagen")
 
 
+def _from_webp(data: bytes) -> tuple[bytes, str]:
+    """Openverse serves its thumbnails as WebP whatever it is asked for; the library and the exports use PNG or JPEG."""
+    try:
+        with Image.open(io.BytesIO(data), formats=["WEBP"]) as picture:
+            if picture.width * picture.height > MAX_PIXELS:
+                raise HTTPException(413, "La imagen del banco supera el tamaño permitido")
+            output = io.BytesIO()
+            if picture.has_transparency_data:
+                picture.convert("RGBA").save(output, "PNG", optimize=True)
+                return output.getvalue(), "image/png"
+            picture.convert("RGB").save(output, "JPEG", quality=88, optimize=True)
+            return output.getvalue(), "image/jpeg"
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "La imagen no es PNG o JPEG") from exc
+
+
 def _download(url: str, max_bytes: int = MAX_BYTES) -> tuple[bytes, str]:
     try:
         data = _fetch(url, max_bytes)
@@ -404,6 +423,11 @@ def _download(url: str, max_bytes: int = MAX_BYTES) -> tuple[bytes, str]:
         return data, "image/png"
     if data.startswith(b"\xff\xd8\xff"):
         return data, "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        data, media_type = _from_webp(data)
+        if len(data) > max_bytes:
+            raise HTTPException(413, "La imagen del banco supera el tamaño permitido")
+        return data, media_type
     raise HTTPException(422, "La imagen no es PNG o JPEG")
 
 

@@ -1,8 +1,8 @@
 """Cards to cut out and laminate, from the validated data of an activity (no AI, no project JavaScript).
 
-- «tarjetas» (review cards): two-sided. One A4 page of fronts and then one of backs, with the columns of each row
-  mirrored so that the back matches its front when the sheet is printed double-sided (flip on the long edge).
-- «emparejar» (matching): every item of every pair is its own card, one side only, for memory or pairing games.
+Review cards («tarjetas») are two-sided: one A4 page of fronts and then one of backs, with the columns of each row
+mirrored so that the back matches its front when the sheet is printed double-sided (flip on the long edge). The games of
+paper_games.py use the same cards.
 
 Cards are 3 × 4 per page (about 63 × 66 mm) with dashed cut lines. Images come from the project library only.
 """
@@ -11,7 +11,7 @@ import html
 
 from . import assets as asset_service, fonts, materials, templates
 
-SUPPORTED = ("tarjetas", "emparejar")
+SUPPORTED = ("tarjetas",)
 COLUMNS, ROWS = 3, 4
 PER_PAGE = COLUMNS * ROWS
 
@@ -91,21 +91,12 @@ def document(template_id: str, content: str, assets: list | None = None, font: s
     library = {asset.path: asset for asset in assets or []}
     used: list = []
     title = html.escape(data["title"])
-    if template_id == "tarjetas":
-        fronts = [_card(card["front"], library.get(card.get("image")), card.get("alt", ""), used, "front")
-                  for card in data["cards"]]
-        backs = [_card(card["back"], None, "", used, "back") for card in data["cards"]]
-        pages = []
-        for start in range(0, len(fronts), PER_PAGE):  # front page, then its back page, for double-sided printing
-            pages += _pages(fronts[start:start + PER_PAGE], title, html.escape(t["cut"]), html.escape(t["fronts"]))
-            pages += _pages(_mirror(backs[start:start + PER_PAGE]), title, html.escape(t["duplex"]), html.escape(t["backs"]))
-    else:
-        cards = []
-        for pair in data["pairs"]:
-            cards.append(_card(pair["left"], library.get(pair.get("image")), pair.get("alt", ""), used, "front"))
-            cards.append(_card(pair["right"], None, "", used, "front"))
-        pages = _pages(cards, title, html.escape(t["cut"]), "")
-        pages = [page.replace(" · </strong>", "</strong>") for page in pages]
+    fronts = [_card(card["front"], library.get(card.get("image")), card.get("alt", ""), used, "front") for card in data["cards"]]
+    backs = [_card(card["back"], None, "", used, "back") for card in data["cards"]]
+    pages = []
+    for start in range(0, len(fronts), PER_PAGE):  # front page, then its back page, for double-sided printing
+        pages += _pages(fronts[start:start + PER_PAGE], title, html.escape(t["cut"]), html.escape(t["fronts"]))
+        pages += _pages(_mirror(backs[start:start + PER_PAGE]), title, html.escape(t["duplex"]), html.escape(t["backs"]))
     access = data.get("accessibility") or {}
     classes = " ".join(name for name, on in (("big", access.get("large_text")), ("contrast", access.get("high_contrast"))) if on)
     credits = materials.credits_html(list({asset.path: asset for asset in used}.values()), language)

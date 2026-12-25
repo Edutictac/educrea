@@ -32,17 +32,16 @@ def test_more_than_one_page_alternates_fronts_and_backs():
     assert ["Anversos" in page for page in pages] == [True, False, True, False]
 
 
-def test_matching_pairs_become_single_cards_and_text_is_escaped():
-    pairs = [{"left": "<b>gat</b>", "right": "cat"}, {"left": "gos", "right": "dog"}]
-    out = cards_print.document("emparejar", sample("emparejar", pairs=pairs))
-    assert "<b>gat" not in out and "&lt;b&gt;gat" in out
-    assert cells(out)[:4] == ["&lt;b&gt;gat&lt;/b&gt;", "cat", "gos", "dog"]
+def test_text_is_escaped():
+    out = cards_print.document("tarjetas", sample("tarjetas", cards=[{"front": "<b>gat</b>", "back": "cat"}, {"front": "gos", "back": "dog"}]))
+    assert "<b>gat" not in out and cells(out)[:2] == ["&lt;b&gt;gat&lt;/b&gt;", "gos"]
     assert "default-src 'none'" in out and "<script" not in out
 
 
 def test_other_templates_and_bad_data_are_refused():
-    with pytest.raises(ValueError):
-        cards_print.document("cuestionario", sample("cuestionario"))
+    for template_id in ("cuestionario", "emparejar"):  # the pairs are printed as a memory game: paper_games.py
+        with pytest.raises(ValueError):
+            cards_print.document(template_id, sample(template_id))
     with pytest.raises(ValueError):
         cards_print.document("tarjetas", "window.EDUCREA_DATA = {};")
 
@@ -56,7 +55,7 @@ def test_export_route_checks_template_and_owner(client: TestClient):
     assert "Reversos" in response.text
     assert client.get(f"{base}/export.cards.docx").status_code == 404
     quiz = f"/api/projects/{client.post('/api/projects', headers=headers, json={'title': 'Q'}).json()['id']}"
-    client.post(f"{quiz}/template", headers=headers, json={"template": "cuestionario", "brief": {"title": "Q"}})
+    client.post(f"{quiz}/template", headers=headers, json={"template": "emparejar", "brief": {"title": "Q"}})
     assert client.get(f"{quiz}/export.cards.html").status_code == 422
     register(client, "cards-other@example.org")
     assert client.get(f"{base}/export.cards.html").status_code == 404

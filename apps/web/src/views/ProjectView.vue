@@ -7,6 +7,7 @@ import AdvancedWorkspace from '../components/AdvancedWorkspace.vue'
 import AiAssistant from '../components/AiAssistant.vue'
 import ConvertToFicha from '../components/ConvertToFicha.vue'
 import MaterialsPanel from '../components/MaterialsPanel.vue'
+import PaperGames from '../components/PaperGames.vue'
 import DuaPanel from '../components/DuaPanel.vue'
 import CapabilitiesPanel from '../components/CapabilitiesPanel.vue'
 import SourcesPanel from '../components/SourcesPanel.vue'
@@ -206,6 +207,7 @@ async function remove() {
               <p class="hint">{{ t('cardsIntro') }}</p>
               <div class="actions"><a class="button secondary" :href="`/api/projects/${id}/export.cards.pdf`"><AppIcon name="layers" :size="18" />{{ t('cardsPdf') }}</a>
                 <a class="button secondary" :href="`/api/projects/${id}/export.cards.html`">HTML</a></div>
+              <PaperGames :project-id="id" />
             </div>
             <ConvertToFicha v-if="convertible" :project-id="id" :exists="hasFicha"
               @converted="filesStore.load(id); refreshWorkspace()" />

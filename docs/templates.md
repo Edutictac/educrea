@@ -153,6 +153,24 @@ casillas legibles con desplazamiento en pantallas pequeñas y estilos de impresi
 se realiza desde el HTML abierto en el navegador; no se genera un PDF de la actividad interactiva.
 No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con profesorado/Aules real.
 
+## Juegos de papel: memory, dominó y bingo (2026-12-25)
+
+`GET /api/projects/{id}/export.game.pdf|html?game=memory|domino|bingo&seed=1&cards=24` (apartado «Juegos de papel» en Exportar), con
+las parejas de «Emparejar» o de «Tarjetas de repaso» (anverso y reverso). `services/paper_games.py` los calcula al descargar, sin
+IA y sin guardar nada; reutiliza las tarjetas de `services/cards_print.py`. La misma lista, juego y mezcla (`seed`) dan siempre el
+mismo resultado. La última página es para el docente: reglas y soluciones.
+
+- **Memory:** dos tarjetas por pareja, barajadas. Mínimo, 4 parejas.
+- **Dominó:** cada ficha lleva la respuesta de una pareja y la pista de la siguiente; todas forman una cadena cerrada. Mínimo, 6
+  parejas. Si una respuesta se repite en varias parejas, la cadena puede cerrarse antes de tiempo y la hoja del docente lo avisa.
+- **Bingo:** de 2 a 40 cartones con respuestas, sin dos cartones con el mismo conjunto. El tamaño depende de las respuestas
+  distintas: 3 × 3 desde 11, 2 × 3 desde 8 y 2 × 2 desde 6 (o menor si no salen bastantes cartones diferentes). La hoja del docente
+  trae las pistas en orden de lectura.
+
+Las parejas repetidas cuentan una vez. Si hay pocas, si se piden demasiados cartones o si un texto no cabe (120 caracteres en
+memory, 90 en dominó y 60 en las respuestas del bingo), se responde 422 con la explicación. Admite imágenes (en memory y dominó),
+texto grande, alto contraste y las letras ligada y para dislexia. No hay DOCX, igual que en las tarjetas para recortar.
+
 ## Crucigrama en papel (2026-12-25)
 
 «Convertir en ficha» admite también el crucigrama. `services/puzzles.py` calcula la misma cuadrícula que `pasatiempos.js` (una

@@ -1,5 +1,5 @@
 // Translate known server messages at the display boundary; keep unknown diagnostics intact.
-import { locale, t } from './index'
+import { catalanise, locale, t } from './index'
 
 const english: Record<string, string> = {
   'El Banco de recursos no está disponible ahora. Inténtalo más tarde': 'The Resource Bank is not available right now. Try again later',
@@ -91,8 +91,25 @@ const valencian: Record<string, string> = {
 }
 
 const PROJECT_LIMIT = /^Sin cuenta puedes tener hasta (\d+) proyectos\./
+// Messages with figures: pattern, Valencian and English.
+const WITH_VALUES: [RegExp, string, string][] = [
+  [/^Para este juego hacen falta al menos (\d+) parejas distintas y hay (\d+)\. Añade más parejas\.$/,
+    'Per a este joc fan falta almenys $1 parelles diferents i n’hi ha $2. Afig més parelles.',
+    'This game needs at least $1 different pairs and there are $2. Add more pairs.'],
+  [/^Con (\d+) respuestas distintas solo salen (\d+) cartones diferentes\. Pide menos cartones o añade parejas\.$/,
+    'Amb $1 respostes diferents només ixen $2 cartons diferents. Demana menys cartons o afig parelles.',
+    'With $1 different answers there are only $2 different cards. Ask for fewer cards or add pairs.'],
+  [/^Hay un texto demasiado largo para este juego \(máximo (\d+) caracteres\): («.*»)$/s,
+    'Hi ha un text massa llarg per a este joc (màxim $1 caràcters): $2',
+    'One text is too long for this game (maximum $1 characters): $2'],
+]
 export function apiMessage(detail: unknown): string {
   if (typeof detail !== 'string' || !detail) return t('error')
+  const filled = locale.value === 'es' ? undefined : WITH_VALUES.find(([pattern]) => pattern.test(detail))
+  if (filled) {
+    const text = locale.value === 'en' ? filled[2] : locale.value === 'ca' ? catalanise(filled[1]) : filled[1]
+    return detail.replace(filled[0], text)
+  }
   if (locale.value === 'ca' || locale.value === 'va') {
     const projects = PROJECT_LIMIT.exec(detail)
     if (projects) return `Sense compte pots tindre fins a ${projects[1]} projectes. Entra amb el teu compte o elimina’n algun per a crear-ne més.`.replace('tindre', locale.value === 'ca' ? 'tenir' : 'tindre')

@@ -9,6 +9,7 @@ from ..db import get_db
 from ..models import Project, User
 from ..schemas import ProjectCreate, ProjectOut, ProjectUpdate
 from ..security import current_user, require_csrf
+from ..services import guest_workspace
 from ..services.project_info import rename_brief, with_kind
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -42,6 +43,7 @@ def create_project(data: ProjectCreate, user: User = Depends(require_csrf),
     title = data.title.strip()
     if not title:
         raise HTTPException(422, "El título no puede estar vacío")
+    guest_workspace.check_project_limit(db, user)
     project = Project(owner_id=user.id, slug=unique_slug(db, user.id, title), title=title, description=data.description)
     db.add(project)
     db.commit()
@@ -91,6 +93,7 @@ def duplicate_project(project_id: UUID, user: User = Depends(require_csrf), db: 
     from ..models import ProjectAsset, ProjectAudio, ProjectFile, Source, SourceChunk
 
     original = project_for_owner(db, project_id, user.id)
+    guest_workspace.check_project_limit(db, user)
     title = f"{original.title} (copia)"[:160]
     copy = Project(owner_id=user.id, slug=unique_slug(db, user.id, title), title=title, description=original.description,
                    tags=list(original.tags or []))

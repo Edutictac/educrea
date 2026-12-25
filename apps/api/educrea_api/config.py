@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://educrea:educrea@localhost:5432/educrea"
     cookie_secure: bool = True
     session_days: int = 7
+    # Visitors without an account: enough to try EduCrea, not to fill the database (0 removes the limit).
+    guest_max_projects: int = Field(default=20, ge=0)
     credential_keys: SecretStr | None = None
     gemini_free_models: str = ""
     openrouter_free_models: str = ""

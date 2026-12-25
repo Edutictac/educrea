@@ -91,3 +91,11 @@ def test_an_unreadable_review_is_an_error_for_the_caller_only():
     with pytest.raises(HTTPException):
         proofread.parse("nada")
     assert proofread.parse('```json\n{"fixes": []}\n```') == []
+
+
+def test_the_review_of_a_situation_cannot_touch_its_headings():
+    from educrea_api.services.ai.engine import SITUATION_PATH
+    text = "## Competencias específicas\n\nTexto con herror.\n\n### Anexo 1: caso\n\nDatos."
+    fixes = [proofread.Fix(find="## Competencias específicas", replace="## Resultados de aprendizaje"),
+             proofread.Fix(find="### Anexo 1: caso\n", replace=""), proofread.Fix(find="herror", replace="error")]
+    assert proofread.correct(text, fixes, SITUATION_PATH, None) == (text.replace("herror", "error"), 1)

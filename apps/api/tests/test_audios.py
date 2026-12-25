@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import shutil
+import sys
 import wave
 import zipfile
 import xml.etree.ElementTree as ET
@@ -186,11 +187,11 @@ def test_audio_migration_is_reversible(tmp_path):
     import subprocess
     env = {**os.environ, 'EDUCREA_DATABASE_URL': database}
     for target in ('0018_project_videos', 'head'):
-        subprocess.run(['.venv/bin/alembic', 'upgrade', target], env=env, check=True, capture_output=True)
+        subprocess.run([sys.executable, '-m', 'alembic', 'upgrade', target], env=env, check=True, capture_output=True)
     engine = create_engine(database)
     assert 'project_audios' in inspect(engine).get_table_names()
-    subprocess.run(['.venv/bin/alembic', 'downgrade', '0018_project_videos'], env=env, check=True, capture_output=True)
+    subprocess.run([sys.executable, '-m', 'alembic', 'downgrade', '0018_project_videos'], env=env, check=True, capture_output=True)
     assert 'project_audios' not in inspect(engine).get_table_names()
-    subprocess.run(['.venv/bin/alembic', 'upgrade', 'head'], env=env, check=True, capture_output=True)
+    subprocess.run([sys.executable, '-m', 'alembic', 'upgrade', 'head'], env=env, check=True, capture_output=True)
     assert 'project_audios' in inspect(engine).get_table_names()
     engine.dispose()

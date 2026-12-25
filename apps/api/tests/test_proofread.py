@@ -127,7 +127,7 @@ def test_an_answer_that_cannot_be_saved_is_not_charged(client, settings, monkeyp
 def test_a_draft_already_charged_survives_a_cancelled_second_reading(client, settings, monkeypatch):  # noqa: F811
     import asyncio
 
-    from educrea_api.routers import ai
+    from educrea_api.services.ai import generation
 
     headers, project, user_id = account(client)
     base = f"/api/projects/{project}"
@@ -142,11 +142,11 @@ def test_a_draft_already_charged_survives_a_cancelled_second_reading(client, set
     async def cancel():
         with Session(engine) as db:
             from uuid import UUID
-            data = ai.included_request("Crea un cuestionario de sumas", True)
+            data = generation.included_request("Crea un cuestionario de sumas", True)
             data.context_paths = ["datos.js"]
-            events = ai.included_events(db, UUID(project), user_id, data, proofread=True)
+            events = generation.included_events(db, UUID(project), user_id, data, proofread=True)
             async for event in events:
-                if '"reviewing"' in event:
+                if event[1].get("stage") == "reviewing":
                     break
             waiting = asyncio.ensure_future(events.__anext__())
             await asyncio.sleep(0.05)

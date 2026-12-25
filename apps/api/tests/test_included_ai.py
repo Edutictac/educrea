@@ -75,14 +75,14 @@ def test_routing(context, expected):
 
 
 def test_router_is_replaceable_without_gateway_changes(client, settings, monkeypatch):
-    from educrea_api.routers import ai
+    from educrea_api.services.ai import generation
     headers, project, _ = account(client)
     seen = []
     class Replacement:
         def select(self, context):
             seen.append(context)
             return 'qwen'
-    monkeypatch.setattr(ai, 'get_router', lambda: Replacement())
+    monkeypatch.setattr(generation, 'get_router', lambda: Replacement())
     monkeypatch.setattr(included, 'adapter', lambda plan: Stub())
     assert client.post(f'/api/projects/{project}/ai/proposals', headers=headers, json=request_body('code')).status_code == 201
     assert seen[0].task_type == 'code'

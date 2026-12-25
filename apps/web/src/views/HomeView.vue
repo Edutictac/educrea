@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import BetaInvite from '../components/BetaInvite.vue'
 import { guideText, guideUi } from '../i18n/guideUi'
 import { locale } from '../i18n'
-import { landingMessages } from '../i18n/landing'
+import { includedNoticeFaq, landingMessages } from '../i18n/landing'
+import { includedNotice, type IncludedNotice } from '../services/includedNotice'
 import { bancExamplesUrl } from '../services/bancExamples'
 const copy = computed(() => landingMessages[locale.value])
+const notice = ref<IncludedNotice | null>(null)
+const faqs = computed(() => {
+  const extra = includedNoticeFaq(notice.value, locale.value)
+  // Right after «How do I access AI?».
+  return extra ? [...copy.value.faqs.slice(0, 3), extra, ...copy.value.faqs.slice(3)] : copy.value.faqs
+})
+onMounted(async () => { notice.value = await includedNotice() })
 const answer = ref<number | null>(null)
 const resourceIcons = ['puzzle', 'palette', 'book-open']
 const benefitIcons = ['lightbulb', 'shapes', 'history']
@@ -71,7 +79,7 @@ watch(locale, () => { answer.value = null })
     </section>
     <section id="preguntas" class="faq-section container section" aria-labelledby="faq-title">
       <div><p class="eyebrow">{{ copy.faqLabel }}</p><h2 id="faq-title">{{ copy.faqTitle }}</h2></div>
-      <div class="faq-list"><details v-for="item in copy.faqs" :key="item.q"><summary>{{ item.q }}<AppIcon name="plus" :size="20" /></summary><p>{{ item.a }}</p></details></div>
+      <div class="faq-list"><details v-for="item in faqs" :key="item.q"><summary>{{ item.q }}<AppIcon name="plus" :size="20" /></summary><p>{{ item.a }}</p></details></div>
     </section>
     <section class="closing"><div class="container"><p class="eyebrow">{{ copy.endLabel }}</p><h2>{{ copy.endTitle }}</h2><p>{{ copy.endText }}</p><RouterLink class="cta" to="/projects?nuevo=1">{{ copy.start }}<AppIcon name="chevron-right" /></RouterLink></div></section>
   </div>

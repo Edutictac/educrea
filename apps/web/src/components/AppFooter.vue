@@ -17,7 +17,7 @@ const sourceUrl = /^https?:\/\//.test(import.meta.env.VITE_SOURCE_URL ?? '') ? i
     </p>
     <div class="ett-footer__links">
       <RouterLink to="/">{{ t('footerHome') }}</RouterLink>
-      <a href="https://commons.edutictac.es/privacy.html">{{ t('footerPrivacy') }}</a>
+      <a href="https://edutictac.es/privacitat.html">{{ t('footerPrivacy') }}</a>
       <a href="https://edutictac.es/galetes.html">{{ t('footerCookies') }}</a>
       <a href="https://edutictac.es/termes.html">{{ t('footerTerms') }}</a>
       <a v-if="sourceUrl" :href="sourceUrl">{{ t('footerSource') }}</a>

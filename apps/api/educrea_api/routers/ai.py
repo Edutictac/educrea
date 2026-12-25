@@ -42,6 +42,12 @@ def included_status(user: User = Depends(current_user), db: Session = Depends(ge
     return result
 
 
+@router.get("/ai/included/notice")
+def included_notice() -> dict | None:
+    """Public: the landing page tells visitors where the included AI processes their requests."""
+    return included.notice()
+
+
 @router.get("/ai/included/history")
 def included_history(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list:
     return included.history(db, user.id)

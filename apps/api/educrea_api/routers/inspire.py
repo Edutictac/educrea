@@ -6,7 +6,7 @@ from ..db import get_db
 from ..models import Project, ProjectFile, User
 from ..schemas import ProjectOut
 from ..security import current_user, require_csrf
-from ..services import assets, inspire
+from ..services import assets, guest_workspace, inspire
 from ..services.project_info import with_kind
 from .files import validate_content
 from .projects import unique_slug
@@ -33,6 +33,7 @@ def thumbnail(identifier: str = Path(max_length=32), _user: User = Depends(curre
 def create_version(identifier: str = Path(max_length=32), user: User = Depends(require_csrf),
                    db: Session = Depends(get_db)) -> ProjectOut:
     """Editable project made from a published resource, with its attribution."""
+    guest_workspace.check_project_limit(db, user)
     title, origin, files, pictures = inspire.version(identifier)
     for content in files.values():
         validate_content(content)

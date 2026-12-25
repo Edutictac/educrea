@@ -6,10 +6,24 @@ La API almacena claves personales de Gemini, OpenRouter, Groq, OpenAI y Anthropi
 
 La CSP del origen del editor restringe scripts y conexiones al mismo origen. Monaco necesita estilos insertados dinámicamente, por lo que se permiten estilos inline en este origen. Esta excepción no se heredará por la futura vista previa, que tendrá origen y CSP propios.
 
+### Visitantes sin cuenta
+
+Cada navegador sin sesión abre un espacio de visitante. Puede tener como máximo `EDUCREA_GUEST_MAX_PROJECTS` proyectos a la vez (20 por defecto; 0 quita el límite). La cookie es su única llave: cuando caduca (7 días), nadie puede volver a abrir esos proyectos. Para borrar los abandonados:
+
+```sh
+docker compose --env-file ../.env exec api python -m educrea_api.services.guest_workspace --grace-days 30
+```
+
+Sin `--apply` solo cuenta. Con `--apply` borra, sin vuelta atrás, los visitantes cuya sesión caducó hace más de esos días y no han cambiado ningún proyecto desde entonces, con sus archivos, imágenes y audios, además de las sesiones caducadas de cualquier cuenta. No está programado: el plazo lo decide quien administra la instalación. Haz antes una copia de la base de datos. `/api/auth/guest` no limita peticiones; si hace falta, hazlo en el proxy, con margen para un centro entero detrás de una misma IP.
+
 El login y el registro aún no tienen límites de intentos; deben añadirse antes de abrir el registro público de una instalación institucional. Las copias de seguridad de PostgreSQL deben cifrarse, probarse mediante restauración y almacenarse fuera del VPS. La política concreta de retención depende del centro y debe decidirse antes del despliegue institucional.
 
 Las futuras aplicaciones de conversión y renderizado se ejecutarán en trabajadores aislados sin credenciales, acceso directo a PostgreSQL ni red por defecto. El backend comprobará permisos y parámetros antes de enviarles un trabajo; el modelo solo podrá pedir operaciones del catálogo autorizado. Se aplicarán límites de recursos y se tratarán sus salidas como contenido no confiable hasta validarlas.
 
+
+## Descargas del servidor
+
+Las fuentes por URL y las imágenes de los bancos solo se descargan de direcciones públicas. Cada redirección se vuelve a comprobar y la conexión va a la misma dirección IP que se ha validado, de modo que un DNS que cambie de respuesta no puede desviarla a la red interna.
 
 ## Cookies y almacenamiento del navegador
 

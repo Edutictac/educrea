@@ -9,11 +9,9 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import ProjectAsset, ProjectFile, User
 from ..security import require_csrf
-from ..services.ai import engine, generation, illustrations, included
-from ..services.ai.providers import registry
+from ..services.ai import engine, generation, illustrations
 from ..services.ai.providers.gemini import GeminiProvider, get_gemini_provider
 from ..services.ai.schemas import PreferredModel
-from ..services.ai.routing import TaskContext, get_router
 from ..services.projects import project_for_owner
 from .ai import shortcut_events, streaming
 
@@ -54,37 +52,10 @@ async def illustration_prompts(project_id: UUID, data: IllustrationRequest, user
                                                              ProjectFile.path == path))
         content = illustrations.readable(stored or "", path)
     prompt = illustrations.instruction(brief, data.count, content)
-
-    def finish(provider_name: str):
-        return lambda text, _usage: illustrations.parse(text, provider_name, data.count, data.style)
-    available = registry.first_free(db, user_id)
-    if generation.wants_included(db, user_id):
-        # Invited accounts: IA EduCrea writes the descriptions (as the rest of the text); if it is paused or out of
-        # quota, the teacher's own free AI takes over when there is one.
-        try:
-            chosen = get_router().select(TaskContext(task_type="planning"))
-            return await generation.answer(included.run(db, user_id, chosen, prompt, finish("educrea"),
-                                                        task_type="planning", streaming=False))
-        except HTTPException:
-            if available is None:
-                raise
-    if available is None:
-        raise HTTPException(409, "Configura una IA gratuita para que pueda describir las ilustraciones")
-    target = generation.Target(*available)
-    fallback = generation.Fallback(db, user_id)
-    while True:
-        try:
-            return await generation.answer(generation.call(db, user_id, target, provider, prompt, finish(target.provider),
-                                                           streaming=False))
-        except generation.CallFailed as failure:
-            if not fallback.can_help(failure.error, target):
-                raise HTTPException(failure.error.status_code, generation.message_of(failure.error)) from None
-            target = fallback.next(target)
-            if target is None:
-                if isinstance(failure.error, HTTPException):
-                    raise failure.error from None
-                raise HTTPException(502, "Ninguna IA gratuita ha podido describir las ilustraciones ahora. "
-                                         "Vuelve a intentarlo en unos minutos.") from None
+    return await generation.short_answer(
+        db, user_id, provider, prompt, lambda text, name: illustrations.parse(text, name, data.count, data.style),
+        missing="Configura una IA gratuita para que pueda describir las ilustraciones",
+        exhausted="Ninguna IA gratuita ha podido describir las ilustraciones ahora. Vuelve a intentarlo en unos minutos.")
 
 
 @router.post("/projects/{project_id}/ai/illustrations/place/stream")

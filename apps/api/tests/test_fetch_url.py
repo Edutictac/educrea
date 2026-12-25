@@ -1,3 +1,5 @@
+import shutil
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -28,6 +30,7 @@ def network(monkeypatch):
     return routes
 
 
+@pytest.mark.skipif(not (shutil.which("pandoc") and shutil.which("bwrap")), reason="pandoc/bwrap not installed")
 def test_url_source_is_downloaded_ingested_and_refreshable(client: TestClient, network):
     headers, base, _ = project(client)
     created = client.post(f"{base}/sources/url", headers=headers,

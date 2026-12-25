@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { locale } from '../i18n'
 import { checked } from './http'
 import { listProposals, getProposal } from './ai'
 
+beforeEach(() => { locale.value = 'es' })  // whatever the language of the machine
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('checked', () => {

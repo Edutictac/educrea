@@ -11,8 +11,8 @@ from ..models import FileVersion, Project, ProjectFile, User
 from ..models.entities import utcnow
 from ..security import current_user, require_csrf
 from ..services import history
-from .files import MAX_FILES, validate_path
-from .projects import project_for_owner
+from ..services.project_files import MAX_FILES, validate_path
+from ..services.projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}/history", tags=["history"])
 

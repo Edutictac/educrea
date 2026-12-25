@@ -8,7 +8,7 @@ from ..db import get_db
 from ..models import ProjectVideo, User
 from ..security import current_user, require_csrf
 from ..services import videos as service
-from .projects import project_for_owner
+from ..services.projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}/videos", tags=["videos"])
 

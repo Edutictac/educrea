@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from ...models import AiProposal, Project, ProjectFile, Source
 from ...models.entities import utcnow
-from ...routers.files import MAX_FILES, validate_content, validate_path
-from ...routers.projects import project_for_owner
+from ..project_files import MAX_FILES, validate_content, validate_path
+from ..projects import project_for_owner
 from .providers.gemini import free_models
 from .providers.registry import authorize, authorize_paid, free_models as provider_free_models
 from .. import assets as asset_service

@@ -9,7 +9,7 @@ from ..db import get_db
 from ..models import CapabilityCall, User
 from ..security import current_user, require_csrf
 from ..services import capabilities
-from .projects import project_for_owner
+from ..services.projects import project_for_owner
 
 router = APIRouter(tags=["capabilities"])
 

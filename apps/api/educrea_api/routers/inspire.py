@@ -8,8 +8,8 @@ from ..schemas import ProjectOut
 from ..security import current_user, require_csrf
 from ..services import assets, guest_workspace, inspire
 from ..services.project_info import with_kind
-from .files import validate_content
-from .projects import unique_slug
+from ..services.project_files import validate_content
+from ..services.projects import unique_slug
 
 router = APIRouter(prefix="/inspire", tags=["inspire"])
 CONTENT = ("datos.js", "ficha.md")

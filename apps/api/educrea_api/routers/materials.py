@@ -10,8 +10,8 @@ from ..db import get_db
 from ..models import Project, ProjectFile, User
 from ..security import current_user
 from ..services import assets, audios, cards_print, converter, fonts, materials, render, scorm, versions, worksheet
-from .files import file_for_owner
-from .projects import project_for_owner
+from ..services.project_files import file_for_owner
+from ..services.projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["materials"])
 

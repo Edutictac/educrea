@@ -1,4 +1,3 @@
-import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,30 +10,14 @@ from ..schemas import ProjectCreate, ProjectOut, ProjectUpdate
 from ..security import current_user, require_csrf
 from ..services import guest_workspace
 from ..services.project_info import rename_brief, with_kind
+from ..services.projects import project_for_owner, unique_slug
 
 router = APIRouter(prefix="/projects", tags=["projects"])
-
-
-def project_for_owner(db: Session, project_id: UUID, owner_id: UUID) -> Project:
-    project = db.scalar(select(Project).where(Project.id == project_id, Project.owner_id == owner_id))
-    if project is None:
-        raise HTTPException(404, "Proyecto no encontrado")
-    return project
 
 
 @router.get("", response_model=list[ProjectOut])
 def list_projects(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[ProjectOut]:
     return with_kind(db, db.scalars(select(Project).where(Project.owner_id == user.id).order_by(Project.updated_at.desc())))
-
-
-def unique_slug(db: Session, owner_id: UUID, title: str) -> str:
-    slug_base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60] or "proyecto"
-    slug = slug_base
-    suffix = 2
-    while db.scalar(select(Project.id).where(Project.owner_id == owner_id, Project.slug == slug)):
-        slug = f"{slug_base[:55]}-{suffix}"
-        suffix += 1
-    return slug
 
 
 @router.post("", response_model=ProjectOut, status_code=201)

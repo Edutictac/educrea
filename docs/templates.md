@@ -18,7 +18,7 @@ EduCrea ofrece varias plantillas, en castellano, catalán, valenciano e inglés,
 | Lectura por partes | interactiva | motor + `datos.js` | `sections` con «Saber más» y preguntas |
 | Infografía | HTML/SVG | `infografia.html` | el HTML, conservando su estructura |
 | Ficha imprimible | Markdown | `ficha.md` | las cuatro secciones y, si se pide, el solucionario (página aparte para el docente) |
-| Ficha de cálculo | Markdown | `ficha.md` | nada en la versión base: operaciones y soluciones las genera `services/calc.py`; la IA solo añade problemas de enunciado (opcional) y no puede tocar lo generado |
+| Ficha de cálculo | Markdown | `ficha.md` | nada en la versión base: operaciones (en línea o en columna) y soluciones las genera `services/calc.py`; la IA solo añade problemas de enunciado (opcional) y no puede tocar lo generado |
 
 ## Diseño
 
@@ -152,6 +152,25 @@ la puntuación al SCORM. El puente conserva la mejor puntuación de la sesión. 
 casillas legibles con desplazamiento en pantallas pequeñas y estilos de impresión. La impresión
 se realiza desde el HTML abierto en el navegador; no se genera un PDF de la actividad interactiva.
 No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con profesorado/Aules real.
+
+## Operaciones en columna, llevadas y resto (2026-12-25)
+
+La ficha de cálculo admite tres opciones más en el encargo, todas opcionales. Sin ellas, la misma semilla da exactamente la
+misma ficha que antes (lo comprueba una prueba con una huella de 400 fichas).
+
+| Campo | Valores | Qué hace |
+|---|---|---|
+| `calc_format` | `line` (por defecto), `column` | Escribe sumas, restas, multiplicaciones y divisiones en columna, con espacio para operar. Las combinadas siguen en línea |
+| `calc_carry` | `any` (por defecto), `with`, `without` | Sumas y restas con y sin llevadas, siempre con llevadas o sin ninguna. Con números de una cifra, las restas con llevadas son del tipo 13 − 7 |
+| `calc_remainder` | `false` (por defecto), `true` | Divisiones con resto (nunca 0); el solucionario da cociente y resto |
+
+En `ficha.md` la tabla de operaciones es la de siempre (`a) 345 + 278 = ___`) con flechas (`↓`) en la cabecera. La maqueta
+reconoce esa cabecera y dibuja cada operación en columna, con cifras alineadas aunque la ficha use la letra ligada o
+OpenDyslexic. Así siguen funcionando las versiones A/B/C y la comprobación de que la IA no toca las operaciones. Una casilla
+que el docente reescribe de otra forma se imprime tal cual. La división usa la caja española en los cuatro idiomas.
+
+**En DOCX** cada operación ocupa varias filas de una tabla sin bordes, con las cifras alineadas a la derecha: se lee y se puede
+editar, pero la división se separa con una barra (`1447 | 3`) en vez de la caja, y el espacio para operar es menor que en PDF.
 
 ## Versiones A/B/C de una ficha
 

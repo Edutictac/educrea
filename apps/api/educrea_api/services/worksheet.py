@@ -7,6 +7,7 @@ self-assessment checkboxes. Nothing here runs user code (raw HTML in the source 
 import html
 import re
 
+from .calc import COLUMN_MARK, DIVIDE
 from .materials import EXPORT_CSP, FENCE, _MD, credits_html, label_language, tidy_tables, title_of
 
 LABELS = {
@@ -90,7 +91,20 @@ td .gap{border:0;min-width:0}
 .block img{max-width:100%;max-height:70mm;height:auto;display:block;margin:2mm auto}
 .block.remember img{max-height:48mm}
 .block blockquote{margin:0 0 2mm;padding-left:4mm;border-left:2mm solid var(--rule);color:#44566a}
-.sheet+.sheet.leveled{break-before:page}.sheet-head .level{border:1.5px solid var(--brand);border-radius:99px;padding:.5mm 3.5mm;color:var(--brand);font-weight:700;font-size:10pt;white-space:nowrap}table.letters{width:auto;margin:2mm auto 3mm}table.letters td{width:8.5mm;height:8.5mm;padding:0;text-align:center;vertical-align:middle;font:600 13pt/1 "DejaVu Sans Mono",monospace;text-transform:uppercase}.sheet.answer-key{break-before:page}.sheet.answer-key .sheet-head h1{font-size:17pt}
+.sheet+.sheet.leveled{break-before:page}.sheet-head .level{border:1.5px solid var(--brand);border-radius:99px;padding:.5mm 3.5mm;color:var(--brand);font-weight:700;font-size:10pt;white-space:nowrap}table.letters{width:auto;margin:2mm auto 3mm}table.letters td{width:8.5mm;height:8.5mm;padding:0;text-align:center;vertical-align:middle;font:600 13pt/1 "DejaVu Sans Mono",monospace;text-transform:uppercase}
+.block.activities ol>li:has(table.columns){break-inside:auto;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.block li:has(table.columns)>p{break-after:avoid-page}
+table.columns{table-layout:fixed;break-inside:auto}table.columns tr{break-inside:avoid-page}
+.block table.columns td{padding:2.5mm 3mm 3.5mm}table.columns .gap{border:0;min-width:0}
+.operation{display:flex;gap:2mm;align-items:flex-start;font-variant-numeric:tabular-nums}
+.sum,.division{font:15pt/1.3 "DejaVu Sans Mono",monospace;letter-spacing:.14em;white-space:nowrap}
+.sum{margin:3mm auto 0;text-align:right}.sum>span:not(.equals){display:block}
+.sum .second{border-bottom:1.6px solid var(--ink);padding:0 0 1mm 1mm}.sum .result{height:9mm}
+.division{margin:1mm auto 0;display:grid;grid-template-columns:auto auto;align-content:start}
+.division .dividend{padding-right:1.5mm}.division .divisor{border-left:1.6px solid var(--ink);border-bottom:1.6px solid var(--ink);padding:0 5mm 1mm 1.5mm}
+.division .result{grid-column:2;border-left:0}
+.equals{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sheet.answer-key{break-before:page}.sheet.answer-key .sheet-head h1{font-size:17pt}
 .teacher-note{font-size:9pt;font-weight:700;color:#7a5a00;background:var(--warm);border:1px solid var(--warm-line);border-radius:2mm;padding:1mm 3mm;white-space:nowrap}
 .answer-key ol{margin:0 0 3mm;padding-left:7mm}.answer-key li{margin:0 0 2mm}
 .credits{font-size:8pt;color:#556;margin-top:6mm}
@@ -130,7 +144,10 @@ def _sections(source: str) -> tuple[str, list[tuple[str, str]]]:
 def tidy_answers(source: str, for_docx: bool = False) -> str:
     """Models vary how they write the blanks. Inside a numbered activity, a line of dashes is an answer line (Markdown
     would turn the sentence above into a heading), except a lone «---» after a blank line, which separates activities.
-    «- [ ]» becomes a printed box. For DOCX the answer lines are real underscores, one per paragraph."""
+    «- [ ]» becomes a printed box. For DOCX the answer lines are real underscores, one per paragraph, and the operations
+    in column take several rows."""
+    if for_docx:
+        source = _columns_for_docx(source)
     out, inside, fenced = [], False, False
     for line in source.splitlines():
         if FENCE.match(line):
@@ -231,6 +248,66 @@ def _exercises(body: str) -> str:
 LETTER_CELL = re.compile(r"<td[^>]*>([^<]*)</td>")
 
 
+# Calculation sheets in column format (services/calc.py): the header of the table is a row of marks.
+OPERATION = re.compile(r"([a-z]'*)\) (\d+) (\S) (\d+) = (\S+)")
+
+
+def _columns_for_docx(source: str) -> str:
+    """The same operations for Word, which has no such layout: each one in its own column of figures, over several rows."""
+    lines, out, position = source.splitlines(), [], 0
+    while position < len(lines):
+        marks = [cell.strip() for cell in lines[position].strip().strip("|").split("|")]
+        if not all(mark == COLUMN_MARK for mark in marks):
+            out.append(lines[position])
+            position += 1
+            continue
+        pad = lines[position][:len(lines[position]) - len(lines[position].lstrip())]
+        row = lambda cells: f"{pad}| " + " | ".join(cells) + " |"  # noqa: E731
+        out += [row(["", ""] * len(marks)), row([":---", "---:"] * len(marks))]
+        position += 2
+        while position < len(lines) and lines[position].lstrip().startswith("|"):
+            drawn = []
+            for text in lines[position].strip().strip("|").split("|"):
+                operation = OPERATION.fullmatch(text.strip())
+                if not operation:
+                    drawn.append([("", text.strip())])
+                    continue
+                letter, first, sign, second, _ = operation.groups()
+                blank = r"\_" * 6
+                drawn.append([(f"{letter})", rf"{first} \| {second}"), ("", blank), *[("", "")] * 5] if sign == DIVIDE
+                             else [(f"{letter})", first), ("", f"{sign} {second}"), ("", blank), ("", "")])
+            for level in range(max(len(cells) for cells in drawn)):
+                out.append(row([part for cells in drawn for part in (cells[level] if level < len(cells) else ("", ""))]))
+            position += 1
+    return "\n".join(out) + ("\n" if source.endswith("\n") else "")
+
+
+def _in_columns(match: re.Match) -> str:
+    """Draws «a) 345 + 278 = ___» as it is worked out on paper. The text stays in reading order for screen readers, and
+    a cell that the teacher rewrote in another way is printed as it is."""
+    head, _, body = match.group(1).partition("</thead>")
+    marks = LETTER_CELL.findall(head.replace("th>", "td>").replace("<th", "<td"))
+    if not body or not marks or any(mark.strip() != COLUMN_MARK for mark in marks):
+        return match.group(0)
+
+    def cell(found: re.Match) -> str:
+        operation = OPERATION.fullmatch(found.group(1).strip())
+        if not operation:
+            return found.group(0)
+        letter, first, sign, second, blank = operation.groups()
+        if sign == DIVIDE:  # room below the dividend: two lines per figure of the quotient
+            rows = 2 * len(str(int(first) // int(second or 1))) if int(second) else 2
+            drawn = (f'<span class="division" style="min-height:{8 + 6 * rows}mm"><span class="dividend">{first}</span>'
+                     f'<span class="equals"> {sign} </span><span class="divisor">{second}</span>'
+                     f'<span class="result"><span class="equals"> = </span>{blank}</span></span>')
+        else:
+            drawn = (f'<span class="sum"><span class="first">{first}</span><span class="second"> {sign} {second}</span>'
+                     f'<span class="result"><span class="equals"> = </span>{blank}</span></span>')
+        return f'<td><div class="operation">{letter}) {drawn}</div></td>'
+
+    return f'<table class="columns">{head.replace("<thead>", "<thead hidden>")}</thead>{LETTER_CELL.sub(cell, body)}</table>'
+
+
 def _letter_grid(match: re.Match) -> str:
     """A table of single letters (word search) prints as a square grid."""
     cells = LETTER_CELL.findall(match.group(1))
@@ -256,6 +333,7 @@ def _render(markdown: str, env: dict) -> str:
     # An all-empty header row (calculation grids) is only Markdown syntax: do not print it.
     rendered = re.sub(r"<thead>\s*<tr>(?:\s*<th[^>]*>\s*</th>)+\s*</tr>\s*</thead>", "", rendered)
     rendered = re.sub(r"<p>\s*" + LINE + r"\s*</p>", '<p><span class="line"></span></p>', rendered)
+    rendered = re.sub(r"<table>(.*?)</table>", _in_columns, rendered, flags=re.DOTALL)
     rendered = re.sub(r"<table>(.*?)</table>", _letter_grid, rendered, flags=re.DOTALL)
     return _large_pictures(rendered).replace(LINE, '<span class="line"></span>').replace(GAP, '<span class="gap"></span>')
 

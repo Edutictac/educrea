@@ -2,6 +2,10 @@
 import { locale, t } from './index'
 
 const english: Record<string, string> = {
+  'El Banco de recursos no está disponible ahora. Inténtalo más tarde': 'The Resource Bank is not available right now. Try again later',
+  'El Banco de recursos no está configurado': 'The Resource Bank is not set up',
+  'Este recurso ya no está en el Banco de recursos': 'This resource is no longer in the Resource Bank',
+  'Este recurso no se puede adaptar en EduCrea': 'This resource cannot be adapted in EduCrea',
   'IA EduCrea no está disponible ahora. Puedes utilizar tu propia API.': 'EduCrea AI is unavailable right now. You can use your own API.',
   'No tienes cuota mensual suficiente para esta generación de IA EduCrea. La cuota se renueva el 1 del próximo mes. Puedes seguir utilizando tu propia API.': 'You do not have enough monthly EduCrea AI quota for this generation. Your quota renews on the first day of next month. You can continue using your own API.',
   'No tienes cuota semanal suficiente para esta generación de IA EduCrea. La cuota se renueva el lunes. Puedes seguir utilizando tu propia API.': 'You do not have enough weekly EduCrea AI quota. Your quota renews on Monday. You can continue using your own API.',
@@ -49,6 +53,10 @@ const english: Record<string, string> = {
 
 // Valencian: the messages docents meet most (IA EduCrea, images, illustrations); others stay as sent.
 const valencian: Record<string, string> = {
+  'El Banco de recursos no está disponible ahora. Inténtalo más tarde': 'El Banc de recursos no està disponible ara. Torna-ho a provar més tard',
+  'El Banco de recursos no está configurado': 'El Banc de recursos no està configurat',
+  'Este recurso ya no está en el Banco de recursos': 'Este recurs ja no està en el Banc de recursos',
+  'Este recurso no se puede adaptar en EduCrea': 'Este recurs no es pot adaptar en EduCrea',
   'IA EduCrea no está disponible ahora. Puedes utilizar tu propia API.': 'IA EduCrea no està disponible ara. Pots utilitzar la teua pròpia API.',
   'No tienes cuota mensual suficiente para esta generación de IA EduCrea. La cuota se renueva el 1 del próximo mes. Puedes seguir utilizando tu propia API.': 'No tens prou quota mensual per a esta generació d’IA EduCrea. La quota es renova l’1 del mes que ve. Pots continuar utilitzant la teua pròpia API.',
   'No tienes cuota semanal suficiente para esta generación de IA EduCrea. La cuota se renueva el lunes. Puedes seguir utilizando tu propia API.': 'No tens prou quota setmanal per a esta generació d’IA EduCrea. La quota es renova dilluns. Pots continuar utilitzant la teua pròpia API.',

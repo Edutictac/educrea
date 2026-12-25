@@ -14,7 +14,7 @@ import { AiError, budgetStatus, changeProposal, estimatePaid, includedStatus, pr
   listContextFiles, listProposals, streamProposal,
   type AgentStep, type BudgetStatus, type IncludedStatus, type PaidEstimate, type ProviderStatuses, type ProviderName, type QuotaStatus, type Proposal } from '../services/ai'
 
-const props = defineProps<{ projectId: string; canGenerate: () => boolean; canApply: () => boolean; automatic?: boolean; sourcesVersion?: number }>()
+const props = defineProps<{ projectId: string; canGenerate: () => boolean; canApply: () => boolean; automatic?: boolean; sourcesVersion?: number; initialInstruction?: string }>()
 const emit = defineEmits<{ projectChanged: [] }>()
 const auth = useAuthStore()
 const statuses = ref<ProviderStatuses | null>(null)
@@ -38,7 +38,7 @@ const actualProvider = ref('')
 const proposals = ref<Proposal[]>([])
 const selectedId = ref<string | null>(null)
 const selected = computed(() => proposals.value.find(item => item.id === selectedId.value))
-const instruction = ref('')
+const instruction = ref(props.initialInstruction ?? '')
 const filePaths = ref<string[]>([])
 const selectedPaths = ref<string[]>([])
 const sources = ref<Source[]>([])

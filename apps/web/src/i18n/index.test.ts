@@ -30,6 +30,15 @@ describe('translation coverage', () => {
     expect(intlLocale()).toBe('ca')
     expect(t('logout')).toBe('Sortir')
   })
+  it('names panels and buttons as they appear on the screen', () => {
+    for (const language of ['es', 'ca', 'va', 'en'] as const) {
+      const text = messages[language] as Record<string, string>, labels = new Set(Object.values(text).map(label => label.replace(/'/g, '’')))
+      for (const key of ['firstVersionReady', 'worksheetReady', 'situationReady', 'teacherNext', 'convertFichaDone', 'duaApplied', 'proposalAutoApplied',
+        'illustrationsIntro', 'paidMediaWhere', 'materialFailed', 'briefImagesHint'])
+        for (const [, name] of text[key].matchAll(/[«"]([^»"]+)[»"]/g)) expect(labels, `${language}.${key}`).toContain(name.replace(/'/g, '’'))
+    }
+  })
+
   it('turns Valencian forms into Catalan, also next to accented letters', () => {
     expect(catalanise('Ací, ací i d’ací. Açò i açò.')).toBe('Aquí, aquí i d’aquí. Això i això.')
     expect(catalanise('este este (este)')).toBe('aquest aquest (aquest)')

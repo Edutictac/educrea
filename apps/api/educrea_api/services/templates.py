@@ -8,6 +8,7 @@ with textContent only, never innerHTML, and work with keyboard and screen reader
 Document templates are Markdown (ficha.md) or the editable HTML/SVG infographic, which the AI edits directly.
 """
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -17,7 +18,7 @@ from typing import Annotated, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import calc
+from . import calc, stages
 
 DATA_PATH = "datos.js"
 ENGINE_FILES = ("index.html", "style.css", "comun.js", "script.js")
@@ -291,17 +292,17 @@ class ReadingData(Base):
 
 LABELS = {
     "es": {"check": "Comprobar", "retry": "Volver a empezar", "correct": "¡Correcto!", "incorrect": "No es correcto.",
-           "unanswered": "Sin responder.", "score": "{n} de {total}", "choose": "Elige…", "up": "Subir", "down": "Bajar",
+           "unanswered": "Sin responder.", "score": "{n} de {total}", "listen": "Escuchar", "choose": "Elige…", "up": "Subir", "down": "Bajar",
            "position": "posición", "allRight": "¡Todo en orden!", "inPlace": "en su sitio.",
            "flip": "Pulsa para girar", "groups": "Grupos", "next": "Continuar", "more": "Saber más",
            "listen": "Escucha el audio", "transcript": "Transcripción o descripción del audio", "audioMissing": "Añade un audio al proyecto antes de generar la actividad.", "audioError": "No se puede reproducir el audio. Consulta la transcripción o revisa el archivo.", "true": "Verdadero", "false": "Falso", "gap": "Hueco", "wordBank": "Banco de palabras", "done": "¡Has terminado!", "blockChoice": "Elige la respuesta", "blockTrueFalse": "Verdadero o falso", "blockGap": "Completa la frase"},
     "va": {"check": "Comprovar", "retry": "Tornar a començar", "correct": "Correcte!", "incorrect": "No és correcte.",
-           "unanswered": "Sense respondre.", "score": "{n} de {total}", "choose": "Tria…", "up": "Pujar", "down": "Baixar",
+           "unanswered": "Sense respondre.", "score": "{n} de {total}", "listen": "Escolta", "choose": "Tria…", "up": "Pujar", "down": "Baixar",
            "position": "posició", "allRight": "Tot en ordre!", "inPlace": "al seu lloc.",
            "flip": "Prem per a girar", "groups": "Grups", "next": "Continuar", "more": "Saber-ne més",
            "listen": "Escolta l’àudio", "transcript": "Transcripció o descripció de l’àudio", "audioMissing": "Afig un àudio al projecte abans de generar l’activitat.", "audioError": "No es pot reproduir l’àudio. Consulta la transcripció o revisa el fitxer.", "true": "Vertader", "false": "Fals", "gap": "Buit", "wordBank": "Banc de paraules", "done": "Has acabat!", "blockChoice": "Tria la resposta", "blockTrueFalse": "Vertader o fals", "blockGap": "Completa la frase"},
     "en": {"check": "Check", "retry": "Start again", "correct": "Correct!", "incorrect": "Not correct.",
-           "unanswered": "Unanswered.", "score": "{n} of {total}", "choose": "Choose…", "up": "Move up", "down": "Move down",
+           "unanswered": "Unanswered.", "score": "{n} of {total}", "listen": "Listen", "choose": "Choose…", "up": "Move up", "down": "Move down",
            "position": "position", "allRight": "All in order!", "inPlace": "in place.",
            "flip": "Tap to flip", "groups": "Groups", "next": "Continue", "more": "Learn more",
            "listen": "Listen to the audio", "transcript": "Transcript or description of the audio", "audioMissing": "Add an audio to the project before generating the activity.", "audioError": "The audio cannot be played. Check the transcript or the file.", "true": "True", "false": "False", "gap": "Gap", "wordBank": "Word bank", "done": "You have finished!", "blockChoice": "Choose the answer", "blockTrueFalse": "True or false", "blockGap": "Complete the sentence"},
@@ -651,6 +652,43 @@ def parse_data(content: str) -> dict:
     return value
 
 
+def _questions(data: dict) -> list[dict]:
+    found = list(data.get("questions") or [])
+    for block in data.get("blocks") or []:
+        found += block.get("questions") or []
+    return found + [section["question"] for section in data.get("sections") or [] if section.get("question")]
+
+
+FIXED_ORDER = re.compile(r"anterior|above|precedent|ci-dessus|oben|\b[a-d]\) ?y ?[a-d]\)", re.IGNORECASE)
+
+
+def balance_answers(content: str) -> str:
+    """Models tend to put the right option first. When one position repeats too much, spread the answers evenly.
+
+    Balanced data is returned untouched, so later edits by the assistant do not reorder the teacher's questions."""
+    try:
+        data = parse_data(content)
+        questions = _questions(data)
+        spots = [question["answer"] for question in questions]
+        if len(spots) < 3 or max(spots.count(spot) for spot in set(spots)) <= len(spots) / 2:
+            return content
+        free: dict[int, list[int]] = {}  # positions not used yet in this round, by number of options
+        for question in questions:
+            options, answer = question["options"], question["answer"]
+            if any(FIXED_ORDER.search(option) for option in options) or not 0 <= answer < len(options):
+                continue
+            right = options.pop(answer)
+            total = len(options) + 1
+            left = free.get(total) or list(range(total))
+            seed = hashlib.sha256(question["text"].encode()).digest()[0]
+            question["answer"] = left.pop(seed % len(left))
+            free[total] = left
+            options.insert(question["answer"], right)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return content  # the schema check reports it to the teacher
+    return data_js(data)
+
+
 def validate_data(template_id: str, content: str) -> list[str]:
     """Returns human-readable problems (empty when datos.js matches the template)."""
     template = get(template_id)
@@ -684,7 +722,8 @@ def initial_files(template_id: str, brief: dict) -> dict[str, str]:
     index = index.replace("{LANG}", "ca-ES-valencia" if language == "va" else language).replace("{TITLE}", safe_title)
     common = {"title": title, "language": language,
               "accessibility": {"large_text": accessibility.get("large_text") is True,
-                                "high_contrast": accessibility.get("high_contrast") is True},
+                                "high_contrast": accessibility.get("high_contrast") is True,
+                                **({"early": True} if brief.get("level") == "infantil" else {})},
               "labels": LABELS[language]}
     if template_id == "bateria":
         mix = brief.get("mix") if isinstance(brief.get("mix"), list) else []
@@ -733,14 +772,14 @@ def instruction(template_id: str, brief: dict, base: str) -> str:
                 f"comun.js ni script.js: son el motor accesible de la plantilla. Modifica SOLO {DATA_PATH} y devuelve su "
                 "contenido completo con la forma exacta window.EDUCREA_DATA = {...}; donde {...} es JSON válido "
                 "(comillas dobles, sin comentarios ni comas finales). Conserva language, accessibility y labels tal como "
-                f"están; rellena title, instructions (consigna breve para el alumnado) y {template.guide} Escribe todo el "
-                f"texto en {language}, adecuado al nivel educativo, claro y breve. Usa imágenes solo de available_images.")
+                f"están; rellena title, instructions (consigna breve para el alumnado) y {template.guide} "
+                f"{stages.writing_rule(brief, language)} Texto adecuado al nivel educativo, claro y breve. Usa imágenes solo de available_images.")
     if template_id == "calculo":
         return calc_instruction(brief, base, language)
     if template.kind == "ficha":
         headings = ", ".join(f"«{h}»" for h in FICHA.get(brief.get("language"), FICHA["es"]))
         return (f"{base}\n\nEste proyecto es una ficha imprimible. Modifica SOLO ficha.md: conserva el título y las "
-                f"secciones de nivel 2 {headings} y rellénalas en {language}. No repitas el título ni añadas campos de nombre/fecha: la maqueta los pone. "
+                f"secciones de nivel 2 {headings} y rellénalas. {stages.writing_rule(brief, language)} No repitas el título ni añadas campos de nombre/fecha: la maqueta los pone. "
                 "«Objetivo»: una o dos frases. «Recuerda»: 2-4 viñetas breves con lo esencial. «Actividades»: lista NUMERADA "
                 f"(1. 2. 3.) {exercise_plan(brief)}; cada uno empieza con la consigna en negrita y, si hace "
                 "falta, continúa en líneas siguientes sangradas; para respuestas escritas pon una línea ____ por renglón "
@@ -748,7 +787,8 @@ def instruction(template_id: str, brief: dict, base: str) -> str:
                 "usa tablas de 2-3 columnas. Cada ejercicio debe poder hacerse con lo que hay en la ficha: si pide ordenar, escribe "
                 "todos los pasos ya redactados y DESORDENADOS, con un hueco ____ delante de cada uno; si pide unir o clasificar, "
                 "escribe todos los elementos; nunca dejes solo las líneas vacías. «Autoevaluación»: 3-4 viñetas con frases «Sé…», «Puedo…» que el alumnado marcará "
-                "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML ni emojis." + answer_key_instruction(brief)
+                "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML"
+                + (". Usa emojis para representar los objetos." if brief.get("level") == "infantil" else " ni emojis decorativos.") + answer_key_instruction(brief)
                 + multilevel_instruction(brief))
     return (f"{base}\n\nEste proyecto es una infografía: modifica infografia.html conservando su estructura (HTML con "
             "SVG en línea, iconos ya incluidos y el aviso de licencia de Lucide), sin recursos externos.")

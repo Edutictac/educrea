@@ -55,7 +55,8 @@ def _filtered(provider: str, usage: dict) -> ProviderError:
 
 # OpenRouter's free models are slow but reliable (Nemotron: 23-81 s for valid answers in the AI battery of
 # 2026-11-07), so they get more room than the default.
-TIMEOUTS = {"openrouter": 120}
+# Azure answers can reach 32,000 tokens at about 190 per second; included.run() sets the total limit.
+TIMEOUTS = {"openrouter": 120, "azure": 240}
 # Reasoning models reject `temperature` and `max_tokens`; they take `max_completion_tokens` instead.
 NO_SAMPLING = ("openai", "azure")
 

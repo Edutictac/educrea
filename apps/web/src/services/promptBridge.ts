@@ -1,3 +1,4 @@
+import { LEVEL_CODES } from './levels'
 export const MAX_INSTRUCTIONS = 20000
 export const MAX_HANDOFF_PAYLOAD = 48000
 export const PROMPT_APP_URL = 'https://pages.edutictac.es/Edutictac/edutictac-prompt/'
@@ -34,7 +35,7 @@ export function templateFromHash(hash: string): string {
 }
 
 const BRIDGE_LANGUAGES = ['es', 'ca', 'va', 'en']
-const BRIDGE_LEVELS = ['infantil', 'primaria', 'secundaria', 'otros']
+const BRIDGE_LEVELS = LEVEL_CODES
 
 export function bridgeMetaFromHash(hash: string): BridgeMeta {
   if (!hash) return { language: '', level: '' }

@@ -17,6 +17,7 @@ from ..services import sources as source_service
 from ..services.ai import quotas
 from ..services.ai import pricing
 from ..services.ai import included, videos
+from ..services.ai import proofread as proofreader
 from ..services.ai.routing import TaskContext, get_router
 from ..services.ai.credentials import encrypt_key, personal_credential
 from ..services.ai.providers.base import ProviderError
@@ -69,7 +70,17 @@ def included_request(instruction, auto_apply, source_ids=None):
         whole_sources=bool(source_ids))
 
 
-async def included_events(db, project_id, user_id, data, *, dua_target=None):
+async def second_reading(db, user_id, brief, draft, request_id) -> str:
+    """The draft as JSON, with the corrections of the second reading in its document or data file."""
+    corrections = 0
+    for change in draft.changes:
+        change.content, count = await proofreader.review(db, user_id, brief, change.path, change.content, request_id)
+        corrections += count
+    draft.summary = (draft.summary[:940] + proofreader.note(brief, corrections)).strip()
+    return draft.model_dump_json()
+
+
+async def included_events(db, project_id, user_id, data, *, dua_target=None, proofread=False):
     try:
         # Same context, structured output, ownership, proposal history and apply/undo as BYOK.
         _, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
@@ -80,13 +91,21 @@ async def included_events(db, project_id, user_id, data, *, dua_target=None):
         yield _sse("error", {"status_code": exc.status_code, "message": exc.detail, "provider": "educrea"})
         return
 
-    def finish(content, _usage):
+    def save(content):
         return engine.persist(db, project_id, user_id, "", content, {}, snapshot, selected,
             provider="educrea", source_ids=data.source_ids, passages_used=passages, dua_target=dua_target)
 
+    def finish(content, _usage):
+        return engine.parse_draft(content, "educrea") if proofread else save(content)
+    request_id = uuid4()  # both readings count as one request in the teacher's limits
+
     try:
-        async for name, value in included.run(db, user_id, chosen, prompt, finish, task_type=data.task_type):
+        async for name, value in included.run(db, user_id, chosen, prompt, finish, task_type=data.task_type,
+                                             request_id=request_id):
             if name == "result":
+                if proofread:
+                    yield _sse("status", {"stage": "reviewing", "provider": "educrea"})
+                    value = save(await second_reading(db, user_id, brief, value, request_id))
                 proposal = engine.apply_if_requested(db, project_id, value, data.auto_apply)
                 yield _sse("proposal", ProposalOut.model_validate(proposal).model_dump(mode="json"))
             else:
@@ -95,19 +114,25 @@ async def included_events(db, project_id, user_id, data, *, dua_target=None):
         yield _sse("error", {"status_code": exc.status_code, "message": exc.detail, "provider": "educrea"})
 
 
-async def included_proposal(db, project_id, user_id, data, *, dua_target=None):
+async def included_proposal(db, project_id, user_id, data, *, dua_target=None, proofread=False):
     _, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
     chosen = get_router().select(TaskContext.from_project(data.task_type, data.output_type, data.generator_type,
         dua_target or (data.context_paths[0] if len(data.context_paths) == 1 else ""),
         engine.read_brief(db, project_id)))
 
-    def finish(content, _usage):
+    def save(content):
         return engine.persist(db, project_id, user_id, "", content, {}, snapshot, selected,
             provider="educrea", source_ids=data.source_ids, passages_used=passages, dua_target=dua_target)
 
+    def finish(content, _usage):
+        return engine.parse_draft(content, "educrea") if proofread else save(content)
+    request_id = uuid4()  # both readings count as one request in the teacher's limits
+
     async for name, value in included.run(db, user_id, chosen, prompt, finish,
-                                         task_type=data.task_type, streaming=False):
+                                         task_type=data.task_type, streaming=False, request_id=request_id):
         if name == "result":
+            if proofread:
+                value = save(await second_reading(db, user_id, engine.read_brief(db, project_id), value, request_id))
             return engine.apply_if_requested(db, project_id, value, data.auto_apply)
 
 
@@ -356,7 +381,7 @@ async def generate_from_brief(project_id: UUID, choice: PreferredModel | None = 
     user_id = user.id
     instruction, source_ids = brief_request(db, project_id)
     return await generate_with_first_free(db, project_id, user_id, provider, instruction, True, source_ids=source_ids,
-                                          choice=choice)
+                                          choice=choice, proofread=True)
 
 
 @router.post("/projects/{project_id}/ai/dua", response_model=ProposalOut, status_code=201)
@@ -376,12 +401,12 @@ async def adapt_dua(project_id: UUID, data: DuaInput, user: User = Depends(requi
 async def generate_with_first_free(db: Session, project_id: UUID, user_id: UUID, provider: GeminiProvider,
                                    instruction: str, auto_apply: bool, dua_target: str | None = None,
                                    source_ids: list[UUID] | None = None,
-                                   choice: PreferredModel | None = None) -> AiProposal:
+                                   choice: PreferredModel | None = None, proofread: bool = False) -> AiProposal:
     """One generation with the AI picked in the selector (or the first confirmed free one); the backend chooses
     the context files and falls back to the next free AI if the chosen one is saturated."""
     if wants_included(db, user_id, choice):
         return await included_proposal(db, project_id, user_id,
-            included_request(instruction, auto_apply, source_ids), dua_target=dua_target)
+            included_request(instruction, auto_apply, source_ids), dua_target=dua_target, proofread=proofread)
     available = registry.preferred_free(db, user_id, choice.provider if choice else None, choice.model if choice else None)
     if available is None:
         raise HTTPException(409, "Configura un proveedor gratuito y confirma un modelo antes de generar")
@@ -588,7 +613,8 @@ async def stream_from_brief(project_id: UUID, choice: PreferredModel | None = No
     project_for_owner(db, project_id, user.id)
     instruction, source_ids = brief_request(db, project_id)
     if wants_included(db, user.id, choice):
-        return _streaming(included_events(db, project_id, user.id, included_request(instruction, True, source_ids)))
+        return _streaming(included_events(db, project_id, user.id, included_request(instruction, True, source_ids),
+                                          proofread=True))
     data, key, prompt, snapshot, selected, passages = first_free_request(db, project_id, user.id, instruction, True,
                                                                         choice, source_ids)
     return _streaming(ai_events(db, project_id, user.id, data, provider, key, prompt, snapshot, selected, passages))
@@ -771,8 +797,14 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                                  "Vuelve a intentarlo o elige otra IA.", "code": "provider_error", "provider": name})
             return
         document = section_service.join(title, preamble, parts_by_section, language)
+        corrections = 0
+        if institutional and not stopped and not data.sections:
+            yield _sse("status", {"stage": "reviewing", "provider": name})
+            document, corrections = await proofreader.review(db, user_id, {**brief, "title": title}, engine.SITUATION_PATH,
+                                                             document, document_request)
         names = ", ".join(local[s] for s in targets)
-        draft = json.dumps({"summary": f"Redactada por secciones ({written} de {len(targets)}): {names}"[:1000],
+        draft = json.dumps({"summary": f"Redactada por secciones ({written} de {len(targets)}): {names}."[:940]
+                            + proofreader.note(brief, corrections),
                             "changes": [{"path": engine.SITUATION_PATH, "content": document}],
                             "citations": citations[:40], "not_covered": not_covered[:20]}, ensure_ascii=False)
         try:

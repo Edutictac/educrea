@@ -67,3 +67,11 @@ audio { display: block; width: 100%; margin: .6rem 0; }
 .crucigrama-tablero .conflicto { color: var(--mal); outline: 2px dashed var(--mal); outline-offset: -4px; }
 .pistas-crucigrama label { display: block; margin-bottom: .5rem; }
 @media print { .sopa-tablero button { display: block; } .coordenadas { display: none; } .tablero-scroll { overflow: visible; } }
+
+/* Early years: large targets and pictures, for pupils who cannot read yet. */
+body.infantil { font-size: 1.4rem; }
+body.infantil .bloque strong, body.infantil label.opcion, .ficha-grande { font-size: 1.35em; }
+.opciones-grandes { display: flex; flex-wrap: wrap; gap: .7rem; }
+.ficha-grande { min-width: 4.2rem; min-height: 4.2rem; border-radius: 14px; border-width: 3px; }
+.ficha-grande[aria-pressed=true] { background: var(--marca); color: #fff; }
+.escuchar { margin-bottom: 1rem; }

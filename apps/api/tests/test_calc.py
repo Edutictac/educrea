@@ -48,11 +48,11 @@ def test_worksheets_already_created_come_out_exactly_the_same():
     assert digest.hexdigest() == "11c24d73ecf80557856f53a8afad18f0a11c8f492618448a7a8acde95e7cc790"
 
 
-def written_carry(op: str, a: int, b: int) -> bool:
-    """Independent of the generator: figure by figure, as on paper."""
+def written_carry(op: str, a: int, b: int) -> list[int]:
+    """Columns that carry, from the units. Independent of the generator: figure by figure, as on paper."""
     width = max(len(str(a)), len(str(b)))
     pairs = list(zip(reversed(str(a).zfill(width)), reversed(str(b).zfill(width))))
-    return any(int(x) < int(y) for x, y in pairs) if op == "sub" else any(int(x) + int(y) > 9 for x, y in pairs)
+    return [i for i, (x, y) in enumerate(pairs) if (int(x) < int(y) if op == "sub" else int(x) + int(y) > 9)]
 
 
 def test_additions_and_subtractions_with_and_without_carrying():
@@ -66,7 +66,11 @@ def test_additions_and_subtractions_with_and_without_carrying():
                     for expression, result in items:
                         assert evaluate(expression) == result
                         a, b = map(int, re.findall(r"\d+", expression))
-                        assert written_carry(op, a, b) == (carry == "with"), expression
+                        columns = written_carry(op, a, b)
+                        if carry == "with" and digits > 1:  # 33 + 75 = 108 is not enough: nothing to add it to
+                            assert any(column + 1 < digits for column in columns), expression
+                        else:
+                            assert bool(columns) == (carry == "with"), expression
 
 
 def test_divisions_with_remainder_and_their_answer_key():

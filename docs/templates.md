@@ -205,7 +205,7 @@ misma ficha que antes (lo comprueba una prueba con una huella de 400 fichas).
 | Campo | Valores | Qué hace |
 |---|---|---|
 | `calc_format` | `line` (por defecto), `column` | Escribe sumas, restas, multiplicaciones y divisiones en columna, con espacio para operar. Las combinadas siguen en línea |
-| `calc_carry` | `any` (por defecto), `with`, `without` | Sumas y restas con y sin llevadas, siempre con llevadas o sin ninguna. Con números de una cifra, las restas con llevadas son del tipo 13 − 7 |
+| `calc_carry` | `any` (por defecto), `with`, `without` | Sumas y restas con y sin llevadas, siempre con llevadas o sin ninguna. «Siempre» pide al menos una que pase a una columna con cifras: 947 + 428 sirve, 33 + 75 = 108 no. Con números de una cifra no hay otra columna, así que valen 7 + 8 y 13 − 7. «Sin llevadas» no admite ninguna, tampoco la última |
 | `calc_remainder` | `false` (por defecto), `true` | Divisiones con resto (nunca 0); el solucionario da cociente y resto |
 | `calc_multiplier` | `1` (por defecto), `2` | Cifras del número por el que se multiplica. Con 2 (34 × 27) no acaba en 0 y, en columna, hay sitio para los dos productos parciales y su suma. Con números de una cifra no cambia nada |
 

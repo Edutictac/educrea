@@ -98,12 +98,13 @@ def _number(rng: random.Random, digits: int) -> int:
     return rng.randint(2 if digits == 1 else 10 ** (digits - 1), 10 ** digits - 1)
 
 
-def carries(op: str, a: int, b: int) -> bool:
-    """Whether a + b carries, or a − b borrows, in any column."""
+def carries(op: str, a: int, b: int, into_figures: bool = False) -> bool:
+    """Whether a + b carries, or a − b borrows, in any column. With `into_figures`, only when the next column has figures
+    to add it to: 947 + 428 does, 33 + 75 = 108 just writes it down."""
     if op == "sub":  # borrowing in a − b is carrying in (a − b) + b
         a -= b
     while a or b:
-        if a % 10 + b % 10 >= 10:
+        if a % 10 + b % 10 >= 10 and (not into_figures or a >= 10 or b >= 10):
             return True
         a, b = a // 10, b // 10
     return False
@@ -178,7 +179,8 @@ def operations(brief: dict | None) -> list[tuple[str, list[tuple[str, int]]]]:
                                             chosen["calc_multiplier"])
             if carry != "any":
                 a, b = (int(number) for number in re.findall(r"\d+", expression))
-                if carries(op, a, b) != (carry == "with"):
+                # Numbers of one figure have no next column: 7 + 8 and 13 − 7 are their operations with carrying.
+                if carries(op, a, b, into_figures=carry == "with" and chosen["calc_digits"] > 1) != (carry == "with"):
                     continue
             if expression not in seen and result >= 0:
                 seen.add(expression)

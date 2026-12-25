@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { t } from '../i18n'
+import AiProgress from './AiProgress.vue'
+import { estimateWait, timeOperation, type WaitRange } from '../services/waitTime'
 import { uploadAsset } from '../services/assets'
 import { estimateImage, generateImage, imageModels, includedLeft, type GeneratedImage, type ImageEstimate, type ImageModels } from '../services/images'
 import { useAuthStore } from '../stores/auth'
@@ -55,17 +57,21 @@ async function calculate() {
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
   finally { busy.value = false }
 }
+const creating = ref<WaitRange | null | undefined>()  // undefined: nothing is being generated
 async function generate() {
   if (!estimate.value || !canGenerate.value) return
   error.value = ''; message.value = ''; busy.value = true; saved.value = false
+  creating.value = estimateWait('image') ?? null
+  const finished = timeOperation('image')
   try {
     generated.value = await generateImage(props.projectId, prompt.value.trim(), model.value, aspect.value,
       estimate.value, auth.csrf, included.value === null)
     alt.value = prompt.value.trim().slice(0, 300)
     credit.value = generated.value.suggested_credit
+    finished()
     message.value = t('imageGenerated')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false; void load() }
+  finally { busy.value = false; creating.value = undefined; void load() }
 }
 async function save() {
   if (!generated.value) return
@@ -135,6 +141,7 @@ onMounted(load)
       </div>
     </template>
 
+    <AiProgress v-if="creating !== undefined" simple :label="t('imageGenerating')" :wait="creating" />
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
 

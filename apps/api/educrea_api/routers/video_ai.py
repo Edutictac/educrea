@@ -13,7 +13,7 @@ from ..services.ai import quotas
 from ..services.ai import videos as video_service
 from ..services.ai.providers.base import ProviderError
 from ..services.ai.providers.gemini_video import GeminiVideoProvider, get_gemini_video_provider
-from .projects import project_for_owner
+from ..services.projects import project_for_owner
 
 router = APIRouter(tags=["video-ai"])
 

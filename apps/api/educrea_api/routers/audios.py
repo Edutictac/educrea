@@ -11,7 +11,7 @@ from ..db import get_db
 from ..models import ProjectAudio, User
 from ..security import current_user, require_csrf
 from ..services import audios as service
-from .projects import project_for_owner
+from ..services.projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}/audios", tags=["audios"])
 

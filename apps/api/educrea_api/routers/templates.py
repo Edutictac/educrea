@@ -12,8 +12,8 @@ from ..models import ProjectFile, User
 from ..models.entities import utcnow
 from ..security import current_user, require_csrf
 from ..services import calc, templates as service, to_ficha
-from .files import MAX_FILES, validate_content
-from .projects import project_for_owner
+from ..services.project_files import MAX_FILES, validate_content
+from ..services.projects import project_for_owner
 
 router = APIRouter(tags=["templates"])
 CALC_FIELDS = ("calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_problems")

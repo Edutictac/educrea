@@ -15,6 +15,7 @@ from ..config import get_settings
 from ..models import User, SessionToken, Project, AiProposal, AiUsage, AiBudget, CapabilityCall
 from ..models.entities import utcnow
 from ..security import COOKIE_NAME, digest
+from .projects import unique_slug
 
 
 def browser_guest(db, request: Request, *, csrf=False):
@@ -52,7 +53,6 @@ def adopt(db, guest_id, target):
     guest = db.get(User, guest_id)
     if guest is None or not guest.is_guest or target.is_guest:
         return
-    from ..routers.projects import unique_slug
     for project in db.scalars(select(Project).where(Project.owner_id == guest.id).with_for_update()):
         project.slug = unique_slug(db, target.id, project.title)
         project.owner_id = target.id

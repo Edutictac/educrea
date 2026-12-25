@@ -10,7 +10,7 @@ from ..models import ProjectAsset, User
 from ..security import current_user, require_csrf
 from ..services import assets as service
 from ..services import image_banks, pictograms
-from .projects import project_for_owner
+from ..services.projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}/assets", tags=["assets"])
 

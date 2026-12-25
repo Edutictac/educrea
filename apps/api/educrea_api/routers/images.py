@@ -13,7 +13,7 @@ from ..services.ai import images as image_service
 from ..services.ai import included, quotas
 from ..services.ai.providers.base import ProviderError
 from ..services.ai.providers.gemini_image import GeminiImageProvider, get_gemini_image_provider
-from .projects import project_for_owner
+from ..services.projects import project_for_owner
 
 router = APIRouter(tags=["images"])
 

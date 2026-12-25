@@ -1,4 +1,3 @@
-import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,34 +9,10 @@ from ..models import Project, ProjectFile, User
 from ..models.entities import utcnow
 from ..schemas import FileCreate, FileOut, FileSummary, FileUpdate
 from ..security import current_user, require_csrf
-from .projects import project_for_owner
+from ..services.project_files import MAX_FILES, file_for_owner, validate_content, validate_path
+from ..services.projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}/files", tags=["files"])
-ALLOWED_EXTENSIONS = (".html", ".css", ".js", ".json", ".md")
-MAX_FILE_BYTES = 256 * 1024
-MAX_FILES = 30
-SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-
-
-def validate_path(path: str) -> None:
-    parts = path.split("/")
-    if (len(path.encode("utf-8")) > 200 or not parts or len(parts) > 8
-            or any(part in {".", ".."} or not SEGMENT.fullmatch(part) for part in parts)
-            or not path.lower().endswith(ALLOWED_EXTENSIONS)):
-        raise HTTPException(422, "Ruta de archivo no permitida")
-
-
-def validate_content(content: str) -> None:
-    if len(content.encode("utf-8")) > MAX_FILE_BYTES:
-        raise HTTPException(413, "Archivo demasiado grande")
-
-
-def file_for_owner(db: Session, project_id: UUID, file_id: UUID, owner_id: UUID) -> ProjectFile:
-    file = db.scalar(select(ProjectFile).join(Project).where(
-        ProjectFile.id == file_id, ProjectFile.project_id == project_id, Project.owner_id == owner_id))
-    if file is None:
-        raise HTTPException(404, "Archivo no encontrado")
-    return file
 
 
 @router.get("", response_model=list[FileSummary])

@@ -120,7 +120,8 @@ class Settings(BaseSettings):
     oidc_redirect_uri: str = ""
     oidc_scopes: str = "openid email profile"
     oidc_link_by_email: bool = True
-    local_auth_enabled: bool = True
+    # Closed unless enabled on purpose: a missing variable must never open local registration.
+    local_auth_enabled: bool = False
     allow_insecure_urls: bool = False  # only for local development with http:// sources
     mcp_servers_json: str = "{}"
     ai_max_user_budget_microusd: int = 20000000

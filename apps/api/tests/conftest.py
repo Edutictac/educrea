@@ -3,6 +3,7 @@ from cryptography.fernet import Fernet
 
 os.environ["EDUCREA_DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
 os.environ["EDUCREA_COOKIE_SECURE"] = "false"
+os.environ["EDUCREA_LOCAL_AUTH_ENABLED"] = "true"  # closed by default; most tests register local accounts
 os.environ["EDUCREA_CREDENTIAL_KEYS"] = Fernet.generate_key().decode()
 os.environ["EDUCREA_GEMINI_FREE_MODELS"] = "gemini-test-free"
 os.environ["EDUCREA_OPENROUTER_FREE_MODELS"] = "test/model:free"

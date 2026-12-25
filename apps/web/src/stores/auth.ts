@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from '../services/http'
 import { t } from '../i18n'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -36,7 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function authenticate(kind: 'login' | 'register', email: string, password: string) {
     const response = await fetch(`/api/auth/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(user.value?.is_guest ? { 'X-CSRF-Token': csrf.value } : {}) },
       credentials: 'same-origin', body: JSON.stringify({ email, password }) })
-    if (!response.ok) throw apiError((await response.json()).detail ?? 'Error')
+    await checked(response)
     const data = await response.json() as { user: User; csrf_token: string }
     apply(data)
   }

@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 import type { Locale } from '../i18n'
 import type { Project } from '../stores/projects'
 
@@ -48,7 +48,7 @@ export function subjectName(subject: string, locale: Locale): string {
 
 async function call(path: string, init?: RequestInit) {
   const response = await fetch(`/api/inspire${path}`, { credentials: 'same-origin', ...init })
-  if (!response.ok) throw apiError(((await response.json().catch(() => ({}))) as { detail?: unknown }).detail)
+  await checked(response)
   return response.json()
 }
 export const listInspire = () => call('') as Promise<{ bank_url: string; items: InspireItem[] }>

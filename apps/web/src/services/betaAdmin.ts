@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 export interface BetaRequest { user_id: string; email: string; teaching_context: string; intended_use: string; requested_at: string }
 export interface BetaGuest { user_id: string; email: string; access_status: 'invited' | 'revoked' }
 export interface BetaInvitation { id: string; email: string; state: string; expires_at: string; sent_at: string | null }
@@ -14,9 +14,7 @@ async function request<T>(path: string, method = 'GET', csrf?: string, body?: ob
   const response = await fetch(`/api/admin/beta${path}`, { method, headers: {
     'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
   }, ...(body ? { body: JSON.stringify(body) } : {}) })
-  const data = await response.json()
-  if (!response.ok) throw apiError(data.detail ?? `Error ${response.status}`)
-  return data as T
+  return await (await checked(response)).json() as T
 }
 export const betaDashboard = () => request<BetaDashboard>('')
 export const changeBetaAccess = (userId: string, authorized: boolean, csrf: string) =>

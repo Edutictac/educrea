@@ -1,15 +1,7 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 export interface Capability { name: string; description: string; input_schema: Record<string, unknown>; mutates: boolean; source: string }
 export interface AuditRow { capability: string; status: 'ok' | 'error' | 'denied'; detail: string; input_bytes: number;
   output_bytes: number; duration_ms: number; created_at: string }
-
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw apiError(data.detail ?? `Error ${response.status}`)
-  }
-  return response
-}
 
 export async function listCapabilities(): Promise<Capability[]> {
   return await (await checked(await fetch('/api/capabilities'))).json() as Capability[]

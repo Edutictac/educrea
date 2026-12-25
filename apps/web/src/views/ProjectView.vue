@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apiError } from '../i18n/apiErrors'
+import { checked } from '../services/http'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import TeacherWorkspace from '../components/TeacherWorkspace.vue'
@@ -93,7 +93,7 @@ watch(mode, () => { if (tool.value === 'capabilities') tool.value = 'sources' })
 
 async function loadDetails() {
   const response = await fetch(`/api/projects/${id}`)
-  if (!response.ok) throw apiError((await response.json()).detail)
+  await checked(response)
   const project = await response.json() as { title: string; description: string }
   title.value = project.title; description.value = project.description
   savedDetails.value = JSON.stringify([title.value, description.value])

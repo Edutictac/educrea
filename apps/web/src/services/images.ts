@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 // BYOK image generation with Gemini Nano Banana. The image is returned for review and is only saved to the
 // project when the teacher accepts the preview through the normal asset library.
 import { temporaryKeyHeaders } from './temporaryKeys'
@@ -49,14 +49,6 @@ export interface GeneratedImage {
   fingerprint: string
   suggested_credit: string
   suggested_filename: string
-}
-
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw apiError(data.detail ?? `Error ${response.status}`)
-  }
-  return response
 }
 
 export async function imageModels(): Promise<ImageModels> {

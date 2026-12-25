@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 // «Ilustrar este recurso»: the text AI proposes ideas with words to look up; the teacher picks pictograms (one, or a
 // strip of several) or any image of the free banks, and only generates an image when nothing fits. Everything chosen is saved in
 // the project's library and placed by one proposal.
@@ -13,14 +13,6 @@ import { temporaryKeyHeaders } from './temporaryKeys'
 export const MAX_ILLUSTRATIONS = 10
 export type IllustrationStyle = 'plana' | 'acuarela' | 'realista' | 'colorear'
 export interface IllustrationPrompt { alt: string; prompt: string; terms?: string[] }
-
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw apiError(data.detail ?? `Error ${response.status}`)
-  }
-  return response
-}
 
 // Templates whose data has no image field; used only if the API predates the catalog's «illustrable» flag.
 const WITHOUT_IMAGES = ['sopa_letras', 'crucigrama', 'escucha']

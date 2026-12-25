@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 export interface Source { id: string; title: string; filename: string; kind: string; pages: number; chars: number;
   chunk_count: number; created_at: string; url: string | null; fetched_at: string | null }
 export interface Passage { label: string; source: string; page: number | null; heading: string; text: string }
@@ -10,14 +10,6 @@ export interface Grounding { mode: 'sources_only' | 'template'; kind?: 'activida
   target?: string; barriers?: string[]; measures?: DuaMeasure[]; principles_missing?: string[]; target_changed?: boolean;
   citations: Citation[]; verified: number; unverified: number; not_covered: string[]; sections_missing?: string[];
   supported: boolean }
-
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw apiError(data.detail ?? `Error ${response.status}`)
-  }
-  return response
-}
 
 export async function listSources(projectId: string): Promise<Source[]> {
   return await (await checked(await fetch(`/api/projects/${projectId}/sources`, { credentials: 'same-origin' }))).json() as Source[]

@@ -54,7 +54,7 @@ def asset_for_owner(db: Session, project_id: UUID, asset_id: UUID, user_id: UUID
 @router.get("", response_model=list[AssetOut])
 def list_assets(project_id: UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[ProjectAsset]:
     project_for_owner(db, project_id, user.id)
-    return service.assets_for(db, project_id)
+    return service.metadata_for(db, project_id)
 
 
 @router.post("", response_model=AssetOut, status_code=201)

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..models import Project, ProjectAudio
 
@@ -38,6 +38,12 @@ def audios_for(db: Session, project_id: UUID) -> list[ProjectAudio]:
     return list(db.scalars(select(ProjectAudio).where(ProjectAudio.project_id == project_id).order_by(ProjectAudio.path)))
 
 
+def metadata_for(db: Session, project_id: UUID) -> list[ProjectAudio]:
+    """The library without its binary contents: lists and prompts only need names, descriptions and credits."""
+    return list(db.scalars(select(ProjectAudio).options(defer(ProjectAudio.data)).where(ProjectAudio.project_id == project_id)
+                           .order_by(ProjectAudio.path)))
+
+
 def add(db: Session, project_id: UUID, filename: str, data: bytes, description: str,
         transcript: str, credit: str) -> ProjectAudio:
     if len(data) > MAX_AUDIO_BYTES:
@@ -59,7 +65,7 @@ def add(db: Session, project_id: UUID, filename: str, data: bytes, description: 
     name = re.sub(r"[^a-z0-9]+", "-", "".join(c for c in folded if not unicodedata.combining(c))).strip("-")[:80] or "audio"
     extension = EXTENSIONS[media_type]
     path = f"audios/{name}{extension}"
-    taken = {audio.path for audio in audios_for(db, project_id)}
+    taken = set(db.scalars(select(ProjectAudio.path).where(ProjectAudio.project_id == project_id)))
     number = 2
     while path in taken:
         path = f"audios/{name}-{number}{extension}"

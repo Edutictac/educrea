@@ -85,8 +85,8 @@ def prepare(db: Session, project_id: UUID, user_id: UUID,
         selected = set(request.context_paths)
         if len(selected) != len(request.context_paths) or not selected.issubset(snapshot):
             raise HTTPException(422, "Selección de archivos no válida")
-    images = asset_service.for_prompt(asset_service.assets_for(db, project_id))
-    audio_resources = audio_service.for_prompt(audio_service.audios_for(db, project_id))
+    images = asset_service.for_prompt(asset_service.metadata_for(db, project_id))
+    audio_resources = audio_service.for_prompt(audio_service.metadata_for(db, project_id))
     if brief_template(read_brief(db, project_id)) == "escucha" and not audio_resources:
         raise HTTPException(409, "Añade un audio con transcripción o descripción antes de generar la actividad")
     context = {"title": project.title, "description": project.description,
@@ -533,13 +533,13 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
         grounding = None
     if template and dua_target == template_service.DATA_PATH:
         report = template_service.check_proposal(template, draft.changes,
-                                                 audio_service.for_prompt(audio_service.audios_for(db, project_id)),
+                                                 audio_service.for_prompt(audio_service.metadata_for(db, project_id)),
                                                  brief)
         grounding["template_problems"] = report["template_problems"]
         grounding["supported"] = grounding["supported"] and report["supported"]
     elif template and not dua_target and kind != "situacion":
         report = template_service.check_proposal(template, draft.changes,
-                                                 audio_service.for_prompt(audio_service.audios_for(db, project_id)),
+                                                 audio_service.for_prompt(audio_service.metadata_for(db, project_id)),
                                                  brief)
         if grounding is None:
             grounding = report

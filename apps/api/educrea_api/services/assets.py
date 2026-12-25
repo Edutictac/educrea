@@ -14,7 +14,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..models import ProjectAsset
 
@@ -43,6 +43,12 @@ def safe_name(filename: str, media_type: str) -> str:
 
 def assets_for(db: Session, project_id: UUID) -> list[ProjectAsset]:
     return list(db.scalars(select(ProjectAsset).where(ProjectAsset.project_id == project_id).order_by(ProjectAsset.path)))
+
+
+def metadata_for(db: Session, project_id: UUID) -> list[ProjectAsset]:
+    """The library without its binary contents: lists and prompts only need names, descriptions and credits."""
+    return list(db.scalars(select(ProjectAsset).options(defer(ProjectAsset.data)).where(ProjectAsset.project_id == project_id)
+                           .order_by(ProjectAsset.path)))
 
 
 def add(db: Session, project_id: UUID, filename: str, data: bytes, alt: str, credit: str) -> ProjectAsset:

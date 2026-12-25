@@ -149,6 +149,11 @@ class ProposalChangeOut(BaseModel):
     base_version: int
 
 
+class ProposalChangeSummary(BaseModel):
+    path: str
+    base_version: int
+
+
 class ProposalOut(BaseModel):
     id: UUID
     project_id: UUID
@@ -163,6 +168,10 @@ class ProposalOut(BaseModel):
     grounding: dict | None = None
     agent_trace: list[dict] | None = None
     model_config = ConfigDict(from_attributes=True)
+
+
+class ProposalSummaryOut(ProposalOut):
+    changes: list[ProposalChangeSummary]
 
 
 

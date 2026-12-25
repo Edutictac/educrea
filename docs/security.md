@@ -38,7 +38,7 @@ de cookies de la AEPD):
   del chip de cuenta; `edutictac_teacher` caduca a las 8 horas y el resto a los 180 días.
 - `edutictac_language` (Commons, `.edutictac.es`, 1 año): idioma elegido.
 - `localStorage`: `educrea.locale` y `educrea.aiChoice*` (preferencias).
-- `sessionStorage`: `eduprompt.handoff` y `educrea.accountConnectAttempt` (traspaso y estado temporal).
+- `sessionStorage`: `eduprompt.handoff`, `eduprompt.handoff.params` y `educrea.accountConnectAttempt` (traspaso y estado temporal).
 
 No hay analítica, publicidad, perfilado ni medición de terceros. La CSP solo permite
 `commons.edutictac.es` como origen externo. Si se añade cualquier finalidad no exenta, hará falta

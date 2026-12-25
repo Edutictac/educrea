@@ -65,13 +65,13 @@ watch(() => [accountReady.value, centralAuthenticated.value, auth.ready, route.p
   if (connectionAttempted || synchronizing.value || !accountReady.value || !centralAuthenticated.value
     || !auth.ready || !auth.user?.is_guest || route.meta.public || route.path === '/login') return
   connectionAttempted = true
-  const path = route.fullPath
+  const path = route.path
   // Central student/local-teacher sessions are not EduCrea teacher identities.
   if (!await centralTeacherSession()) return
   try {
     const response = await fetch('/api/auth/config')
     const config = await response.json() as { oidc_enabled?: boolean }
-    if (response.ok && config.oidc_enabled && route.fullPath === path && auth.user?.is_guest && centralAuthenticated.value
+    if (response.ok && config.oidc_enabled && route.path === path && auth.user?.is_guest && centralAuthenticated.value
       && claimAccountConnection()) await login()
   } catch { /* Keep the working guest session and local access control. */ }
 })

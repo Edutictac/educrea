@@ -590,10 +590,15 @@ def apply(db: Session, project_id: UUID, proposal_id: UUID, user_id: UUID) -> Ai
     for change in proposal.changes:
         file = current.get(change["path"])
         if file is None:
-            db.add(ProjectFile(project_id=project_id, path=change["path"], content=change["after_content"]))
+            current[change["path"]] = file = ProjectFile(project_id=project_id, path=change["path"],
+                                                         content=change["after_content"])
+            db.add(file)
         else:
             file.content = change["after_content"]
             file.version += 1
+    db.flush()  # gives a version to the new files
+    # What «Deshacer» must find to be sure that nobody has touched the files since.
+    proposal.changes = [{**change, "applied_version": current[change["path"]].version} for change in proposal.changes]
     proposal.status = "applied"
     proposal.applied_at = utcnow()
     project.updated_at = utcnow()
@@ -713,7 +718,8 @@ def restore(db: Session, project_id: UUID, proposal_id: UUID, user_id: UUID) -> 
         select(ProjectFile).where(ProjectFile.project_id == project_id))}
     for change in proposal.changes:
         file = current.get(change["path"])
-        if file is None or file.version != change["base_version"] + 1:
+        # Proposals applied before the version was saved always got the next one.
+        if file is None or file.version != change.get("applied_version", change["base_version"] + 1):
             raise HTTPException(409, "El proyecto cambió desde la aplicación")
     for change in proposal.changes:
         file = current[change["path"]]

@@ -9,8 +9,6 @@ MAX_VERSIONS_PER_PATH = 50
 
 
 def _record(session: Session, file: ProjectFile) -> None:
-    if file.version is None:
-        file.version = 1
     session.add(FileVersion(project_id=file.project_id, path=file.path, version=file.version,
                             content=file.content or "", source=session.info.get("version_source", "manual")))
 
@@ -18,6 +16,10 @@ def _record(session: Session, file: ProjectFile) -> None:
 @event.listens_for(Session, "before_flush")
 def snapshot_files(session: Session, _context, _instances) -> None:
     changed = [obj for obj in session.new if isinstance(obj, ProjectFile)]
+    with session.no_autoflush:
+        for file in changed:
+            # A path that existed before goes on counting: its old versions stay in the history and cannot repeat.
+            file.version = max(file.version or 1, next_version(session, file.project_id, file.path))
     for obj in session.dirty:
         if isinstance(obj, ProjectFile) and attributes.get_history(obj, "content").has_changes():
             changed.append(obj)

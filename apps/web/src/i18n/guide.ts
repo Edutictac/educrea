@@ -151,6 +151,9 @@ const sections: Section[] = [
     { type: 'p', text: l('Las tarjetas de repaso y las de emparejar también se descargan como {{cardsTitle}}, listas para plastificar.',
       'Les targetes de repàs i les d’aparellar també es descarreguen com a {{cardsTitle}}, a punt per a plastificar.',
       'Revision and matching cards can also be downloaded as {{cardsTitle}}, ready to laminate.') },
+    { type: 'p', text: l('Con esas mismas parejas, {{gamesTitle}} prepara un memory, un dominó o cartones de bingo, todos distintos, para recortar. El memory necesita cuatro parejas; el dominó y el bingo, seis. Cuantas más haya, mejor.',
+      'Amb eixes mateixes parelles, {{gamesTitle}} prepara un memory, un dòmino o cartons de bingo, tots diferents, per a retallar. El memory necessita quatre parelles; el dòmino i el bingo, sis. Com més n’hi haja, millor.',
+      'With those same pairs, {{gamesTitle}} prepares a memory game, dominoes or bingo cards, all different, to cut out. Memory needs four pairs; dominoes and bingo, six. The more, the better.') },
   ] },
   { id: 'imagenes', icon: 'image', title: l('Imágenes y sonidos', 'Imatges i sons', 'Images and sounds'), blocks: [
     { type: 'steps', items: [

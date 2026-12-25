@@ -1,5 +1,6 @@
 import json
 import re
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Project, ProjectFile, User
 from ..security import current_user
-from ..services import assets, audios, cards_print, converter, fonts, materials, render, scorm, versions, worksheet
+from ..services import assets, audios, cards_print, converter, fonts, materials, paper_games, render, scorm, versions, worksheet
 from ..services.project_files import file_for_owner
 from ..services.projects import project_for_owner
 
@@ -180,23 +181,44 @@ def export_scorm(project_id: UUID, user: User = Depends(current_user), db: Sessi
     return attachment(data, "application/zip", download_name(f"{project.slug}-scorm", ".zip"))
 
 
+def pairs_activity(db: Session, project_id: UUID, user: User) -> tuple[Project, dict, str]:
+    """Project, brief and data of an activity made of pairs (review cards or matching)."""
+    project = project_for_owner(db, project_id, user.id)
+    brief = project_brief(db, project_id)
+    data = db.scalar(select(ProjectFile.content).where(ProjectFile.project_id == project_id, ProjectFile.path == "datos.js"))
+    if brief.get("template") not in cards_print.SUPPORTED or data is None:
+        raise HTTPException(422, "Las tarjetas para recortar requieren una actividad de tarjetas o de emparejar")
+    return project, brief, data
+
+
+@router.get("/export.game.{fmt}")
+def export_game(project_id: UUID, fmt: str, game: Literal["memory", "domino", "bingo"], seed: int = Query(1, ge=1, le=9999),
+                cards: int = Query(paper_games.DEFAULT_CARDS, ge=paper_games.MIN_CARDS, le=paper_games.MAX_CARDS),
+                user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    """Memory, dominoes or bingo cards made from the pairs; the same seed gives the same game."""
+    if fmt not in ("pdf", "html"):
+        raise HTTPException(404, "Formato no encontrado")
+    project, brief, data = pairs_activity(db, project_id, user)
+    try:
+        document = paper_games.document(brief["template"], data, game, seed, cards, assets.assets_for(db, project_id), fonts.from_brief(brief))
+    except paper_games.NotPossible as error:
+        raise HTTPException(422, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(422, f"Los datos de la actividad no son válidos: {error}") from error
+    name = download_name(f"{project.slug}-{game}-{seed}", f".{fmt}")
+    if fmt == "html":
+        return attachment(document, "text/html; charset=utf-8", name)
+    return attachment(render.render_pdf(document), "application/pdf", name)
+
+
 @router.get("/export.cards.{fmt}")
 def export_cards(project_id: UUID, fmt: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
     """Cards to cut out and laminate (review cards with their backs, or matching pairs), as PDF or HTML."""
     if fmt not in ("pdf", "html"):
         raise HTTPException(404, "Formato no encontrado")
-    project = project_for_owner(db, project_id, user.id)
-    files = {row.path: row.content for row in db.scalars(
-        select(ProjectFile).where(ProjectFile.project_id == project_id))}
+    project, brief, data = pairs_activity(db, project_id, user)
     try:
-        brief = json.loads(files.get("activity.json", "{}"))
-    except ValueError:
-        brief = {}
-    template = brief.get("template") if isinstance(brief, dict) else None
-    if template not in cards_print.SUPPORTED or "datos.js" not in files:
-        raise HTTPException(422, "Las tarjetas para recortar requieren una actividad de tarjetas o de emparejar")
-    try:
-        document = cards_print.document(template, files["datos.js"], assets.assets_for(db, project_id), fonts.from_brief(brief))
+        document = cards_print.document(brief["template"], data, assets.assets_for(db, project_id), fonts.from_brief(brief))
     except ValueError as error:
         raise HTTPException(422, f"Los datos de la actividad no son válidos: {error}") from error
     name = download_name(f"{project.slug}-tarjetas", f".{fmt}")

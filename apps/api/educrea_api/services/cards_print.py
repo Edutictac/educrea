@@ -73,6 +73,12 @@ def _mirror(cards: list[str]) -> list[str]:
     return out
 
 
+def page_document(title: str, language: str, classes: str, body: str, font: str, extra_style: str = "") -> str:
+    return (f'<!doctype html><html lang="{language}"><head><meta charset="utf-8">'
+            f'<meta http-equiv="Content-Security-Policy" content="{materials.EXPORT_CSP.replace("img-src data:;", "img-src data:; font-src data:;")}">'
+            f'<title>{title}</title><style>{STYLE}{extra_style}{fonts.css(fonts.choice(font))}</style></head><body class="{classes}">{body}</body></html>')
+
+
 def document(template_id: str, content: str, assets: list | None = None, font: str = "normal") -> str:
     if template_id not in SUPPORTED:
         raise ValueError("Esta actividad no tiene tarjetas para recortar")
@@ -103,6 +109,4 @@ def document(template_id: str, content: str, assets: list | None = None, font: s
     access = data.get("accessibility") or {}
     classes = " ".join(name for name, on in (("big", access.get("large_text")), ("contrast", access.get("high_contrast"))) if on)
     credits = materials.credits_html(list({asset.path: asset for asset in used}.values()), language)
-    return (f'<!doctype html><html lang="{language}"><head><meta charset="utf-8">'
-            f'<meta http-equiv="Content-Security-Policy" content="{materials.EXPORT_CSP.replace("img-src data:;", "img-src data:; font-src data:;")}">'
-            f'<title>{title}</title><style>{STYLE}{fonts.css(fonts.choice(font))}</style></head><body class="{classes}">{"".join(pages)}{credits}</body></html>')
+    return page_document(title, language, classes, "".join(pages) + credits, font)

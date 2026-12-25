@@ -68,10 +68,37 @@ class SituationWriter:
         self.annexes: dict[int, str] = {}
         self.pending_annexes: list[int] = []
         self.written = 0
+        self.done: set[str] = set()
         self.stopped = ""  # why the writing ended early
+        self.saving = False
         db.rollback()
 
     async def events(self):
+        try:
+            async with aclosing(self._write()) as events:
+                async for event in events:
+                    yield event
+        except BaseException:
+            self._keep_paid()
+            raise
+
+    def _keep_paid(self) -> None:
+        """Every section of the included AI is charged when it arrives: if the writing is cut off, what there is stays as
+        a pending proposal instead of being lost."""
+        if not self.institutional or not self.written or self.saving:
+            return
+        self.db.rollback()
+        self.stopped = self.stopped or "se ha cancelado o se ha cortado la conexión"
+        self.failed += [self.local[name] for name in self.targets
+                        if name not in self.done and self.local[name] not in self.failed]
+        if self.annexes:
+            self.parts[MATERIALS] = text_of.join_annexes(self.parts.get(MATERIALS, ""), self.annexes, self.language)
+        try:
+            self._save(self._document(), 0)
+        except HTTPException:  # the project may be gone: the reason of the cut matters more
+            self.db.rollback()
+
+    async def _write(self):
         for index, section in enumerate(self.targets, 1):
             async with aclosing(self._section(index, section)) as events:
                 async for event in events:
@@ -172,6 +199,7 @@ class SituationWriter:
                     self.failed.append(name)
                     return
             self.written += 1
+            self.done.add(section)
             yield "section", {"index": index, "total": self.total, "section": name, "chars": len(self.parts[section])}
             return
         self.failed.append(name)
@@ -246,6 +274,7 @@ class SituationWriter:
     # --- The proposal ---
 
     def _save(self, document: str, corrections: int):
+        self.saving = True
         names = ", ".join(self.local[section] for section in self.targets)
         draft = json.dumps({"summary": f"Redactada por secciones ({self.written} de {len(self.targets)}): {names}."[:940]
                             + proofreader.note(self.brief, corrections),

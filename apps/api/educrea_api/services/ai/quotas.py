@@ -7,7 +7,7 @@
 Counts are internal estimates, never provider balances.
 """
 
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -20,10 +20,17 @@ from .pricing import Price, cost
 
 RESERVED_TOKENS = 16384
 SHARED_PROVIDERS = frozenset({"ollama"})
+# Well above the longest generation (a video, 10 minutes): older reservations belong to a server that stopped.
+RESERVATION_TTL = timedelta(minutes=30)
 
 
 def _tokens(item: AiUsage) -> int:
     return item.actual_tokens if item.actual_tokens is not None else item.reserved_tokens
+
+
+def _abandoned(item: AiUsage, now: datetime) -> bool:
+    created = item.created_at.replace(tzinfo=timezone.utc) if item.created_at.tzinfo is None else item.created_at
+    return item.status == "reserved" and created < now - RESERVATION_TTL
 
 
 def reserve(db: Session, user_id: UUID, provider: str, model: str,
@@ -39,6 +46,10 @@ def reserve(db: Session, user_id: UUID, provider: str, model: str,
     today = datetime.combine(now.date(), time.min, tzinfo=timezone.utc)
     usage = list(db.scalars(select(AiUsage).where(AiUsage.mode != "included", AiUsage.created_at >= today)))
     mine = [item for item in usage if item.user_id == user_id]
+    for item in mine:
+        if _abandoned(item, now):  # it stops blocking, but what it may have spent keeps counting
+            item.status, item.actual_tokens = "expired", item.reserved_tokens
+            item.actual_cost_microusd = item.reserved_cost_microusd
     if any(item.status == "reserved" for item in mine):
         raise HTTPException(429, "Ya tienes una generación en curso")
     if provider in SHARED_PROVIDERS:

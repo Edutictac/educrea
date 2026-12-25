@@ -118,3 +118,90 @@ def test_split_and_join_keep_order_and_tolerate_translated_headings():
     assert preamble == "# T\n\nIntro" and parts["Evaluación"].startswith("A") and "### Rúbrica" in parts["Evaluación"]
     joined = section_service.join("T", preamble, parts, "es")
     assert joined.index("## Datos de la situación") < joined.index("## Evaluación") and joined.count("\n## ") == len(SITUATION_SECTIONS)
+
+
+def test_reaching_the_daily_limit_midway_keeps_what_is_written(client: TestClient, monkeypatch):
+    from educrea_api.config import get_settings
+
+    headers, base = situation(client, content="")
+    app.dependency_overrides[get_gemini_provider] = lambda: PerSection()
+    monkeypatch.setattr(get_settings(), "ai_daily_personal_requests", 3)
+    name, proposal = stream_events(client.post(f"{base}/ai/sections/stream", headers=headers, json={}))[-1]
+    assert name == "proposal" and proposal["status"] == "pending"
+    text = proposal["changes"][0]["after_content"]
+    assert text.count("Texto desarrollado de") == 3
+    assert any("Límite de seguridad diario" in problem for problem in proposal["grounding"]["template_problems"])
+    # With nothing written there is nothing to keep: a readable error instead of a broken connection.
+    name, error = stream_events(client.post(f"{base}/ai/sections/stream", headers=headers, json={}))[-1]
+    assert name == "error" and error["status_code"] == 429
+
+
+def test_cancelling_a_situation_does_not_block_the_next_generation(client: TestClient):
+    import asyncio
+
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from conftest import engine
+    from educrea_api.models import AiUsage, Project, User
+    from educrea_api.routers import ai
+    from educrea_api.services.ai.schemas import SectionsInput
+
+    headers, base = situation(client, content="")
+
+    class Slow:
+        async def stream(self, *_):
+            yield ProviderChunk(text="{")
+            await asyncio.sleep(60)
+
+    async def cancel():
+        with Session(engine) as db:
+            response = await ai.stream_sections(db.scalar(select(Project.id)), SectionsInput(), db.scalar(select(User)), db, Slow())
+            events = response.body_iterator
+            await events.__anext__()
+            await events.__anext__()
+            waiting = asyncio.ensure_future(events.__anext__())
+            await asyncio.sleep(0.05)
+            waiting.cancel()
+            try:
+                await waiting
+            except asyncio.CancelledError:
+                pass
+            await events.aclose()
+    asyncio.run(cancel())
+    with Session(engine) as db:
+        assert [row.status for row in db.scalars(select(AiUsage))] == ["failed"]
+    app.dependency_overrides[get_gemini_provider] = lambda: PerSection()
+    assert stream_events(client.post(f"{base}/ai/sections/stream", headers=headers, json={}))[-1][0] == "proposal"
+
+
+def test_a_reservation_of_a_stopped_server_expires_but_keeps_counting(client: TestClient):
+    from datetime import datetime, timedelta, timezone
+
+    import pytest
+    from fastapi import HTTPException
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from conftest import engine
+    from educrea_api.models import AiUsage, User
+    from educrea_api.services.ai import quotas
+
+    setup_user(client)
+    now = datetime.now(timezone.utc)
+    with Session(engine) as db:
+        user = db.scalar(select(User.id))
+        db.add(AiUsage(user_id=user, provider="gemini", model="m", mode="free", reserved_tokens=7, status="reserved",
+                       created_at=now))
+        db.commit()
+        with pytest.raises(HTTPException):
+            quotas.reserve(db, user, "gemini", "m")
+        old = db.scalar(select(AiUsage))
+        assert not quotas._abandoned(old, now) and quotas._abandoned(old, now + timedelta(minutes=31))
+        quotas_ttl, quotas.RESERVATION_TTL = quotas.RESERVATION_TTL, timedelta(0)
+        try:
+            quotas.reserve(db, user, "gemini", "m")
+        finally:
+            quotas.RESERVATION_TTL = quotas_ttl
+        db.refresh(old)
+        assert (old.status, old.actual_tokens) == ("expired", 7)

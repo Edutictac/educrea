@@ -1,9 +1,10 @@
+import hashlib
 import json
 import re
 
 from fastapi.testclient import TestClient
 
-from educrea_api.services import calc, templates, worksheet
+from educrea_api.services import calc, templates, versions, worksheet
 from educrea_api.services.ai.schemas import DraftChange
 from test_auth_projects import register
 
@@ -26,11 +27,76 @@ def test_every_result_is_right_and_divisions_are_exact():
 
 def test_settings_are_sanitised_and_the_count_is_shared():
     assert calc.settings({"calc_ops": ["bogus"], "calc_digits": 9, "calc_count": True}) == {
-        "calc_ops": ["add", "sub"], "calc_digits": 2, "calc_count": calc.DEFAULT_COUNT, "calc_seed": 1}
+        "calc_ops": ["add", "sub"], "calc_digits": 2, "calc_count": calc.DEFAULT_COUNT, "calc_seed": 1,
+        "calc_format": "line", "calc_carry": "any", "calc_remainder": False}
     ops = calc.operations({"calc_ops": ["add", "mul", "div"], "calc_count": 10, "calc_seed": 3})
     assert [op for op, _ in ops] == ["add", "mul", "div"] and [len(items) for _, items in ops] == [4, 3, 3]
     assert calc.operations({"calc_seed": 3}) == calc.operations({"calc_seed": 3})
     assert calc.operations({"calc_seed": 3}) != calc.operations({"calc_seed": 4})
+
+
+def test_worksheets_already_created_come_out_exactly_the_same():
+    """Text and layout of 400 sheets, fixed before the column format existed: «create again» must not change them."""
+    digest = hashlib.sha256()
+    for language in ("es", "ca", "va", "en"):
+        for digits in (1, 2, 3, 4):
+            for seed in range(25):
+                md = calc.worksheet({"title": "T", "language": language, "calc_ops": list(calc.OPS), "calc_digits": digits,
+                                     "calc_count": 40, "calc_seed": seed})
+                digest.update(md.encode())
+                digest.update(worksheet.worksheet_body("ficha.md", md, language).encode())
+    assert digest.hexdigest() == "11c24d73ecf80557856f53a8afad18f0a11c8f492618448a7a8acde95e7cc790"
+
+
+def written_carry(op: str, a: int, b: int) -> bool:
+    """Independent of the generator: figure by figure, as on paper."""
+    width = max(len(str(a)), len(str(b)))
+    pairs = list(zip(reversed(str(a).zfill(width)), reversed(str(b).zfill(width))))
+    return any(int(x) < int(y) for x, y in pairs) if op == "sub" else any(int(x) + int(y) > 9 for x, y in pairs)
+
+
+def test_additions_and_subtractions_with_and_without_carrying():
+    for digits in (1, 2, 3, 4):
+        for seed in range(15):
+            for carry in ("with", "without"):
+                sheet = calc.operations({"calc_ops": ["add", "sub"], "calc_digits": digits, "calc_count": 24, "calc_seed": seed,
+                                         "calc_carry": carry})
+                assert [len(items) for _, items in sheet] == [12, 12]
+                for op, items in sheet:
+                    for expression, result in items:
+                        assert evaluate(expression) == result
+                        a, b = map(int, re.findall(r"\d+", expression))
+                        assert written_carry(op, a, b) == (carry == "with"), expression
+
+
+def test_divisions_with_remainder_and_their_answer_key():
+    brief = {"language": "va", "calc_ops": ["div"], "calc_digits": 2, "calc_count": 20, "calc_seed": 9, "calc_remainder": True}
+    [(_, items)] = calc.operations(brief)
+    _, [key] = calc.exercises(brief, "va")
+    answers = re.findall(r"[a-z]\) (\d+), residu (\d+)", key)
+    assert len(items) == len(answers) == 20
+    for (expression, _), (quotient, remainder) in zip(items, answers):
+        dividend, divisor = map(int, expression.split(" : "))
+        assert divmod(dividend, divisor) == (int(quotient), int(remainder)) and int(remainder) > 0
+    assert "divisor × quocient + residu = dividend" in calc.worksheet(brief)
+
+
+def test_column_format_in_the_layout_in_word_and_in_the_versions():
+    brief = {"title": "C", "language": "es", "calc_ops": ["add", "div", "mixed"], "calc_count": 12, "calc_seed": 4,
+             "calc_format": "column", "calc_remainder": True}
+    md = calc.worksheet(brief)
+    body = worksheet.worksheet_body("ficha.md", md, "es")
+    assert body.count('<table class="columns">') == 2 and "<thead hidden>" in body  # mixed operations stay in a line
+    assert body.count('class="sum"') == 4 and body.count('class="division"') == 4
+    first = calc.operations(brief)[0][1][0][0]
+    assert f"a) {first} = " in re.sub(r"<[^>]+>", "", body)  # still readable in order
+    word = worksheet.tidy_answers(md, for_docx=True)
+    assert calc.COLUMN_MARK not in word and f"| + {first.split()[2]} |" in word
+    a, b = versions.make(md, 2)
+    assert calc.COLUMN_MARK in b and a != b and worksheet.worksheet_body("ficha.md", b, "es").count('class="sum"') == 4
+    edited = md.replace(f"a) {first} = ___", "a) Inventa una suma", 1)
+    assert "Inventa una suma" in worksheet.worksheet_body("ficha.md", edited, "es")
+    assert not templates.calc_untouched(md, brief) and templates.calc_untouched(edited, brief)
 
 
 def test_worksheet_layout_answer_key_and_hidden_grid_header():
@@ -61,7 +127,7 @@ def test_template_creation_and_new_operations(client: TestClient):
     headers = {"X-CSRF-Token": register(client, "calc@example.org")}
     base = f"/api/projects/{client.post('/api/projects', headers=headers, json={'title': 'C'}).json()['id']}"
     response = client.post(f"{base}/template", headers=headers, json={"template": "calculo", "brief": {
-        "title": "Taules", "language": "va", "calc_ops": ["mul"], "calc_digits": 1, "calc_count": 9,
+        "title": "Taules", "language": "va", "calc_ops": ["mul"], "calc_digits": 1, "calc_count": 9, "calc_format": "column",
         "exercise_types": ["open"]}})
     assert response.status_code == 201
     files = {item["path"]: item for item in client.get(f"{base}/files").json()}
@@ -69,7 +135,8 @@ def test_template_creation_and_new_operations(client: TestClient):
     assert brief["kind"] == "ficha" and brief["calc_ops"] == ["mul"] and isinstance(brief["calc_seed"], int)
     assert "exercise_types" not in brief and brief["answer_key"] is True
     before = client.get(f"{base}/files/{files['ficha.md']['id']}").json()["content"]
-    assert "Resol les multiplicacions" in before
+    assert "Resol les multiplicacions" in before and calc.COLUMN_MARK in before
+    assert brief["calc_format"] == "column" and brief["calc_carry"] == "any"
     same = client.post(f"{base}/calc", headers=headers).json()
     assert client.get(f"{base}/files/{same['id']}").json()["content"] == before
     new = client.post(f"{base}/calc?new=true", headers=headers).json()

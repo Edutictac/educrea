@@ -16,11 +16,12 @@ from ..services.project_files import MAX_FILES, validate_content
 from ..services.projects import project_for_owner
 
 router = APIRouter(tags=["templates"])
-CALC_FIELDS = ("calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_problems")
+CALC_FIELDS = ("calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_problems", "calc_format", "calc_carry",
+               "calc_remainder")
 
 BRIEF_FIELDS = ("title", "instructions", "language", "level", "accessibility", "area", "course", "illustrations",
                 "gap_mode", "mix", "answer_key", "exercise_types", "exercise_count", "levels",
-                "calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_problems")
+                *CALC_FIELDS)
 
 
 class ApplyTemplate(BaseModel):

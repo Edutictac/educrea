@@ -6,7 +6,7 @@ import { accountReturnPath, centralLoginUrl, localLoginUrl } from '../services/a
 import { useAuthStore } from '../stores/auth'
 
 const oidcEnabled = ref(false)
-const localEnabled = ref(true)
+const localEnabled = ref(false)
 const redirecting = ref(false)
 onMounted(async () => {
   try {
@@ -14,7 +14,7 @@ onMounted(async () => {
     oidcEnabled.value = config.oidc_enabled; localEnabled.value = config.local_auth_enabled
     // Accounts are created and managed in Authentik: with SSO only, skip this page and go straight there.
     if (config.oidc_enabled && !config.local_auth_enabled) { redirecting.value = true; window.location.replace(ssoUrl()) }
-  } catch { /* keep local form */ }
+  } catch { error.value = t('error') }
 })
 const nextPath = () => accountReturnPath(route.query.next)
 const ssoUrl = () => route.query.central === '1'
@@ -43,10 +43,10 @@ async function submit(kind: 'login' | 'register') {
     <p><RouterLink to="/projects">{{ t('exploreWithoutAccount') }}</RouterLink></p>
     <p v-if="oidcEnabled"><a class="button" :href="ssoUrl()">{{ t('ssoLogin') }}</a></p>
     <p v-if="oidcEnabled && localEnabled" class="hint">{{ t('orWithAccount') }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <form v-if="localEnabled" @submit.prevent="submit('login')">
       <label>{{ t('email') }}<input v-model="email" type="email" autocomplete="email" required /></label>
       <label>{{ t('password') }}<input v-model="password" type="password" autocomplete="current-password" minlength="12" required /></label>
-      <p v-if="error" role="alert">{{ error }}</p>
       <div class="actions"><button :disabled="pending" type="submit">{{ t('login') }}</button>
         <button :disabled="pending" type="button" class="secondary" @click="submit('register')">{{ t('register') }}</button></div>
     </form>

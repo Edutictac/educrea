@@ -9,7 +9,7 @@ from joserfc.jwk import RSAKey
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from educrea_api.config import get_settings
+from educrea_api.config import Settings, get_settings
 from educrea_api.services import oidc
 from test_auth_projects import register
 
@@ -138,6 +138,11 @@ def test_unverified_email_is_refused_and_local_auth_can_be_disabled(client: Test
     assert client.post("/api/auth/register", json={"email": "n@example.org", "password": "a-long-test-password"}).status_code == 403
     assert client.post("/api/auth/login", json={"email": "n@example.org", "password": "a-long-test-password"}).status_code == 403
     assert client.get("/api/auth/config").json()["local_auth_enabled"] is False
+
+
+def test_local_auth_is_closed_when_the_variable_is_missing(monkeypatch):
+    monkeypatch.delenv("EDUCREA_LOCAL_AUTH_ENABLED")
+    assert Settings(_env_file=None).local_auth_enabled is False
 
 
 def test_rejects_forged_signature_and_expired_token(client: TestClient, sso):

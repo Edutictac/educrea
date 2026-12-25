@@ -366,3 +366,35 @@ async def included_events(db: Session, project_id: UUID, user_id: UUID, data: Ge
                 yield "proposal", engine.apply_if_requested(db, project_id, value, data.auto_apply)
     except HTTPException as exc:
         raise GenerationError(exc.status_code, exc.detail, provider="educrea") from exc
+
+
+# --- Short answers that are not proposals ---
+
+async def short_answer(db: Session, user_id: UUID, gemini, prompt: str, parse, *, missing: str, exhausted: str):
+    """What `parse(text, provider)` reads from an answer: IA EduCrea for invited accounts and, if it is paused or out of
+    quota, the teacher's own free AIs one after another. `missing` and `exhausted` are the messages when there is no AI
+    and when none could answer. Nothing is paid here."""
+    available = registry.first_free(db, user_id)
+    if wants_included(db, user_id):
+        try:
+            return await answer(included.run(db, user_id, get_router().select(TaskContext(task_type="planning")), prompt,
+                                             lambda text, _usage: parse(text, "educrea"), task_type="planning",
+                                             streaming=False))
+        except HTTPException:
+            if available is None:
+                raise
+    if available is None:
+        raise HTTPException(409, missing)
+    target, fallback = Target(*available), Fallback(db, user_id)
+    while True:
+        try:
+            return await answer(call(db, user_id, target, gemini, prompt,
+                                     lambda text, _usage: parse(text, target.provider), streaming=False))
+        except CallFailed as failure:
+            if not fallback.can_help(failure.error, target):
+                raise HTTPException(failure.error.status_code, message_of(failure.error)) from None
+            target = fallback.next(target)
+            if target is None:
+                if isinstance(failure.error, HTTPException):
+                    raise failure.error from None
+                raise HTTPException(502, exhausted) from None

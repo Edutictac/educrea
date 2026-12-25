@@ -771,6 +771,8 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                         if alternative is not None:
                             name, model, key = alternative
                             continue
+                        if institutional and _attempt == 0 and getattr(exc, "status_code", 0) == 502:
+                            continue  # an unreadable answer is usually a one-off: do not lose the document for it
                         if institutional or (explicit and retryable):
                             if written:
                                 # Keep what is already written: it becomes a proposal pending review.

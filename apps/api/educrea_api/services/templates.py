@@ -111,10 +111,12 @@ class Statement(Illustrated):
 class Pair(Illustrated):
     left: str = Field(min_length=1, max_length=200)
     right: str = Field(min_length=1, max_length=200)
+    feedback: str = Field(default="", max_length=500)
 
 
 class Step(Illustrated):
     text: str = Field(min_length=1, max_length=300)
+    feedback: str = Field(default="", max_length=500)
 
 
 class Card(Illustrated):
@@ -125,6 +127,7 @@ class Card(Illustrated):
 class ClassItem(Illustrated):
     text: str = Field(min_length=1, max_length=200)
     group: int = Field(ge=0)
+    feedback: str = Field(default="", max_length=500)
 
 
 class ReadingQuestion(Strict):
@@ -565,13 +568,17 @@ TEMPLATES = {t.id: t for t in (
              {"es": "Relacionar cada elemento con su pareja (sin arrastrar, accesible con teclado).",
               "va": "Relacionar cada element amb la seua parella (sense arrossegar, accessible amb teclat).",
               "en": "Relate each item to its pair (no dragging, keyboard accessible)."},
-             "pairs: lista de {left, right, image y alt opcionales}. Varias parejas pueden compartir el mismo right "
+             "pairs: lista de {left, right, feedback (una frase: por qué van juntos o cómo recordarlo), image y alt "
+             "opcionales}. Varias parejas pueden compartir el mismo right "
              "(por ejemplo, instrumentos de la misma familia); escribe ese right exactamente igual en todas."),
     Template("ordenar", "interactiva", OrderData, {"es": "Ordenar una secuencia", "va": "Ordenar una seqüència", "en": "Order a sequence"},
              {"es": "Poner en orden los pasos de un proceso, una historia o una línea del tiempo.",
               "va": "Posar en ordre els passos d’un procés, una història o una línia del temps.",
               "en": "Put the steps of a process, a story or a timeline in order."},
-             "items: lista de {text, image y alt opcionales} EN EL ORDEN CORRECTO (la plantilla los desordena)."),
+             "items: lista de {text, feedback (una frase que se enseña al acertar el orden: por qué va ahí, su fecha o qué "
+             "pasa si se salta), image y alt opcionales} EN EL ORDEN CORRECTO (la plantilla los desordena). El orden debe "
+             "deducirse razonando: no pongas en text fechas, números ni palabras como «primero» o «después»; las fechas van "
+             "en feedback. Cada paso solo puede ir en un sitio: si dos se pueden intercambiar, únelos en uno."),
     Template("tarjetas", "interactiva", CardsData, {"es": "Tarjetas de repaso", "va": "Targetes de repàs", "en": "Revision cards"},
              {"es": "Tarjetas que se giran para repasar vocabulario o conceptos.",
               "va": "Targetes que es giren per a repassar vocabulari o conceptes.",
@@ -579,8 +586,8 @@ TEMPLATES = {t.id: t for t in (
              "cards: lista de {front (palabra o pregunta), back (definición o respuesta), image y alt opcionales}."),
     Template("clasificar", "interactiva", ClassifyData, {"es": "Clasificar", "va": "Classificar", "en": "Classify"},
              {"es": "Asignar cada elemento a su grupo o categoría.", "va": "Assignar cada element al seu grup o categoria.", "en": "Assign each item to its group or category."},
-             "groups: 2-6 nombres de grupo; items: lista de {text, group (índice del grupo, empieza en 0), image y alt "
-             "opcionales}. Reparte los elementos entre todos los grupos."),
+             "groups: 2-6 nombres de grupo; items: lista de {text, group (índice del grupo, empieza en 0), feedback (una frase: "
+             "el rasgo que decide el grupo), image y alt opcionales}. Reparte los elementos entre todos los grupos."),
     Template("lectura", "interactiva", ReadingData, {"es": "Lectura por partes", "va": "Lectura per parts", "en": "Reading in parts"},
              {"es": "Texto que se descubre sección a sección, con «Saber más» y preguntas de comprensión.",
               "va": "Text que es descobreix secció a secció, amb «Saber-ne més» i preguntes de comprensió.",
@@ -660,6 +667,34 @@ def _questions(data: dict) -> list[dict]:
 
 
 FIXED_ORDER = re.compile(r"anterior|above|precedent|ci-dessus|oben|\b[a-d]\) ?y ?[a-d]\)", re.IGNORECASE)
+
+
+OPEN_STRING = re.compile(r'^\s*(?:"\w+"\s*:\s*)?"(?:[^"\\]|\\.)*$')
+
+
+def repair_strings(content: str) -> str:
+    """Closes strings that a model left open at the end of a line, a slip that would leave the activity blank.
+
+    Only touches a file that cannot be read, and only when the repaired one can."""
+    try:
+        parse_data(content)
+        return content
+    except ValueError:
+        pass
+    lines = content.split("\n")
+    for index, line in enumerate(lines[:-1]):
+        if OPEN_STRING.match(line):
+            following = lines[index + 1].lstrip()
+            if following[:1] in ("}", "]"):
+                lines[index] = line.rstrip() + '"'
+            elif following[:1] == '"':
+                lines[index] = line.rstrip().removesuffix(",") + '",'
+    repaired = "\n".join(lines)
+    try:
+        parse_data(repaired)
+    except ValueError:
+        return content
+    return repaired
 
 
 def balance_answers(content: str) -> str:

@@ -107,3 +107,8 @@ def test_pictures_to_circle_or_count_are_printed_large_and_text_is_not():
     assert '<span class="pictures">🍎🍎</span>' in html and '<span class="pictures">🖍️🖍️🖍️</span>' in html
     assert '<span class="pictures">3️⃣</span>' in html and '<span class="pictures">3</span>' not in html
     assert "Contar 🍎 rojas." in html
+
+
+def test_a_real_line_break_inside_a_string_is_repaired():
+    text = '{"summary":"s","changes":[{"path":"ficha.md","content":"Una línea\nOtra\tcolumna"}]}'
+    assert "\n" in text and engine.parse_draft(text).changes[0].content == "Una línea\nOtra\tcolumna"

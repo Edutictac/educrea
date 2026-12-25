@@ -715,6 +715,26 @@ def test_provider_failure_midway_keeps_the_written_sections(client, settings, mo
         assert sorted(db.scalars(select(AiUsage.status))) == ['completed', 'completed', 'failed']
 
 
+def test_an_unreadable_section_is_written_again_instead_of_stopping(client, settings, monkeypatch):
+    headers, _, _ = account(client)
+    calls = []
+
+    class Once(SectionStub):
+        async def stream(self, *args):
+            if len(self.calls) == 2:
+                self.calls.append(1)
+                self.text = 'no es JSON'
+                async for chunk in Stub.stream(self):
+                    yield chunk
+                return
+            async for chunk in super().stream():
+                yield chunk
+    monkeypatch.setitem(globals(), 'SectionStub', lambda c, fail_from=None: Once(calls))
+    _, events = write_situation(client, headers, settings, monkeypatch)
+    assert len(calls) == 11  # nine sections, one of them twice, and the second reading
+    assert events[-1][0] == 'proposal' and events[-1][1]['status'] == 'applied'
+
+
 def test_failure_in_the_first_section_is_still_an_error(client, settings, monkeypatch):
     headers, _, _ = account(client)
     calls, events = write_situation(client, headers, settings, monkeypatch, fail_from=1)

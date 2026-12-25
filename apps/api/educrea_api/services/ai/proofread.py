@@ -22,13 +22,16 @@ INSTRUCTION = (
     "Eres corrector de una editorial educativa. Este material está a punto de llegar al aula. Búscale ERRORES REALES y "
     "corrígelos:\n"
     "1. Resuelve tú cada ejercicio, sin mirar la solución, y compárala. Rehaz cada cálculo, conversión, fecha y clasificación.\n"
-    "2. Comprueba que solo hay una respuesta válida, o que se aceptan todas las variantes correctas.\n"
+    "2. Busca respuestas dobles: pon CADA opción incorrecta en su frase o caso y pregúntate si un especialista podría darla "
+    "por buena. Si es así, añade al enunciado la pista que la descarta o cambia esa opción por otra claramente incorrecta. "
+    "En huecos, prueba también otros tiempos, sinónimos y contracciones: fija el contexto o añádelos a answers. En "
+    "actividades de ordenar, si dos pasos seguidos se pueden intercambiar, únelos en uno o deja claro cuál va antes.\n"
     "3. Comprueba que las afirmaciones, también las de las explicaciones, son ciertas para el nivel. Una simplificación "
     "habitual en ese curso no es un error.\n"
     "4. Corrige ortografía, gramática, género y palabras partidas en la lengua de cada texto.\n"
     "5. Comprueba que la consigna coincide con lo que se puede hacer y que el solucionario se corresponde con los apartados.\n"
-    "No cambies el estilo, la dificultad, los distractores plausibles ni nada que ya esté bien, y no añadas contenido. Si no "
-    "hay errores, devuelve la lista vacía.\n"
+    "No cambies el estilo, la dificultad, los distractores plausibles pero incorrectos ni nada que ya esté bien, y no añadas "
+    "contenido nuevo. Si no hay errores, devuelve la lista vacía.\n"
     "Devuelve SOLO JSON: {\"fixes\":[{\"find\":\"fragmento EXACTO del material, copiado tal cual, lo bastante largo para "
     "aparecer una sola vez\",\"replace\":\"el fragmento corregido\",\"why\":\"motivo breve\"}]}. Si una corrección afecta a "
     "varios lugares (enunciado, opciones, solución y explicación), corrígelos todos para que sigan siendo coherentes.\n"
@@ -92,6 +95,8 @@ async def review(db, user_id, brief: dict | None, path: str, content: str, reque
     """The corrected content and how many corrections it has. Never raises: the material is already usable."""
     if not brief or path not in REVIEWED or not included.get_settings().free_ai_proofread:
         return content, 0
+    if path == template_service.DATA_PATH:
+        content = template_service.repair_strings(content)
     try:
         fixes = []
         async for name, value in included.run(db, user_id, get_router().select(TaskContext(task_type="planning")),

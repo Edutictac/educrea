@@ -7,7 +7,7 @@
   var list = h('ol', { class: 'lista' })
   var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
   function text(i) { return typeof items[i] === 'string' ? items[i] : items[i].text }
-  function render(focus) {
+  function render(focus, solved) {
     list.textContent = ''
     order.forEach(function (item, position) {
       var up = h('button', { type: 'button', text: '↑ ' + E.label('up', 'Subir'), 'aria-label': E.label('up', 'Subir') + ': ' + text(item), disabled: position === 0,
@@ -15,7 +15,8 @@
       var down = h('button', { type: 'button', text: '↓ ' + E.label('down', 'Bajar'), 'aria-label': E.label('down', 'Bajar') + ': ' + text(item), disabled: position === order.length - 1,
         onclick: function () { move(position, 1) } })
       list.append(h('li', { class: 'bloque' }, h('div', { class: 'fila' }, h('span', {}, E.image(items[item]), h('strong', { text: (position + 1) + '. ' + text(item) })),
-        h('span', { class: 'acciones' }, up, down))))
+        h('span', { class: 'acciones' }, up, down)),
+        solved && items[item].feedback ? h('p', { class: 'bien', text: items[item].feedback }) : null))
       if (focus && focus.item === item) setTimeout(function () { (focus.up && !up.disabled ? up : down.disabled ? up : down).focus() })
     })
   }
@@ -31,6 +32,7 @@
     var right = order.filter(function (item, position) { return item === position }).length
     result.className = 'resultado ' + (right === order.length ? 'bien' : 'mal')
     result.textContent = right === order.length ? E.label('allRight', '¡Todo en orden!') : E.score(right, order.length) + ' ' + E.label('inPlace', 'en su sitio.')
+    render(null, right === order.length) // the reasons, only when they no longer give the order away
     E.say(result.textContent)
     E.report(right, order.length)
   }

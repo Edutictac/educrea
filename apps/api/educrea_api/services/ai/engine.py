@@ -448,8 +448,10 @@ def _json_candidates(text: str) -> list[str]:
         if start >= 0:
             # Some models close the object twice or add a second one: the first complete object is the answer.
             try:
-                _, length = json.JSONDecoder().raw_decode(item[start:])
+                value, length = json.JSONDecoder(strict=False).raw_decode(item[start:])
                 candidates.append(item[start:start + length])
+                # A real line break inside a string is not valid JSON, but its meaning is clear: write it escaped.
+                candidates.append(json.dumps(value, ensure_ascii=False))
             except (ValueError, RecursionError):
                 pass
     return list(dict.fromkeys(candidates))
@@ -497,7 +499,7 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
     template = brief_template(read_brief(db, project_id))
     for change in draft.changes:
         if template and change.path == template_service.DATA_PATH:
-            change.content = template_service.balance_answers(change.content)
+            change.content = template_service.balance_answers(template_service.repair_strings(change.content))
         validate_path(change.path)
         validate_content(change.content)
         if change.path in paths:

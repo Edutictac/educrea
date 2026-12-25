@@ -171,6 +171,10 @@ el docente.
   las instrucciones). Textos y ejercicios van en esa lengua; la consigna, en el idioma del encargo solo en niveles iniciales.
 - **Infantil:** «Emparejar» y «Clasificar» muestran botones grandes en vez de desplegables, y la consigna se puede escuchar
   si el dispositivo tiene instalada una voz del idioma (no se envía texto a ningún servicio).
+- **Explicaciones:** «Emparejar», «Clasificar» y «Ordenar» admiten `feedback` opcional en cada elemento. Se enseña después de
+  contestar; en «Ordenar», solo al acertar toda la secuencia, porque puede contener la fecha.
+- **Datos ilegibles:** `repair_strings` cierra las comillas que el modelo deja abiertas al final de una línea, y solo si así el
+  archivo se puede leer. Una sección de situación que llega ilegible se pide otra vez antes de detener el documento.
 - **Posición de la respuesta correcta:** si más de la mitad cae en el mismo lugar, `balance_answers` la reparte.
 - **Currículo:** sin fuentes, una situación de aprendizaje no cita códigos ni decretos y avisa de que hay que contrastarla.
   Para citar el currículo oficial, súbelo como fuente.
@@ -190,7 +194,8 @@ ni la adaptación DUA.
 ### Batería de calidad
 
 `scripts/quality/run.py ETIQUETA [casos]` genera los encargos ficticios de `cases.json` contra una instalación **local** y
-`judge.py ETIQUETA` los puntúa con un modelo. Consume cuota. La nota sirve para comparar versiones, no para certificar un
+`judge.py ETIQUETA` los puntúa con un modelo. Consume cuota. Son 50 casos: los que empiezan por `n-` y `h-` se añadieron
+después para comprobar que las reglas no solo servían para los primeros 20. Si ajustas algo, prueba también con casos nuevos. La nota sirve para comparar versiones, no para certificar un
 material: varía entre ejecuciones y no ve problemas de uso. Hay que leer también los resultados.
 
 ## Guía para docentes (`/guia`)

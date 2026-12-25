@@ -24,10 +24,10 @@ def test_every_supported_template_becomes_a_worksheet_with_answer_key(template_i
     assert to_ficha.ficha_from_data(template_id, sample(template_id)) == out  # deterministic
 
 
-def test_conversion_is_localised_and_rejects_puzzles_and_bad_data():
+def test_conversion_is_localised_and_rejects_documents_and_bad_data():
     assert "## Answer key" in to_ficha.ficha_from_data("cuestionario", sample("cuestionario", "en"))
     with pytest.raises(to_ficha.Unsupported):
-        to_ficha.ficha_from_data("crucigrama", sample("crucigrama"))
+        to_ficha.ficha_from_data("infografia", sample("cuestionario"))
     with pytest.raises(ValueError):
         to_ficha.ficha_from_data("cuestionario", "window.EDUCREA_DATA = {};")
 
@@ -63,9 +63,9 @@ def test_convert_endpoint_writes_ficha_md_and_keeps_the_activity(client: TestCli
     assert client.post(f"{base}/convert/ficha", headers=other).status_code == 404
 
 
-def test_convert_endpoint_refuses_documents_and_puzzles(client: TestClient):
+def test_convert_endpoint_refuses_documents(client: TestClient):
     headers = {"X-CSRF-Token": register(client, "refuse@example.org")}
-    for template_id in ("ficha", "crucigrama"):
+    for template_id in ("ficha", "calculo"):
         base = f"/api/projects/{client.post('/api/projects', headers=headers, json={'title': 'R'}).json()['id']}"
         client.post(f"{base}/template", headers=headers, json={"template": template_id, "brief": {"title": "R"}})
         assert client.post(f"{base}/convert/ficha", headers=headers).status_code == 409

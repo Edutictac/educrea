@@ -50,6 +50,8 @@ def strip_answer_key(source: str) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 STYLE = """
+.pictures { font-size: 2.1em; line-height: 1.5; letter-spacing: .15em; }
+.block tr:has(.pictures) td:empty { width: 50%; }
 :root{--ink:#15232f;--brand:#126382;--brand-soft:#e6f1f5;--warm:#fff6dc;--warm-line:#e0b83a;--rule:#9aa9b3}
 *{box-sizing:border-box}
 html{background:#e9eef1}
@@ -237,6 +239,15 @@ def _letter_grid(match: re.Match) -> str:
     return match.group(0)
 
 
+# A paragraph, item or cell with nothing but pictures is something to circle, count or join: print it large.
+_PICTURE = "[\U0001F000-\U0001FAFF\u2190-\u21FF\u2300-\u27BF\u2B00-\u2BFF]|[0-9#*]\uFE0F?\u20E3"
+_PICTURES = re.compile(rf"(<(?:p|li|td)\b[^>]*>)\s*((?:(?:{_PICTURE})[\uFE0F\u200D\U0001F3FB-\U0001F3FF]*\s*)+)(?=</(?:p|li|td)>)")
+
+
+def _large_pictures(rendered: str) -> str:
+    return _PICTURES.sub(lambda match: f'{match.group(1)}<span class="pictures">{match.group(2).strip()}</span>', rendered)
+
+
 def _render(markdown: str, env: dict) -> str:
     # Blanks become real lines, not emphasis or rules: a full line when alone, a short gap inside a sentence or a cell.
     markdown = re.sub(r"^([ \t]*)_{3,}[ \t]*$", lambda match: match.group(1) + LINE, tidy_tables(markdown), flags=re.MULTILINE)
@@ -246,7 +257,7 @@ def _render(markdown: str, env: dict) -> str:
     rendered = re.sub(r"<thead>\s*<tr>(?:\s*<th[^>]*>\s*</th>)+\s*</tr>\s*</thead>", "", rendered)
     rendered = re.sub(r"<p>\s*" + LINE + r"\s*</p>", '<p><span class="line"></span></p>', rendered)
     rendered = re.sub(r"<table>(.*?)</table>", _letter_grid, rendered, flags=re.DOTALL)
-    return rendered.replace(LINE, '<span class="line"></span>').replace(GAP, '<span class="gap"></span>')
+    return _large_pictures(rendered).replace(LINE, '<span class="line"></span>').replace(GAP, '<span class="gap"></span>')
 
 
 # Worksheets may embed their own font (school joined handwriting, dyslexia): allow data: fonts and nothing else.

@@ -403,6 +403,19 @@ def test_engines_respond_to_interaction(template_id, actions, expected):
 
 
 @pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
+def test_early_years_match_is_solved_with_large_buttons():
+    files = service.initial_files("emparejar", {"title": "Prueba", "language": "es", "level": "infantil"})
+    solve = """
+      var w = {'Perro': 'Ladra', 'Gato': 'Maúlla', 'Vaca': 'Ladra'};
+      document.querySelectorAll('li.bloque').forEach(function (li) {
+        var wanted = w[li.querySelector('strong').textContent];
+        Array.from(li.querySelectorAll('.ficha-grande')).filter(function (b) { return b.textContent === wanted })[0].click() });
+      document.querySelector('button.principal').click()"""
+    dom = run_in_browser(inline(files).replace("</body>", f"<script>{solve}</script></body>"))
+    assert "2 de 3" in dom and 'class="infantil"' in dom and 'aria-pressed="true"' in dom and 'hidden=""' in dom
+
+
+@pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
 def test_ordering_engine_checks_the_order():
     files = service.initial_files("ordenar", {"title": "Prueba", "language": "va"})
     # Sort by moving each step to its place with the real buttons, then check.

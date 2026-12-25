@@ -14,7 +14,7 @@
     var mark = h('span', { 'aria-live': 'polite' })
     rows.push({ select: select, mark: mark, answer: pair.right })
     list.append(h('li', { class: 'bloque' }, h('div', { class: 'fila' },
-      h('label', { for: id }, E.image(pair), h('strong', { text: pair.left })), select), mark))
+      h('label', { for: id }, E.image(pair), h('strong', { text: pair.left })), E.choices(select, pair.left)), mark))
   })
   var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
   function check() {
@@ -29,6 +29,7 @@
     E.say(result.textContent)
     E.report(right, rows.length)
   }
-  function retry() { rows.forEach(function (row) { row.select.value = ''; row.mark.textContent = '' }); result.textContent = ''; if (rows[0]) rows[0].select.focus() }
+  function retry() { rows.forEach(function (row) { row.select.value = ''; if (row.select.repaint) row.select.repaint(); row.mark.textContent = '' }); result.textContent = ''
+    var first = E.app.querySelector('.ficha-grande') || (rows[0] && rows[0].select); if (first) first.focus() }
   E.app.append(list, h('div', { class: 'acciones' }, E.button(E.label('check', 'Comprobar'), check, true), E.button(E.label('retry', 'Volver a empezar'), retry)), result)
 })()

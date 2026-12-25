@@ -16,16 +16,17 @@ onBeforeUnmount(() => clearInterval(timer))
 const seconds = computed(() => Math.floor((now.value - started) / 1000))
 const elapsed = computed(() => `${Math.floor(seconds.value / 60)}:${String(seconds.value % 60).padStart(2, '0')}`)
 
-const order: AiStage[] = ['preparing', 'consulting', 'thinking', 'writing']
+const order: AiStage[] = ['preparing', 'consulting', 'thinking', 'writing', 'reviewing']
 const steps = computed(() => {
   const current = order.indexOf(props.stage ?? 'preparing')
-  return order.filter(step => step !== 'consulting' || props.stage === 'consulting')
+  return order.filter(step => (step !== 'consulting' && step !== 'reviewing') || props.stage === step)
     .map(step => ({ step, state: order.indexOf(step) < current ? 'done' : order.indexOf(step) === current ? 'current' : 'todo' }))
 })
 function text(step: AiStage): string {
   if (step === 'preparing') return props.passages ? `${t('progressPreparing')} (${props.passages} ${t('fragments')})` : t('progressPreparing')
   if (step === 'consulting') return t('progressConsulting')
   if (step === 'thinking') return props.ai ? `${t('progressThinking')} · ${props.ai}` : t('progressThinking')
+  if (step === 'reviewing') return t('progressReviewing')
   return props.chars ? `${t('progressWriting')} · ${props.chars.toLocaleString(intlLocale())} ${t('characters')}` : t('progressWriting')
 }
 // Announce stage changes once (the clock is hidden from screen readers so they are not flooded).

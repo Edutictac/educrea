@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { locale, t, type Locale } from '../i18n'
+import { LEVELS } from '../services/levels'
 import {
   MAX_INSTRUCTIONS,
   PROMPT_APP_URL,
@@ -136,9 +137,7 @@ async function create() {
             <option value="es">{{ t('languageSpanish') }}</option><option value="ca">{{ t('languageCatalan') }}</option><option value="va">{{ t('languageValencian') }}</option><option value="en">{{ t('languageEnglish') }}</option>
           </select></label>
           <label>{{ t('educationLevel') }}<select v-model="level">
-            <option value="infantil">{{ t('earlyYears') }}</option><option value="primaria">{{ t('primary') }}</option>
-            <option value="secundaria">{{ t('secondary') }}</option><option value="otros">{{ t('other') }}</option>
-          </select></label>
+            <option v-for="item in LEVELS" :key="item.value" :value="item.value">{{ t(item.label) }}</option></select></label>
           <div class="actions full"><button type="submit" :disabled="!canCreate">{{ busy ? t('creating') : t('createAndOpen') }}</button>
             <span class="hint">{{ t('promptBridgeAiHint') }}</span></div>
           <p v-if="error" role="alert" class="full">{{ error }}</p>

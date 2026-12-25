@@ -4,7 +4,7 @@ No personal credential access, provider conversation IDs, prompts or answers in 
 Money is integer micro-USD; all ceilings use integer arithmetic, never binary floats.
 """
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
 import logging
@@ -88,6 +88,40 @@ class Route:
     price: Price
     key: str = field(repr=False)
     free: bool = False
+    reasoning_effort: str | None = None  # None: the configured one
+    max_output_tokens: int | None = None  # set per request by run(), from what the reservation could afford
+
+
+# With much reasoning a few answers never arrive: the model thinks until the time or the output room runs out. Those are
+# asked again once with little reasoning, early enough for the teacher not to be left waiting.
+SLOW_EFFORTS = ("medium", "high")
+FIRST_ATTEMPT_SECONDS = 150
+
+# A generation never gets less room than this because of the remaining quota: it is refused instead.
+MIN_OUTPUT_TOKENS = 4096
+
+
+def affordable_output(maximum_input, price, spare_credits, spare_microusd):
+    """Output room for one request: the configured limit, or less when the remaining quota or budget is short.
+
+    Reserving the whole limit would block a teacher whose remaining quota covers the real cost many times over."""
+    s = get_settings()
+    most, least = s.free_ai_max_output_tokens, min(MIN_OUTPUT_TOKENS, s.free_ai_max_output_tokens)
+
+    amount = cost(maximum_input, most, price)
+    if amount and amount > spare_microusd:
+        return least  # the budget is shared: do not let one request reserve all that is left
+
+    def fits(output):
+        return credits(cost(maximum_input, output, price), s.free_ai_credits_per_usd,
+                       s.free_ai_min_credits_per_request) <= spare_credits
+    if fits(most):
+        return most
+    low, high = least, most  # the caller's checks refuse the request when not even the minimum fits
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if fits(middle) else (low, middle)
+    return low
 
 
 def route(provider):
@@ -145,14 +179,14 @@ def adapter(plan):
     if plan.provider == "gemini":
         return GeminiProvider()
     if plan.provider == "azure":
-        effort = get_settings().azure_reasoning_effort
+        effort = get_settings().azure_reasoning_effort if plan.reasoning_effort is None else plan.reasoning_effort
         extra = {"reasoning_effort": effort} if effort else {}
     elif plan.provider == "qwen":
         extra = {"enable_thinking": False}
     else:
         extra = {"thinking": {"type": "disabled"}}
     return CompatibleProvider(plan.provider, endpoint=plan.endpoint,
-                              max_output_tokens=get_settings().free_ai_max_output_tokens, extra_payload=extra)
+                              max_output_tokens=plan.max_output_tokens or get_settings().free_ai_max_output_tokens, extra_payload=extra)
 
 
 def resolve(selected):
@@ -228,14 +262,16 @@ def threshold_alerts(db, key, spent, limit):
             logger.warning("included_ai_budget_threshold period=%s threshold=%s", key, threshold)
 
 
+def input_ceiling(prompt):
+    """Conservative upper bound: at most one input token per UTF-8 byte, plus framing."""
+    return len(prompt.encode()) + 1024
+
+
 def reserve(db, user_id, plan, prompt, task_type="unknown", request_id=None):
     s = get_settings()
-    # Conservative upper bound: at most one input token per UTF-8 byte, plus framing.
-    maximum_input = len(prompt.encode()) + 1024
+    maximum_input = input_ceiling(prompt)
     if maximum_input > s.free_ai_max_input_tokens:
         raise HTTPException(413, "El contenido supera el límite por petición de IA EduCrea.")
-    maximum_cost = cost(maximum_input, s.free_ai_max_output_tokens, plan.price)
-    maximum_credits = credits(maximum_cost, s.free_ai_credits_per_usd, s.free_ai_min_credits_per_request)
     now = now_utc()
     key, start, _ = period(now)
     lock(db)
@@ -248,7 +284,16 @@ def reserve(db, user_id, plan, prompt, task_type="unknown", request_id=None):
         expire(db, now)
         quota_period, quota_start, quota_end, quota_limit = quota_window(now)
         mine = quota_rows(db, user_id, quota_start, quota_end)
-        if sum(map(ledger_credits, mine)) + maximum_credits > quota_limit:
+        spare_credits = quota_limit - sum(map(ledger_credits, mine))
+        spare = [micro_usd(limit) - sum(map(ledger_cost, totals(db, begin))) for begin, limit in (
+            (now.replace(hour=0, minute=0, second=0, microsecond=0), s.free_ai_global_daily_budget_usd),
+            (start, s.free_ai_global_monthly_budget_usd))]
+        if plan.provider == "azure":
+            spare.append(micro_usd(s.azure_total_budget_usd) - azure_spent(db))
+        maximum_output = affordable_output(maximum_input, plan.price, spare_credits, min(spare))
+        maximum_cost = cost(maximum_input, maximum_output, plan.price)
+        maximum_credits = credits(maximum_cost, s.free_ai_credits_per_usd, s.free_ai_min_credits_per_request)
+        if maximum_credits > spare_credits:
             message = ("No tienes cuota semanal suficiente para esta generación de IA EduCrea. "
                        "La cuota se renueva el lunes. Puedes seguir utilizando tu propia API.")
             raise HTTPException(429, message if quota_period == "weekly" else EXHAUSTED)
@@ -285,7 +330,7 @@ def reserve(db, user_id, plan, prompt, task_type="unknown", request_id=None):
         entry = AiUsage(user_id=user_id, provider=plan.provider, model=plan.model, mode="included",
             request_id=request_id, period_key=key, reserved_credits=maximum_credits,
             credits_per_usd=s.free_ai_credits_per_usd, minimum_credits=s.free_ai_min_credits_per_request,
-            task_type=task_type, reserved_tokens=maximum_input + s.free_ai_max_output_tokens,
+            task_type=task_type, reserved_tokens=maximum_input + maximum_output,
             reserved_cost_microusd=maximum_cost, input_rate_microusd=plan.price.input_rate,
             output_rate_microusd=plan.price.output_rate, status="reserved", created_at=now)
         db.add(entry)
@@ -421,6 +466,9 @@ async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", str
     request_id = request_id or uuid4()
     chosen = resolve(selected)
     names = [chosen.provider]
+    retry_effort = "low" if chosen.provider == "azure" and get_settings().azure_reasoning_effort in SLOW_EFFORTS else None
+    if retry_effort:
+        names.append("azure")
     if chosen.provider == "deepseek" and get_settings().free_ai_deepseek_fallback_to_qwen:
         try:
             route("qwen")
@@ -433,13 +481,22 @@ async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", str
             names.append("gemini")
         except HTTPException:
             pass
+    exhausted = False  # the previous attempt ran out of time or output room
     for index, name in enumerate(names):
+        again = retry_effort is not None and index == 1
+        if again and not exhausted:
+            continue
         try:
             plan = route(name)
+            if again:
+                plan = replace(plan, reasoning_effort=retry_effort)
             reservation = reserve(db, user_id, plan, prompt, task_type, request_id)
+            reserved_tokens = db.scalar(select(AiUsage.reserved_tokens).where(AiUsage.id == reservation))
+            db.rollback()  # do not keep a read transaction open while the provider answers
+            plan = replace(plan, max_output_tokens=reserved_tokens - input_ceiling(prompt))
         except HTTPException as exc:
             # Out of Azure budget: nothing was sent, so the declared fallback may serve the request.
-            if name == "azure" and exc.status_code == 503 and index + 1 < len(names):
+            if name == "azure" and exc.status_code == 503 and index + 1 < len(names) and names[-1] != "azure":
                 continue
             raise
         usage = None
@@ -449,7 +506,8 @@ async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", str
         started_provider = False
         try:
             yield "status", {"stage": "generating", "provider": "educrea", "retry": index > 0}
-            async with asyncio.timeout(get_settings().free_ai_request_timeout_seconds):
+            seconds = get_settings().free_ai_request_timeout_seconds
+            async with asyncio.timeout(min(seconds, FIRST_ATTEMPT_SECONDS) if retry_effort and index == 0 else seconds):
                 provider = adapter(plan)
                 started_provider = True
                 if streaming:
@@ -480,7 +538,11 @@ async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", str
                       latency_ms=int((time.monotonic() - started) * 1000))
             settled = True
             transient = isinstance(exc, TimeoutError) or (isinstance(exc, ProviderError) and exc.status_code in (429, 503, 504))
-            if transient and not parts and index + 1 < len(names):
+            exhausted = (isinstance(exc, TimeoutError) or getattr(exc, "truncated", False)
+                         or getattr(exc, "status_code", None) == 504)
+            if retry_effort and index == 0 and exhausted and not parts:
+                continue
+            if transient and not parts and index + 1 < len(names) and names[-1] != name:
                 continue
             if isinstance(exc, HTTPException):
                 raise

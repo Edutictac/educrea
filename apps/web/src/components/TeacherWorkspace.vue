@@ -3,6 +3,7 @@ import IncludedAiQuota from './IncludedAiQuota.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { locale, t } from '../i18n'
+import { LEVELS, courseExample } from '../services/levels'
 import { changeProposal, type Proposal, AiError, streamTeacherAction } from '../services/ai'
 import { useAuthStore } from '../stores/auth'
 import { useFilesStore, type ProjectFile } from '../stores/files'
@@ -270,12 +271,15 @@ async function generateFirstVersion() {
         <option value="simulacion">{{ t('simulation') }}</option><option value="otra">{{ t('other') }}</option>
       </select></label>
       <label>{{ t('language') }}<select v-model="activity.language"><option value="es">{{ t('languageSpanish') }}</option><option value="ca">{{ t('languageCatalan') }}</option><option value="va">{{ t('languageValencian') }}</option><option value="en">{{ t('languageEnglish') }}</option></select></label>
-      <label>{{ t('educationLevel') }}<select v-model="activity.level"><option value="infantil">{{ t('earlyYears') }}</option>
-        <option value="primaria">{{ t('primary') }}</option><option value="secundaria">{{ t('secondary') }}</option>
-        <option value="otros">{{ t('other') }}</option></select></label>
+      <label>{{ t('educationLevel') }}<select v-model="activity.level"><option v-for="item in LEVELS" :key="item.value" :value="item.value">{{ t(item.label) }}</option></select></label>
+      <template v-if="activity.kind !== 'situacion'">
+        <label>{{ t('course') }}<input v-model="activity.course" maxlength="80" :placeholder="t(courseExample(activity.level))" /></label>
+        <label>{{ t('area') }}<input v-model="activity.area" maxlength="120" :placeholder="t('areaPlaceholder')" /></label>
+        <p v-if="activity.level === 'idiomas'" class="hint full">{{ t('languageSchoolHint') }}</p>
+      </template>
       <template v-if="activity.kind === 'situacion'">
         <label>{{ t('area') }}<input v-model="activity.area" maxlength="120" :placeholder="t('areaPlaceholder')" /></label>
-        <label>{{ t('course') }}<input v-model="activity.course" maxlength="40" :placeholder="t('coursePlaceholder')" /></label>
+        <label>{{ t('course') }}<input v-model="activity.course" maxlength="80" :placeholder="t(courseExample(activity.level))" /></label>
         <label>{{ t('sessions') }}<input v-model.number="activity.sessions" type="number" min="1" max="20" /></label>
         <label>{{ t('finalProduct') }}<input v-model="activity.final_product" maxlength="200" :placeholder="t('finalProductPlaceholder')" /></label>
         <label class="full">{{ t('challenge') }}<input v-model="activity.challenge" maxlength="300" /></label>

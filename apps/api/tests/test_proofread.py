@@ -1,0 +1,93 @@
+import json
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from conftest import engine
+from educrea_api.models import AiUsage
+from educrea_api.services import templates
+from educrea_api.services.ai import included, proofread
+from educrea_api.services.ai.providers.base import ProviderError
+from test_included_ai import Stub, account, settings  # noqa: F401
+
+BRIEF = {"title": "Sumas", "language": "es", "level": "primaria", "template": "cuestionario", "instructions": "Sumas"}
+
+
+def quiz(text="¿2 + 2?", answer=1):
+    data = templates.parse_data(templates.initial_files("cuestionario", BRIEF)["datos.js"])
+    data["questions"] = [{"text": text, "options": ["3", "4", "5"], "answer": answer, "feedback": "2 + 2 = 4"}]
+    return templates.data_js(data)
+
+
+def fix(find, replace):
+    return proofread.Fix(find=find, replace=replace)
+
+
+def test_only_unambiguous_corrections_are_applied():
+    text = "uno dos uno tres"
+    assert proofread.correct(text, [fix("uno", "x"), fix("dos", "DOS"), fix("nada", "y"), fix("tres", "tres")], "ficha.md", "ficha") \
+        == ("uno DOS uno tres", 1)
+
+
+@pytest.mark.parametrize("find,replace", [
+    ('"answer": 0', '"answer": 9'), ('"language": "es"', '"language": "va"'), ('"answer": 0', '"answer": '),
+    ('"high_contrast": false', '"high_contrast": true')])
+def test_corrections_that_would_break_the_activity_are_discarded(find, replace):
+    content = quiz(answer=0)
+    assert content.count(find) == 1
+    assert proofread.correct(content, [fix(find, replace)], "datos.js", "cuestionario") == (content, 0)
+
+
+@pytest.mark.parametrize("stream", ["", "/stream"])
+def test_a_new_material_gets_a_second_reading_that_counts_as_one_request(client, settings, monkeypatch, stream):  # noqa: F811
+    headers, project, _ = account(client)
+    base = f"/api/projects/{project}"
+    assert client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": BRIEF}).status_code in (200, 201)
+    answers = [json.dumps({"summary": "Cuestionario", "changes": [{"path": "datos.js", "content": quiz(answer=0)}]}),
+               json.dumps({"fixes": [{"find": '"answer": 0', "replace": '"answer": 1', "why": "2 + 2 = 4"}]})]
+    monkeypatch.setattr(included, "adapter", lambda plan: Stub(answers.pop(0)))
+    response = client.post(f"{base}/ai/from-brief{stream}", headers=headers, json={})
+    assert response.status_code in (200, 201) and "Segunda lectura: 1 correcciones" in response.text, response.text
+    if stream:
+        assert '"stage": "reviewing"' in response.text and "event: proposal" in response.text
+    listed = {f["path"]: f["id"] for f in client.get(f"{base}/files").json()}
+    saved = client.get(f"{base}/files/{listed['datos.js']}").json()["content"]
+    assert templates.parse_data(saved)["questions"][0]["answer"] == 1
+    with Session(engine) as db:
+        rows = list(db.scalars(select(AiUsage)))
+        assert len(rows) == 2 and len({row.request_id for row in rows}) == 1
+
+
+@pytest.mark.parametrize("second", [ProviderError("busy", 503), "no es JSON", None])
+def test_a_failed_or_disabled_second_reading_keeps_the_first_version(client, settings, monkeypatch, second):  # noqa: F811
+    headers, project, _ = account(client)
+    base = f"/api/projects/{project}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": BRIEF})
+    settings.free_ai_proofread = second is not None
+    first = json.dumps({"summary": "Cuestionario", "changes": [{"path": "datos.js", "content": quiz()}]})
+    calls = []
+
+    class Failing(Stub):
+        async def generate(self, *args):
+            raise second
+
+        async def stream(self, *args):
+            raise second
+            yield
+
+    def adapter(plan):
+        calls.append(1)
+        return Stub(first) if len(calls) == 1 else Failing() if isinstance(second, ProviderError) else Stub(second)
+    monkeypatch.setattr(included, "adapter", adapter)
+    response = client.post(f"{base}/ai/from-brief", headers=headers, json={})
+    assert response.status_code == 201 and response.json()["status"] == "applied", response.text
+    assert response.json()["summary"] == "Cuestionario"
+    assert len(calls) == (1 if second is None else 2)
+
+
+def test_an_unreadable_review_is_an_error_for_the_caller_only():
+    with pytest.raises(HTTPException):
+        proofread.parse("nada")
+    assert proofread.parse('```json\n{"fixes": []}\n```') == []

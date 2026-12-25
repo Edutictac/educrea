@@ -559,6 +559,7 @@ def test_migration_upgrade_downgrade_preserves_byok(tmp_path, monkeypatch):
 
 
 def test_success_without_usage_keeps_ceiling_and_overrun_blocks_global_spend(client, settings, monkeypatch):
+    settings.free_ai_monthly_credits = 100000  # the global budget is what must stop the third request
     headers, project, _ = account(client)
     monkeypatch.setattr(included, 'adapter', lambda plan: Stub(usage={}))
     response = client.post(f'/api/projects/{project}/ai/proposals', headers=headers, json=request_body())
@@ -677,11 +678,14 @@ def test_whole_situation_counts_as_one_user_request(client, settings, monkeypatc
     headers, _, _ = account(client)
     settings.free_ai_minute_request_limit = 1
     calls, events = write_situation(client, headers, settings, monkeypatch)
-    assert len(calls) == 9 and events[-1][0] == 'proposal' and events[-1][1]['status'] == 'applied'
+    assert len(calls) == 10  # nine sections and the second reading
+    assert events[-1][0] == 'proposal' and events[-1][1]['status'] == 'applied'
     with Session(engine) as db:
         rows = list(db.scalars(select(AiUsage)))
-        assert len(rows) == 9 and len({row.request_id for row in rows}) == 1
-        assert all(row.status == 'completed' and row.actual_credits > 0 for row in rows)
+        assert len(rows) == 10 and len({row.request_id for row in rows}) == 1
+        assert all(row.status == 'completed' and row.actual_credits > 0 for row in rows if row.task_type != 'proofread')
+        # The stub does not answer as a reviewer: the document is kept and the teacher is not charged for the review.
+        assert [(row.status, row.actual_credits) for row in rows if row.task_type == 'proofread'] == [('failed', 0)]
     # The next document is a new request.
     calls, events = write_situation(client, headers, settings, monkeypatch)
     assert not calls and events[-1][0] == 'error' and events[-1][1]['status_code'] == 429
@@ -715,3 +719,29 @@ def test_failure_in_the_first_section_is_still_an_error(client, settings, monkey
     headers, _, _ = account(client)
     calls, events = write_situation(client, headers, settings, monkeypatch, fail_from=1)
     assert len(calls) == 1 and events[-1][0] == 'error'
+
+
+def test_output_room_shrinks_with_the_remaining_quota_but_never_below_the_minimum(settings):
+    price = included.Price(1_000_000, 2_000_000)
+    assert settings.free_ai_max_output_tokens == 32000
+    room = lambda credits, budget=10**9: included.affordable_output(1000, price, credits, budget)
+    assert room(10**6) == 32000
+    middle = room(2100)
+    assert 4096 < middle < 32000
+    assert included.credits(included.cost(1000, middle, price), settings.free_ai_credits_per_usd) <= 2100
+    assert room(10) == 4096 and room(10**6, 5) == 4096
+    assert room(10**6, 20000) == 4096  # the shared budget is not drained by one request
+    assert included.affordable_output(1000, included.Price(0, 0), 1, -5) == 32000
+
+
+def test_provider_receives_the_room_that_was_reserved(client, settings, monkeypatch):
+    headers, project, _ = account(client)
+    plans = []
+    monkeypatch.setattr(included, 'adapter', lambda plan: plans.append(plan) or Stub())
+    response = client.post(f'/api/projects/{project}/ai/proposals', headers=headers, json=request_body())
+    assert response.status_code == 201, response.text
+    with Session(engine) as db:
+        entry = db.scalar(select(AiUsage))
+        assert 4096 <= plans[0].max_output_tokens <= 32000
+        assert entry.reserved_cost_microusd == included.cost(
+            entry.reserved_tokens - plans[0].max_output_tokens, plans[0].max_output_tokens, plans[0].price)

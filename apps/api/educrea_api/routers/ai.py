@@ -290,6 +290,10 @@ async def consult(db: Session, user_id: UUID, project_id: UUID, data: GenerateIn
         db.rollback()
         quotas.reconcile(db, reservation, failed=True)
         return prompt, selected, []
+    except BaseException:  # cancelled: do not leave the teacher blocked
+        db.rollback()
+        quotas.reconcile(db, reservation, failed=True)
+        raise
     quotas.reconcile(db, reservation, result.usage)
     calls = agent.parse_round(result.text)
     if not calls:
@@ -730,8 +734,10 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                                       "section": local[section], "index": index, "total": total})
                 pieces: list[str] = []
                 usage: dict = {}
-                reservation = None if institutional else quotas.reserve(db, user_id, name, model)
+                reservation = None
                 try:
+                    if not institutional:
+                        reservation = quotas.reserve(db, user_id, name, model)
                     if institutional:
                         def validate_section(content, _usage):
                             parsed = engine.parse_draft(content, "educrea")
@@ -766,6 +772,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                     done = True
                 except (ProviderError, HTTPException) as exc:
                     db.rollback()
+                    limited = reservation is None and not institutional  # our own limit: nothing was sent
                     if reservation:
                         quotas.reconcile(db, reservation, usage, failed=True)
                     salvaged = engine.salvage_document("".join(pieces), "seccion.md") if pieces and not institutional else None
@@ -777,13 +784,13 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                         retryable = _retry_skips(exc, name, model, skip_providers, skip_models)
                         alternative = (registry.next_free(db, user_id, skip_providers, skip_models,
                                                           prefer_provider=name)
-                                       if retryable and not explicit else None)
+                                       if retryable and not explicit and not limited else None)
                         if alternative is not None:
                             name, model, key = alternative
                             continue
                         if institutional and _attempt == 0 and getattr(exc, "status_code", 0) == 502:
                             continue  # an unreadable answer is usually a one-off: do not lose the document for it
-                        if institutional or (explicit and retryable):
+                        if institutional or limited or (explicit and retryable):
                             if written:
                                 # Keep what is already written: it becomes a proposal pending review.
                                 stopped = str(getattr(exc, "detail", exc))
@@ -792,6 +799,10 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                                                  "message": str(getattr(exc, "detail", exc)),
                                                  "code": _error_code(exc), "provider": name, "explicit": True})
                             return
+                finally:
+                    if reservation:  # cancelled: settled ones are left as they are
+                        db.rollback()
+                        quotas.reconcile(db, reservation, usage, failed=True)
                 break
             if done:
                 written += 1

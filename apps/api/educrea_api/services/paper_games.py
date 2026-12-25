@@ -16,6 +16,7 @@ from math import comb
 
 from . import cards_print, fonts, materials, templates
 
+SUPPORTED = ("tarjetas", "emparejar")
 GAMES = ("memory", "domino", "bingo")
 MIN_PAIRS = {"memory": 4, "domino": 6, "bingo": 6}
 MAX_TEXT = {"memory": 120, "domino": 90, "bingo": 60}  # what still fits with the widest font
@@ -157,7 +158,7 @@ def _size(text: str, medium: int, long: int, word: int) -> str:
 
 def document(template_id: str, content: str, game: str, seed: int = 1, count: int = DEFAULT_CARDS,
              assets: list | None = None, font: str = "normal") -> str:
-    if template_id not in cards_print.SUPPORTED or game not in GAMES:
+    if template_id not in SUPPORTED or game not in GAMES:
         raise ValueError("Esta actividad no tiene juegos de papel")
     problems = templates.validate_data(template_id, content)
     if problems:

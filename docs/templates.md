@@ -176,7 +176,8 @@ las parejas de «Emparejar» o de «Tarjetas de repaso» (anverso y reverso). `s
 IA y sin guardar nada; reutiliza las tarjetas de `services/cards_print.py`. La misma lista, juego y mezcla (`seed`) dan siempre el
 mismo resultado. La última página es para el docente: reglas y soluciones.
 
-- **Memory:** dos tarjetas por pareja, barajadas. Mínimo, 4 parejas.
+- **Memory:** dos tarjetas por pareja, barajadas. Mínimo, 4 parejas. En «Emparejar» sustituye a las antiguas «Tarjetas para
+  recortar» (`export.cards`), que quedan solo para «Tarjetas de repaso», con anverso y reverso.
 - **Dominó:** cada ficha lleva la respuesta de una pareja y la pista de la siguiente; todas forman una cadena cerrada. Mínimo, 6
   parejas. Si una respuesta se repite en varias parejas, la cadena puede cerrarse antes de tiempo y la hoja del docente lo avisa.
 - **Bingo:** de 2 a 40 cartones con respuestas, sin dos cartones con el mismo conjunto. El tamaño depende de las respuestas

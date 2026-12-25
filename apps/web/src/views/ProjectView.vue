@@ -56,15 +56,15 @@ const tab = ref<Tab>(adapt ? 'assistant' : 'work')
 const tool = ref<Tool>('sources')
 const filesStore = useFilesStore()
 const convertible = ref(false)
-const hasCards = ref(false)
+const pairs = ref<'tarjetas' | 'emparejar' | null>(null)  // activities that can also be cut out and played on paper
 const hasFicha = computed(() => filesStore.items.some(item => item.path === 'ficha.md'))
 watch(() => filesStore.items, async () => {
-  if (!filesStore.items.some(item => item.path === 'datos.js')) { convertible.value = false; hasCards.value = false; return }
+  if (!filesStore.items.some(item => item.path === 'datos.js')) { convertible.value = false; pairs.value = null; return }
   try {
     const template = (await templateStatus(id)).template
     convertible.value = template !== null && CONVERTIBLE_TO_FICHA.includes(template)
-    hasCards.value = template === 'tarjetas' || template === 'emparejar'
-  } catch { convertible.value = false; hasCards.value = false }
+    pairs.value = template === 'tarjetas' || template === 'emparejar' ? template : null
+  } catch { convertible.value = false; pairs.value = null }
 }, { immediate: true })
 const hasActivity = computed(() => filesStore.items.some(item => item.path === 'index.html'))
 const viewer = ref<{ show: (path?: string) => Promise<void> } | null>(null)
@@ -202,13 +202,13 @@ async function remove() {
               <details><summary>{{ t('scormHowTo') }}</summary><ol class="steps-list">
                 <li>{{ t('scormStep1') }}</li><li>{{ t('scormStep2') }}</li><li>{{ t('scormStep3') }}</li><li>{{ t('scormStep4') }}</li></ol></details>
             </template>
-            <div v-if="hasCards">
+            <div v-if="pairs === 'tarjetas'">
               <h3>{{ t('cardsTitle') }}</h3>
               <p class="hint">{{ t('cardsIntro') }}</p>
               <div class="actions"><a class="button secondary" :href="`/api/projects/${id}/export.cards.pdf`"><AppIcon name="layers" :size="18" />{{ t('cardsPdf') }}</a>
                 <a class="button secondary" :href="`/api/projects/${id}/export.cards.html`">HTML</a></div>
-              <PaperGames :project-id="id" />
             </div>
+            <PaperGames v-if="pairs" :project-id="id" />
             <ConvertToFicha v-if="convertible" :project-id="id" :exists="hasFicha"
               @converted="filesStore.load(id); refreshWorkspace()" />
             <h3>{{ t('classMaterials') }}</h3>

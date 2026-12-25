@@ -151,12 +151,12 @@ const sections: Section[] = [
     { type: 'p', text: l('¿Ya tienes una actividad interactiva? En {{tabExport}}, {{convertFicha}} crea su versión en papel sin gastar IA, también de la sopa de letras y del crucigrama.',
       'Ja tens una activitat interactiva? En {{tabExport}}, {{convertFicha}} en crea la versió en paper sense gastar IA, també de la sopa de lletres i dels mots encreuats.',
       'Already have an interactive activity? In {{tabExport}}, {{convertFicha}} creates its paper version without using AI, word searches and crosswords included.') },
-    { type: 'p', text: l('Las tarjetas de repaso y las de emparejar también se descargan como {{cardsTitle}}, listas para plastificar.',
-      'Les targetes de repàs i les d’aparellar també es descarreguen com a {{cardsTitle}}, a punt per a plastificar.',
-      'Revision and matching cards can also be downloaded as {{cardsTitle}}, ready to laminate.') },
-    { type: 'p', text: l('Con esas mismas parejas, {{gamesTitle}} prepara un memory, un dominó o cartones de bingo, todos distintos, para recortar. El memory necesita cuatro parejas; el dominó y el bingo, seis. Cuantas más haya, mejor.',
-      'Amb eixes mateixes parelles, {{gamesTitle}} prepara un memory, un dòmino o cartons de bingo, tots diferents, per a retallar. El memory necessita quatre parelles; el dòmino i el bingo, sis. Com més n’hi haja, millor.',
-      'With those same pairs, {{gamesTitle}} prepares a memory game, dominoes or bingo cards, all different, to cut out. Memory needs four pairs; dominoes and bingo, six. The more, the better.') },
+    { type: 'p', text: l('Las tarjetas de repaso también se descargan como {{cardsTitle}}, con anverso y reverso, listas para plastificar.',
+      'Les targetes de repàs també es descarreguen com a {{cardsTitle}}, amb anvers i revers, a punt per a plastificar.',
+      'Revision cards can also be downloaded as {{cardsTitle}}, with front and back, ready to laminate.') },
+    { type: 'p', text: l('Con esas tarjetas, o con las parejas de una actividad de emparejar, {{gamesTitle}} prepara un memory, un dominó o cartones de bingo, todos distintos, para recortar. El memory necesita cuatro parejas; el dominó y el bingo, seis. Cuantas más haya, mejor.',
+      'Amb eixes targetes, o amb les parelles d’una activitat d’aparellar, {{gamesTitle}} prepara un memory, un dòmino o cartons de bingo, tots diferents, per a retallar. El memory necessita quatre parelles; el dòmino i el bingo, sis. Com més n’hi haja, millor.',
+      'With those cards, or with the pairs of a matching activity, {{gamesTitle}} prepares a memory game, dominoes or bingo cards, all different, to cut out. Memory needs four pairs; dominoes and bingo, six. The more, the better.') },
   ] },
   { id: 'imagenes', icon: 'image', title: l('Imágenes y sonidos', 'Imatges i sons', 'Images and sounds'), blocks: [
     { type: 'steps', items: [

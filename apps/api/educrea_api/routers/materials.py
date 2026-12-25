@@ -181,13 +181,13 @@ def export_scorm(project_id: UUID, user: User = Depends(current_user), db: Sessi
     return attachment(data, "application/zip", download_name(f"{project.slug}-scorm", ".zip"))
 
 
-def pairs_activity(db: Session, project_id: UUID, user: User) -> tuple[Project, dict, str]:
-    """Project, brief and data of an activity made of pairs (review cards or matching)."""
+def pairs_activity(db: Session, project_id: UUID, user: User, supported: tuple[str, ...], message: str) -> tuple[Project, dict, str]:
+    """Project, brief and data of an activity that can be cut out; other templates get the message."""
     project = project_for_owner(db, project_id, user.id)
     brief = project_brief(db, project_id)
     data = db.scalar(select(ProjectFile.content).where(ProjectFile.project_id == project_id, ProjectFile.path == "datos.js"))
-    if brief.get("template") not in cards_print.SUPPORTED or data is None:
-        raise HTTPException(422, "Las tarjetas para recortar requieren una actividad de tarjetas o de emparejar")
+    if brief.get("template") not in supported or data is None:
+        raise HTTPException(422, message)
     return project, brief, data
 
 
@@ -198,7 +198,8 @@ def export_game(project_id: UUID, fmt: str, game: Literal["memory", "domino", "b
     """Memory, dominoes or bingo cards made from the pairs; the same seed gives the same game."""
     if fmt not in ("pdf", "html"):
         raise HTTPException(404, "Formato no encontrado")
-    project, brief, data = pairs_activity(db, project_id, user)
+    project, brief, data = pairs_activity(db, project_id, user, paper_games.SUPPORTED,
+                                          "Los juegos de papel requieren una actividad de tarjetas o de emparejar")
     try:
         document = paper_games.document(brief["template"], data, game, seed, cards, assets.assets_for(db, project_id), fonts.from_brief(brief))
     except paper_games.NotPossible as error:
@@ -213,10 +214,11 @@ def export_game(project_id: UUID, fmt: str, game: Literal["memory", "domino", "b
 
 @router.get("/export.cards.{fmt}")
 def export_cards(project_id: UUID, fmt: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
-    """Cards to cut out and laminate (review cards with their backs, or matching pairs), as PDF or HTML."""
+    """Cards to cut out and laminate (review cards with their backs), as PDF or HTML."""
     if fmt not in ("pdf", "html"):
         raise HTTPException(404, "Formato no encontrado")
-    project, brief, data = pairs_activity(db, project_id, user)
+    project, brief, data = pairs_activity(db, project_id, user, cards_print.SUPPORTED,
+                                          "Las tarjetas para recortar requieren una actividad de tarjetas de repaso")
     try:
         document = cards_print.document(brief["template"], data, assets.assets_for(db, project_id), fonts.from_brief(brief))
     except ValueError as error:

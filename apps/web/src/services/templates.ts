@@ -54,7 +54,7 @@ ${LUCIDE_NOTICE}
 // Guided templates served by the API (phase 7).
 export type TemplateGroup = 'quick' | 'games' | 'reading' | 'docs'
 export interface TemplateInfo { id: string; kind: 'interactiva' | 'infografia' | 'ficha'; names: Record<Locale, string>; descriptions: Record<Locale, string>; group?: TemplateGroup; illustrable?: boolean }
-export interface TemplateBrief { gap_mode?: 'bank' | 'text'; mix?: ('choice' | 'true_false' | 'gap')[]; title: string; language: Locale; level: string; instructions: string; accessibility: { large_text: boolean; high_contrast: boolean } }
+export interface TemplateBrief { reading?: boolean; gap_mode?: 'bank' | 'text'; mix?: ('choice' | 'true_false' | 'gap')[]; title: string; language: Locale; level: string; instructions: string; accessibility: { large_text: boolean; high_contrast: boolean } }
 
 export async function listTemplates(): Promise<TemplateInfo[]> {
   return await (await checked(await fetch('/api/templates'))).json() as TemplateInfo[]

@@ -17,7 +17,7 @@ EduCrea ofrece varias plantillas, en castellano, catalán, valenciano e inglés,
 | Clasificar | interactiva | motor + `datos.js` | `groups` e `items` |
 | Lectura por partes | interactiva | motor + `datos.js` | `sections` con «Saber más» y preguntas |
 | Infografía | HTML/SVG | `infografia.html` | el HTML, conservando su estructura |
-| Ficha imprimible | Markdown | `ficha.md` | las cuatro secciones y, si se pide, el solucionario (página aparte para el docente) |
+| Ficha imprimible | Markdown | `ficha.md` | las cuatro secciones y, si se pide, el solucionario (página aparte para el docente). Con la opción «Comprensión lectora», un texto y preguntas literales, inferenciales y críticas |
 | Ficha de cálculo | Markdown | `ficha.md` | nada en la versión base: operaciones (en línea o en columna) y soluciones las genera `services/calc.py`; la IA solo añade problemas de enunciado (opcional) y no puede tocar lo generado |
 
 ## Diseño
@@ -153,9 +153,25 @@ casillas legibles con desplazamiento en pantallas pequeñas y estilos de impresi
 se realiza desde el HTML abierto en el navegador; no se genera un PDF de la actividad interactiva.
 No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con profesorado/Aules real.
 
+## Comprensión lectora (2026-12-25)
+
+Es una **opción de «Ficha imprimible»** (`reading: true` en el encargo), no una plantilla nueva: así aprovecha sin cambios el
+solucionario, la ficha multinivel, el número de ejercicios, las versiones A/B/C, las letras y las exportaciones, y no aparece un
+tipo de proyecto que otras partes tendrían que conocer. Para que se encuentre a la primera, «¿Qué quieres crear?» tiene en el
+grupo de lectura la tarjeta «Comprensión lectora», que crea la ficha con la opción ya marcada. En el encargo sustituye a los
+tipos de ejercicio; por defecto son 6 preguntas, y como mínimo 3.
+
+La sección de actividades empieza con el texto (título `###` y párrafos) y sigue con las preguntas numeradas, que llevan el tipo
+en la consigna: `1. **Literal · ¿…?**`, `Inferencial` y `Crítica` (`Literal`, `Inferential` y `Critical` en inglés). La IA escribe un
+texto original o copia sin cambios el que el docente pega en las instrucciones o sube como fuente. En una ficha multinivel, cada
+nivel lleva su versión del texto.
+
+La comprobación de la propuesta avisa, y no la aplica sola, si falta el texto o alguno de los tres tipos de pregunta, en cada
+nivel si los hay. Solo mira la etiqueta: que una pregunta «inferencial» lo sea de verdad lo tiene que revisar el docente.
+
 ## Juegos de papel: memory, dominó y bingo (2026-12-25)
 
-`GET /api/projects/{id}/export.game.pdf|html?game=memory|domino|bingo&seed=1&cards=24` (apartado «Juegos de papel» en Exportar), con
+`GET /api/projects/{id}/export.game.pdf|html?game=memory|domino|bingo&seed=1&cards=24` (apartado «Juegos de papel» en Descargar), con
 las parejas de «Emparejar» o de «Tarjetas de repaso» (anverso y reverso). `services/paper_games.py` los calcula al descargar, sin
 IA y sin guardar nada; reutiliza las tarjetas de `services/cards_print.py`. La misma lista, juego y mezcla (`seed`) dan siempre el
 mismo resultado. La última página es para el docente: reglas y soluciones.

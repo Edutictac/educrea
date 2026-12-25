@@ -16,7 +16,7 @@ import { fillInstructions, parseBridgeQuery, takePendingPrompt } from '../servic
 
 // Open the selected draft directly; the brief is completed only in the editor.
 type GroupId = TemplateGroup | 'other'
-type Choice = { id: string; kind: 'plantilla' | 'situacion' | 'libre'; name: string; description: string; icon: string; group: GroupId }
+type Choice = { id: string; kind: 'plantilla' | 'situacion' | 'libre'; name: string; description: string; icon: string; group: GroupId; reading?: boolean }
 const GROUP_LABELS = { quick: 'groupQuick', games: 'groupGames', reading: 'groupReading', docs: 'groupDocs', other: 'groupOther' } as const
 const GROUP_ORDER: GroupId[] = ['quick', 'games', 'reading', 'docs', 'other']
 // Fallback for an API started before the grouped catalog existed: never hide a template because `group` is missing.
@@ -72,6 +72,8 @@ const kinds = computed(() => Object.fromEntries(choices.value.map(({ id, name, i
 
 const choices = computed<Choice[]>(() => [
   ...templates.value.map(item => ({ id: item.id, kind: 'plantilla' as const, name: item.names[locale.value], description: item.descriptions[locale.value], icon: ICONS[item.id] ?? 'layout-template', group: item.group ?? TEMPLATE_GROUPS[item.id] ?? 'docs' })),
+  // The printable worksheet with its reading option already on, so that it is found under «Reading».
+  ...(templates.value.some(item => item.id === 'ficha') ? [{ id: 'comprension', kind: 'plantilla' as const, name: t('readingWorksheet'), description: t('readingWorksheetDescription'), icon: 'book-open', group: 'reading' as const, reading: true }] : []),
   { id: 'situacion', kind: 'situacion', name: t('kindSituationShort'), description: t('kindSituationDescription'), icon: ICONS.situacion, group: 'other' },
   { id: 'libre', kind: 'libre', name: t('blankProject'), description: t('blankProjectDescription'), icon: ICONS.libre, group: 'other' },
 ])
@@ -127,7 +129,7 @@ async function create() {
     const brief = { title: choice.value.name, language: locale.value, level: 'primaria', instructions: instructions.value.trim(),
       accessibility: { large_text: false, high_contrast: false } }
     if (choice.value.kind === 'plantilla') {
-      await applyTemplate(project.id, choice.value.id, brief, auth.csrf)
+      await applyTemplate(project.id, choice.value.reading ? 'ficha' : choice.value.id, choice.value.reading ? { ...brief, reading: true } : brief, auth.csrf)
       if (choice.value.id === 'infografia') {
         const html = infographicTemplate(brief.title, brief.language)
         const htmlLang = brief.language === 'va' ? 'ca-ES-valencia' : brief.language

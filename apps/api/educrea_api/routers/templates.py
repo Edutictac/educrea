@@ -20,7 +20,7 @@ CALC_FIELDS = ("calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_probl
                "calc_remainder")
 
 BRIEF_FIELDS = ("title", "instructions", "language", "level", "accessibility", "area", "course", "illustrations",
-                "gap_mode", "mix", "answer_key", "exercise_types", "exercise_count", "levels",
+                "gap_mode", "mix", "answer_key", "exercise_types", "exercise_count", "levels", "reading",
                 *CALC_FIELDS)
 
 
@@ -62,8 +62,12 @@ def apply_template(project_id: UUID, data: ApplyTemplate, user: User = Depends(r
             brief["levels"] = 3
         else:
             brief.pop("levels", None)
+        if service.reading(brief):
+            brief["reading"] = True
+        else:
+            brief.pop("reading", None)
     else:
-        for key in ("answer_key", "exercise_types", "exercise_count", "levels"):
+        for key in ("answer_key", "exercise_types", "exercise_count", "levels", "reading"):
             brief.pop(key, None)
     if template.id == "calculo":
         if not isinstance(brief.get("calc_seed"), int):  # each new sheet gets its own operations
@@ -72,6 +76,7 @@ def apply_template(project_id: UUID, data: ApplyTemplate, user: User = Depends(r
         brief.pop("exercise_types", None)
         brief.pop("exercise_count", None)
         brief.pop("levels", None)
+        brief.pop("reading", None)
     else:
         for key in CALC_FIELDS:
             brief.pop(key, None)

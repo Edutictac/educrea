@@ -199,7 +199,7 @@ filtro de DOCX dibujan solo las casillas con letra. En DOCX los números de las 
 
 ## Operaciones en columna, llevadas y resto (2026-12-25)
 
-La ficha de cálculo admite tres opciones más en el encargo, todas opcionales. Sin ellas, la misma semilla da exactamente la
+La ficha de cálculo admite cuatro opciones más en el encargo, todas opcionales. Sin ellas, la misma semilla da exactamente la
 misma ficha que antes (lo comprueba una prueba con una huella de 400 fichas).
 
 | Campo | Valores | Qué hace |
@@ -207,6 +207,7 @@ misma ficha que antes (lo comprueba una prueba con una huella de 400 fichas).
 | `calc_format` | `line` (por defecto), `column` | Escribe sumas, restas, multiplicaciones y divisiones en columna, con espacio para operar. Las combinadas siguen en línea |
 | `calc_carry` | `any` (por defecto), `with`, `without` | Sumas y restas con y sin llevadas, siempre con llevadas o sin ninguna. Con números de una cifra, las restas con llevadas son del tipo 13 − 7 |
 | `calc_remainder` | `false` (por defecto), `true` | Divisiones con resto (nunca 0); el solucionario da cociente y resto |
+| `calc_multiplier` | `1` (por defecto), `2` | Cifras del número por el que se multiplica. Con 2 (34 × 27) no acaba en 0 y, en columna, hay sitio para los dos productos parciales y su suma. Con números de una cifra no cambia nada |
 
 En `ficha.md` la tabla de operaciones es la de siempre (`a) 345 + 278 = ___`) con flechas (`↓`) en la cabecera. La maqueta
 reconoce esa cabecera y dibuja cada operación en columna, con cifras alineadas aunque la ficha use la letra ligada o
@@ -214,7 +215,8 @@ OpenDyslexic. Así siguen funcionando las versiones A/B/C y la comprobación de 
 que el docente reescribe de otra forma se imprime tal cual. La división usa la caja española en los cuatro idiomas.
 
 **En DOCX** cada operación ocupa varias filas de una tabla sin bordes, con las cifras alineadas a la derecha: se lee y se puede
-editar, pero la división se separa con una barra (`1447 | 3`) en vez de la caja, y el espacio para operar es menor que en PDF.
+editar, pero la división se separa con una barra (`1447 | 3`) en vez de la caja, y el espacio para operar es menor que en PDF. Además, el procesador de textos puede partir una operación entre dos páginas: para
+imprimir, mejor el PDF.
 
 ## Versiones A/B/C de una ficha
 

@@ -32,6 +32,7 @@ TEXT = {
            "tips": {"add": "En las sumas, empieza por las unidades y acuérdate de lo que te llevas.",
                     "sub": "En las restas, el número mayor va arriba; comprueba sumando el resultado y el sustraendo.",
                     "mul": "Repasa las tablas de multiplicar que necesites.",
+                    "mul2": "Multiplica primero por las unidades y después por las decenas, un lugar más a la izquierda. Suma los dos resultados.",
                     "div": "Comprueba la división: divisor × cociente = dividendo.",
                     "rest": "Comprueba la división: divisor × cociente + resto = dividendo. El resto siempre es menor que el divisor.",
                     "mixed": "Primero los paréntesis, después multiplicaciones y divisiones, y al final sumas y restas."},
@@ -48,6 +49,7 @@ TEXT = {
            "tips": {"add": "En les sumes, comença per les unitats i recorda el que te'n portes.",
                     "sub": "En les restes, el número més gran va dalt; comprova-ho sumant el resultat i el subtrahend.",
                     "mul": "Repassa les taules de multiplicar que necessites.",
+                    "mul2": "Multiplica primer per les unitats i després per les desenes, un lloc més a l’esquerra. Suma els dos resultats.",
                     "div": "Comprova la divisió: divisor × quocient = dividend.",
                     "rest": "Comprova la divisió: divisor × quocient + residu = dividend. El residu sempre és menor que el divisor.",
                     "mixed": "Primer els parèntesis, després multiplicacions i divisions, i al final sumes i restes."},
@@ -64,6 +66,7 @@ TEXT = {
            "tips": {"add": "In additions, start with the units and remember what you carry.",
                     "sub": "In subtractions, the bigger number goes on top; check by adding the result and the subtrahend.",
                     "mul": "Review the times tables you need.",
+                    "mul2": "Multiply by the units first and then by the tens, one place further left. Add the two results.",
                     "div": "Check the division: divisor × quotient = dividend.",
                     "rest": "Check the division: divisor × quotient + remainder = dividend. The remainder is always smaller than the divisor.",
                     "mixed": "First brackets, then multiplications and divisions, and finally additions and subtractions."},
@@ -87,7 +90,8 @@ def settings(brief: dict | None) -> dict:
             "calc_seed": integer("calc_seed", 0, 10**9, 1),
             "calc_format": "column" if brief.get("calc_format") == "column" else "line",
             "calc_carry": brief["calc_carry"] if brief.get("calc_carry") in CARRIES else "any",
-            "calc_remainder": brief.get("calc_remainder") is True}
+            "calc_remainder": brief.get("calc_remainder") is True,
+            "calc_multiplier": integer("calc_multiplier", 1, 2, 1)}
 
 
 def _number(rng: random.Random, digits: int) -> int:
@@ -105,7 +109,8 @@ def carries(op: str, a: int, b: int) -> bool:
     return False
 
 
-def _operation(rng: random.Random, op: str, digits: int, carry: str = "any", remainder: bool = False) -> tuple[str, int]:
+def _operation(rng: random.Random, op: str, digits: int, carry: str = "any", remainder: bool = False,
+               multiplier: int = 1) -> tuple[str, int]:
     if op == "sub" and carry == "with" and digits == 1:  # 13 − 7: one digit from another never borrows
         result, b = _number(rng, 1), _number(rng, 1)
         return f"{result + b} {MINUS} {b}", result
@@ -118,6 +123,9 @@ def _operation(rng: random.Random, op: str, digits: int, carry: str = "any", rem
     if op == "sub":
         a, b = sorted((_number(rng, digits), _number(rng, digits)), reverse=True)
         return f"{a} {MINUS} {b}", a - b
+    if op == "mul" and multiplier == 2 and digits > 1:  # never ending in 0: both partial products have to be worked out
+        a, b = _number(rng, digits), rng.randint(1, 9) * 10 + rng.randint(1, 9)
+        return f"{a} {TIMES} {b}", a * b
     if op == "mul":
         a, b = _number(rng, digits), rng.randint(2, 9)
         return f"{a} {TIMES} {b}", a * b
@@ -166,7 +174,8 @@ def operations(brief: dict | None) -> list[tuple[str, list[tuple[str, int]]]]:
         limit = amount * (50 if carry == "any" else 1000)  # few long numbers have no carrying at all
         while len(items) < amount and tries < limit:
             tries += 1
-            expression, result = _operation(rng, op, chosen["calc_digits"], carry, chosen["calc_remainder"])
+            expression, result = _operation(rng, op, chosen["calc_digits"], carry, chosen["calc_remainder"],
+                                            chosen["calc_multiplier"])
             if carry != "any":
                 a, b = (int(number) for number in re.findall(r"\d+", expression))
                 if carries(op, a, b) != (carry == "with"):
@@ -193,6 +202,9 @@ def _grid(items: list[tuple[str, int]], column: bool = False) -> list[str]:
 
 
 def _name(op: str, chosen: dict) -> str:
+    """Key of the wording: divisions with remainder and multiplications by two figures have their own."""
+    if op == "mul" and chosen["calc_multiplier"] == 2 and chosen["calc_digits"] > 1:
+        return "mul2"
     return "rest" if op == "div" and chosen["calc_remainder"] else op
 
 
@@ -210,7 +222,7 @@ def exercises(brief: dict | None, language: str) -> tuple[list[str], list[str]]:
     lines, key, chosen = [], [], settings(brief)
     for number, (op, items) in enumerate(operations(brief), 1):
         column = chosen["calc_format"] == "column" and op != "mixed"  # mixed operations are always written in a line
-        lines += [f"{number}. **{t['do'][_name(op, chosen)]}**", ""] + _grid(items, column) + [""]
+        lines += [f"{number}. **{t['do'].get(_name(op, chosen), t['do'][op])}**", ""] + _grid(items, column) + [""]
         key.append(f"{number}. " + "; ".join(f"{_letter(i)}) {_answer(op, expression, result, t)}"
                                              for i, (expression, result) in enumerate(items)))
     return lines, key

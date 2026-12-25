@@ -31,13 +31,13 @@ type Activity = { kind: 'actividad' | 'situacion' | 'ficha'; title: string; inst
   activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean; font: PrintFont }; answer_key: boolean
   exercise_types: ExerciseType[]; exercise_count: number | null; levels: 1 | 3; reading: boolean
   calc_ops: CalcOp[]; calc_digits: number; calc_count: number; calc_problems: number
-  calc_format: CalcFormat; calc_carry: CalcCarry; calc_remainder: boolean
+  calc_format: CalcFormat; calc_carry: CalcCarry; calc_remainder: boolean; calc_multiplier: 1 | 2
   area: string; course: string; sessions: number; context: string; challenge: string; final_product: string;
   evaluation: string; diversity: string }
 const defaults: Activity = { kind: 'actividad', title: '', instructions: '', language: 'es', level: 'primaria',
   activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false, font: 'normal' }, answer_key: false, exercise_types: [], exercise_count: null, levels: 1, reading: false,
   calc_ops: ['add', 'sub'], calc_digits: 2, calc_count: 12, calc_problems: 3,
-  calc_format: 'line', calc_carry: 'any', calc_remainder: false,
+  calc_format: 'line', calc_carry: 'any', calc_remainder: false, calc_multiplier: 1,
   area: '', course: '', sessions: 4, context: '', challenge: '', final_product: '', evaluation: '', diversity: '' }
 const activity = ref<Activity>(structuredClone(defaults))
 const baseline = ref(JSON.stringify(defaults))
@@ -64,7 +64,7 @@ const CALC_CARRIES = ['any', 'with', 'without'] as const
 type CalcCarry = typeof CALC_CARRIES[number]
 const isCalc = computed(() => original.value.template === 'calculo')
 const calcKey = (value: Activity) => JSON.stringify([value.calc_ops, value.calc_digits, value.calc_count,
-  value.calc_format, value.calc_carry, value.calc_remainder])
+  value.calc_format, value.calc_carry, value.calc_remainder, value.calc_multiplier])
 const calcBusy = ref(false)
 async function newOperations(fresh: boolean) {
   if (calcBusy.value) return
@@ -154,6 +154,7 @@ onMounted(async () => {
         calc_format: source.calc_format === 'column' ? 'column' : 'line',
         calc_carry: CALC_CARRIES.includes(source.calc_carry as CalcCarry) ? source.calc_carry as CalcCarry : 'any',
         calc_remainder: source.calc_remainder === true,
+        calc_multiplier: source.calc_multiplier === 2 ? 2 : 1,
         area: typeof source.area === 'string' ? source.area : '',
         course: typeof source.course === 'string' ? source.course : '',
         sessions: typeof source.sessions === 'number' ? source.sessions : 4,
@@ -180,7 +181,7 @@ async function save() {
     exercise_count: Number.isInteger(activity.value.exercise_count) ? activity.value.exercise_count : null,
   }
   // Calculation settings only belong to calculation worksheets; the worksheet fields not to interactive activities.
-  if (!isCalc.value) for (const key of ['calc_ops', 'calc_digits', 'calc_count', 'calc_problems', 'calc_format', 'calc_carry', 'calc_remainder']) delete saved[key]
+  if (!isCalc.value) for (const key of ['calc_ops', 'calc_digits', 'calc_count', 'calc_problems', 'calc_format', 'calc_carry', 'calc_remainder', 'calc_multiplier']) delete saved[key]
   if (activity.value.kind !== 'ficha') for (const key of ['answer_key', 'exercise_types', 'exercise_count']) delete saved[key]
   if (activity.value.kind !== 'ficha' || isCalc.value || activity.value.levels !== 3) delete saved.levels
   if (activity.value.kind !== 'ficha' || isCalc.value || !activity.value.reading) delete saved.reading
@@ -319,6 +320,8 @@ async function generateFirstVersion() {
           <option v-for="carry in CALC_CARRIES" :key="carry" :value="carry">{{ t(`calcCarry_${carry}`) }}</option></select></label>
         <label>{{ t('calcDigits') }}<select v-model.number="activity.calc_digits">
           <option v-for="digits in [1, 2, 3, 4]" :key="digits" :value="digits">{{ digits }}</option></select></label>
+        <label v-if="activity.calc_ops.includes('mul') && activity.calc_digits > 1">{{ t('calcMultiplier') }}<select v-model.number="activity.calc_multiplier">
+          <option :value="1">{{ t('calcMultiplier_1') }}</option><option :value="2">{{ t('calcMultiplier_2') }}</option></select></label>
         <label>{{ t('calcCount') }}<input v-model.number="activity.calc_count" type="number" min="4" max="40" /></label>
         <label>{{ t('calcProblems') }}<input v-model.number="activity.calc_problems" type="number" min="0" max="8" /></label>
         <p class="hint">{{ t('calcHint') }}</p>

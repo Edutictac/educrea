@@ -28,7 +28,7 @@ def test_every_result_is_right_and_divisions_are_exact():
 def test_settings_are_sanitised_and_the_count_is_shared():
     assert calc.settings({"calc_ops": ["bogus"], "calc_digits": 9, "calc_count": True}) == {
         "calc_ops": ["add", "sub"], "calc_digits": 2, "calc_count": calc.DEFAULT_COUNT, "calc_seed": 1,
-        "calc_format": "line", "calc_carry": "any", "calc_remainder": False}
+        "calc_format": "line", "calc_carry": "any", "calc_remainder": False, "calc_multiplier": 1}
     ops = calc.operations({"calc_ops": ["add", "mul", "div"], "calc_count": 10, "calc_seed": 3})
     assert [op for op, _ in ops] == ["add", "mul", "div"] and [len(items) for _, items in ops] == [4, 3, 3]
     assert calc.operations({"calc_seed": 3}) == calc.operations({"calc_seed": 3})
@@ -79,6 +79,24 @@ def test_divisions_with_remainder_and_their_answer_key():
         dividend, divisor = map(int, expression.split(" : "))
         assert divmod(dividend, divisor) == (int(quotient), int(remainder)) and int(remainder) > 0
     assert "divisor × quocient + residu = dividend" in calc.worksheet(brief)
+
+
+def test_multiplications_by_two_figures_have_room_for_the_partial_products():
+    for digits in (2, 3, 4):
+        brief = {"language": "va", "calc_ops": ["mul", "add"], "calc_digits": digits, "calc_count": 24, "calc_seed": digits,
+                 "calc_multiplier": 2, "calc_format": "column"}
+        items = calc.operations(brief)[1][1]
+        assert len(items) == 12
+        for expression, result in items:
+            a, b = map(int, expression.split(" × "))
+            assert a * b == result and len(str(a)) == digits and 11 <= b <= 99 and b % 10
+        md = calc.worksheet(brief)
+        body = worksheet.worksheet_body("ficha.md", md, "ca")
+        assert body.count('class="partials"') == 12 and "les desenes" in body and "Resol les multiplicacions." in body
+        assert versions.make(md, 2)[1] != md and not templates.calc_untouched(md, brief)
+        assert worksheet.tidy_answers(md, for_docx=True).count(r"\_" * 6) == 12 * 2 + 12
+    one = {"calc_ops": ["mul"], "calc_digits": 1, "calc_seed": 3}  # 7 × 27 would only be 27 × 7 upside down
+    assert calc.worksheet({**one, "calc_multiplier": 2}) == calc.worksheet(one)
 
 
 def test_column_format_in_the_layout_in_word_and_in_the_versions():

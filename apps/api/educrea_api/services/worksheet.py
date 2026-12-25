@@ -7,7 +7,7 @@ self-assessment checkboxes. Nothing here runs user code (raw HTML in the source 
 import html
 import re
 
-from .calc import COLUMN_MARK, DIVIDE
+from .calc import COLUMN_MARK, DIVIDE, TIMES
 from .materials import EXPORT_CSP, FENCE, _MD, credits_html, label_language, tidy_tables, title_of
 
 LABELS = {
@@ -101,6 +101,7 @@ table.columns{table-layout:fixed;break-inside:auto}table.columns tr{break-inside
 .sum,.division{font:15pt/1.3 "DejaVu Sans Mono",monospace;letter-spacing:.14em;white-space:nowrap}
 .sum{margin:3mm auto 0;text-align:right}.sum>span:not(.equals){display:block}
 .sum .second{border-bottom:1.6px solid var(--ink);padding:0 0 1mm 1mm}.sum .result{height:9mm}
+.sum .partials{height:17mm;border-bottom:1.6px solid var(--ink)}.sum:has(.partials){min-width:24mm}
 .division{margin:1mm auto 0;display:grid;grid-template-columns:auto auto;align-content:start}
 .division .dividend{padding-right:1.5mm}.division .divisor{border-left:1.6px solid var(--ink);border-bottom:1.6px solid var(--ink);padding:0 5mm 1mm 1.5mm}
 .division .result{grid-column:2;border-left:0}
@@ -256,6 +257,11 @@ LETTER_CELL = re.compile(r"<td[^>]*>([^<]*)</td>")
 OPERATION = re.compile(r"([a-z]'*)\) (\d+) (\S) (\d+) = (\S+)")
 
 
+def _partials(sign: str, second: str) -> bool:
+    """Multiplying by two figures needs room for two partial products and their addition."""
+    return sign == TIMES and len(second) == 2
+
+
 def _columns_for_docx(source: str) -> str:
     """The same operations for Word, which has no such layout: each one in its own column of figures, over several rows."""
     lines, out, position = source.splitlines(), [], 0
@@ -279,7 +285,8 @@ def _columns_for_docx(source: str) -> str:
                 letter, first, sign, second, _ = operation.groups()
                 blank = r"\_" * 6
                 drawn.append([(f"{letter})", rf"{first} \| {second}"), ("", blank), *[("", "")] * 5] if sign == DIVIDE
-                             else [(f"{letter})", first), ("", f"{sign} {second}"), ("", blank), ("", "")])
+                             else [(f"{letter})", first), ("", f"{sign} {second}"), ("", blank),
+                                   *([("", ""), ("", ""), ("", blank)] if _partials(sign, second) else []), ("", "")])
             for level in range(max(len(cells) for cells in drawn)):
                 out.append(row([part for cells in drawn for part in (cells[level] if level < len(cells) else ("", ""))]))
             position += 1
@@ -305,7 +312,8 @@ def _in_columns(match: re.Match) -> str:
                      f'<span class="equals"> {sign} </span><span class="divisor">{second}</span>'
                      f'<span class="result"><span class="equals"> = </span>{blank}</span></span>')
         else:
-            drawn = (f'<span class="sum"><span class="first">{first}</span><span class="second"> {sign} {second}</span>'
+            partials = '<span class="partials"></span>' if _partials(sign, second) else ""
+            drawn = (f'<span class="sum"><span class="first">{first}</span><span class="second"> {sign} {second}</span>{partials}'
                      f'<span class="result"><span class="equals"> = </span>{blank}</span></span>')
         return f'<td><div class="operation">{letter}) {drawn}</div></td>'
 

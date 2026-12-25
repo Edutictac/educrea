@@ -13,10 +13,12 @@ def test_auth_session_and_csrf(client: TestClient):
     assert response.status_code == 200
     refreshed = response.json()["csrf_token"]
     assert client.post("/api/projects", json={"title": "Fracciones"}).status_code == 403
-    assert client.post("/api/projects", headers={"X-CSRF-Token": csrf}, json={"title": "Antiguo"}).status_code == 403
+    # Opening another tab must not leave the first one unable to save.
+    assert refreshed == csrf
     assert client.post("/api/projects", headers={"X-CSRF-Token": refreshed}, json={"title": "Fracciones"}).status_code == 201
     rotated = client.get("/api/auth/me").json()["csrf_token"]
-    assert client.post("/api/projects", headers={"X-CSRF-Token": refreshed}, json={"title": "Antiguo"}).status_code == 403
+    assert rotated == refreshed
+    assert client.post("/api/projects", headers={"X-CSRF-Token": "otro"}, json={"title": "Ajeno"}).status_code == 403
     assert client.post("/api/auth/logout", headers={"X-CSRF-Token": rotated}).status_code == 204
     assert client.get("/api/auth/me").status_code == 401
 
@@ -79,3 +81,24 @@ def test_duplicate_project_copies_files_images_and_material_but_not_history(clie
     client.post("/api/auth/logout", headers=headers)
     other = {"X-CSRF-Token": register(client, "otro-dup@example.org")}
     assert client.post(f"{base}/duplicate", headers=other).status_code == 404
+
+
+def test_the_csrf_token_changes_with_the_session_and_old_sessions_are_upgraded(client: TestClient):
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from conftest import engine
+    from educrea_api.models import SessionToken
+    from educrea_api.security import COOKIE_NAME, digest
+
+    first = register(client, "tabs@example.org")
+    assert client.cookies[COOKIE_NAME] not in first
+    second = client.post("/api/auth/login", json={"email": "tabs@example.org", "password": "a-long-test-password"})
+    assert second.status_code == 200 and second.json()["csrf_token"] != first
+    with Session(engine) as db:
+        row = db.scalar(select(SessionToken).where(SessionToken.token_hash == digest(client.cookies[COOKIE_NAME])))
+        row.csrf_hash = digest("random-token-of-a-previous-version")
+        db.commit()
+    token = client.get("/api/auth/me").json()["csrf_token"]
+    assert client.get("/api/auth/me").json()["csrf_token"] == token
+    assert client.post("/api/projects", headers={"X-CSRF-Token": token}, json={"title": "Fracciones"}).status_code == 201

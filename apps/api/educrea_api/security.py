@@ -31,8 +31,23 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
+def csrf_for(token: str) -> str:
+    """CSRF token of a session: the same in all its tabs, and different after signing in again. It is derived from the
+    random session token, which stays in the HttpOnly cookie and cannot be worked out from this value."""
+    return hmac.new(token.encode(), b"educrea-csrf-v1", hashlib.sha256).hexdigest()
+
+
+def session_csrf(db: Session, session: SessionToken, token: str) -> str:
+    csrf = csrf_for(token)
+    if session.csrf_hash != digest(csrf):  # sessions opened before the token was stable
+        session.csrf_hash = digest(csrf)
+        db.commit()
+    return csrf
+
+
 def new_session(db: Session, user: User) -> tuple[str, str]:
-    token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    token = secrets.token_urlsafe(32)
+    csrf = csrf_for(token)
     db.add(SessionToken(token_hash=digest(token), csrf_hash=digest(csrf), user_id=user.id,
                         expires_at=utcnow() + timedelta(days=get_settings().session_days)))
     db.commit()

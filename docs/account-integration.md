@@ -52,7 +52,7 @@ reactivas de la cuenta anterior. Ante una nueva identidad central se pasa por OI
 no se interpreta el evento como una sesión autenticada de EduCrea.
 
 Un cierre local fallido conserva la identidad y el CSRF, muestra un error y mantiene «Salir»
-para reintentar. El reintento explícito refresca el CSRF, que otra pestaña puede haber rotado.
+para reintentar. El reintento explícito vuelve a pedir el CSRF: es el mismo en todas las pestañas de una sesión, pero cambia al iniciar otra.
 Las otras pestañas abiertas reciben los cambios cuando el widget vuelve a consultar la sesión
 al hacerse visibles. No se cambian cookies ni sesiones de aplicaciones que no participen en
 este contrato.

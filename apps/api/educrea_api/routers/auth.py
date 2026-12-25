@@ -1,5 +1,3 @@
-import secrets
-
 from fastapi import APIRouter, Depends, HTTPException, Response, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,7 +7,7 @@ from ..db import get_db
 from ..models import SessionToken, User
 from ..schemas import Credentials, SessionOut, UserOut
 from ..services import guest_workspace
-from ..security import COOKIE_NAME, current_session, digest, hash_password, new_session, require_csrf, verify_password
+from ..security import COOKIE_NAME, current_session, digest, hash_password, new_session, require_csrf, session_csrf, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -35,9 +33,7 @@ def open_workspace(request: Request, response: Response, db: Session = Depends(g
         expires = existing.expires_at.replace(tzinfo=timezone.utc) if existing.expires_at.tzinfo is None else existing.expires_at
         from ..models.entities import utcnow
         if expires > utcnow():
-            csrf = secrets.token_urlsafe(32)
-            existing.csrf_hash = digest(csrf)
-            db.commit()
+            csrf = session_csrf(db, existing, token)
             response.headers['Cache-Control'] = 'no-store'
             return SessionOut(user=UserOut.model_validate(existing.user), csrf_token=csrf)
     user = guest_workspace.create(db)
@@ -87,10 +83,8 @@ def login(data: Credentials, request: Request, response: Response, db: Session =
 
 
 @router.get("/me", response_model=SessionOut)
-def me(session: SessionToken = Depends(current_session), db: Session = Depends(get_db)) -> SessionOut:
-    csrf = secrets.token_urlsafe(32)
-    session.csrf_hash = digest(csrf)
-    db.commit()
+def me(request: Request, session: SessionToken = Depends(current_session), db: Session = Depends(get_db)) -> SessionOut:
+    csrf = session_csrf(db, session, request.cookies[COOKIE_NAME])
     return SessionOut(user=UserOut.model_validate(session.user), csrf_token=csrf)
 
 

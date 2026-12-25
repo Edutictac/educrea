@@ -109,6 +109,13 @@ table.columns{table-layout:fixed;break-inside:auto}table.columns tr{break-inside
 table.crossword{width:auto;table-layout:fixed;margin:2mm auto 4mm}table.crossword td{width:var(--square);height:var(--square);min-width:var(--square);padding:0;text-align:center;vertical-align:middle;font:600 12pt/1 "DejaVu Sans Mono",monospace;border:1.2px solid var(--ink)}
 table.crossword td.off{border:0}table.crossword td.start{vertical-align:top;text-align:left;font-size:7pt;padding:.5mm 0 0 .6mm}
 .block li:has(table.crossword){break-inside:auto;-webkit-box-decoration-break:clone;box-decoration-break:clone}.block li:has(table.crossword) ul{list-style:none;padding-left:0}.block li:has(table.crossword) li{break-inside:avoid-page}.block li:has(table.crossword)>p{break-after:avoid-page}
+.block li:has(.crossword-set)>p{break-inside:avoid-page}table.crossword{break-inside:avoid-page}
+.clues{break-inside:avoid-page;columns:2;column-gap:8mm;font-size:10pt;line-height:1.3}.block .clues p{margin:0 0 1mm;break-after:avoid}.block .clues ul+p{margin-top:2mm}
+.crossword-set.together,.crossword-set.beside{break-inside:avoid-page}
+.crossword-set.beside{display:flex;gap:6mm;align-items:flex-start}.beside>.clues{flex:1;min-width:0;columns:auto}.block .beside>table{flex:none;margin:1mm 0 0}
+.sheet:has(.crossword-set) .block{margin-bottom:4mm}.block.activities ol>li:has(.crossword-set){margin-bottom:2mm}
+.sheet:has(.crossword-set) .selfeval{margin-bottom:0}.sheet:has(.crossword-set) .selfeval ul{display:flex;flex-wrap:wrap;gap:0 8mm;margin:0}
+.block.activities li.option{list-style:none;margin-left:-4mm}
 .sheet.answer-key{break-before:page}.sheet.answer-key .sheet-head h1{font-size:17pt}
 .teacher-note{font-size:9pt;font-weight:700;color:#7a5a00;background:var(--warm);border:1px solid var(--warm-line);border-radius:2mm;padding:1mm 3mm;white-space:nowrap}
 .answer-key ol{margin:0 0 3mm;padding-left:7mm}.answer-key li{margin:0 0 2mm}
@@ -117,6 +124,7 @@ table.crossword td.off{border:0}table.crossword td.start{vertical-align:top;text
 @media print{html{background:#fff}.sheet{margin:0;box-shadow:none;width:auto;min-height:0;padding:0}
  @page{margin:14mm 15mm}}
 @media (max-width:215mm){.sheet{width:auto;margin:0;padding:6mm}.credits{padding:0 6mm}}
+@media print{.sheet:has(.crossword-set){padding-bottom:0}}
 """
 
 
@@ -308,7 +316,7 @@ def _in_columns(match: re.Match) -> str:
         letter, first, sign, second, blank = operation.groups()
         if sign == DIVIDE:  # room below the dividend: two lines per figure of the quotient
             rows = 2 * len(str(int(first) // int(second or 1))) if int(second) else 2
-            drawn = (f'<span class="division" style="min-height:{8 + 6 * rows}mm"><span class="dividend">{first}</span>'
+            drawn = (f'<span class="division" style="min-height:{8 + 4.75 * rows:g}mm"><span class="dividend">{first}</span>'
                      f'<span class="equals"> {sign} </span><span class="divisor">{second}</span>'
                      f'<span class="result"><span class="equals"> = </span>{blank}</span></span>')
         else:
@@ -332,8 +340,43 @@ def _crossword(table: str) -> str:
         return f'<td class="start">{text}</td>' if text.isdigit() else f"<td>{text}</td>"
 
     columns = len(LETTER_CELL.findall(table.partition("</tr>")[0])) or 1
-    return (f'<table class="crossword" style="--square:{min(8.5, PAPER_WIDTH / columns):.2f}mm">'
+    return (f'<table class="crossword" style="--square:{min(LARGE_SQUARE, PAPER_WIDTH / columns):.2f}mm">'
             f"{LETTER_CELL.sub(square, table)}</table>")
+
+
+# The grid, a possible note about separate groups and the clues, across and down.
+CROSSWORD_SET = re.compile(r'(<table class="crossword" style="--square:)[\d.]+(mm">.*?</table>)\s*((?:<p><em>[^<]*</em></p>\s*)?)'
+                           r"((?:<p><strong>[^<]*</strong></p>\s*<ul>.*?</ul>\s*){1,2})", re.DOTALL)
+# mm: room for the grid with the self-assessment on the same page, room up to the end of the page, a line of a clue.
+GRID_HEIGHT, SET_HEIGHT, CLUE_LINE = 98, 125, 5
+LARGE_SQUARE, SMALL_SQUARE = 8.5, 6.5
+# Wider letters: when the clues are many, the grid stays on the first page and all of them go to the next one.
+WIDE_FONT = """
+.crossword-set.many{display:block;break-inside:auto}.crossword-set.many>table{margin:2mm auto 4mm}.crossword-set.many>.clues{columns:2}
+"""
+
+
+def _crossword_set(match: re.Match) -> str:
+    """Grid and clues together: side by side when the grid is narrow, otherwise the clues below in two columns. The
+    squares shrink a little to keep everything on the page; if it does not fit, the clues move to the next one as a block."""
+    start, table, note, clues = match.groups()
+    rows, columns = table.count("<tr>"), len(LETTER_CELL.findall(table.partition("</tr>")[0])) or 1
+    texts = [re.sub(r"<[^>]+>", "", item) for item in re.findall(r"<(?:li|p)>(.*?)</(?:li|p)>", note + clues, re.DOTALL)]
+
+    def height(width: float) -> float:  # about 1.8 mm per letter
+        return sum(CLUE_LINE * -(-len(text) * 1.8 // width) + 1 for text in texts)
+
+    square = max(SMALL_SQUARE, min(LARGE_SQUARE, GRID_HEIGHT / rows))
+    free = PAPER_WIDTH - 6 - columns * square
+    if free >= 60 and max(rows * square, height(free)) <= SET_HEIGHT:
+        kind = " beside many" if height(free) > SET_HEIGHT / 2 else " beside"
+    else:
+        square = min(LARGE_SQUARE, PAPER_WIDTH / columns)
+        fits = (SET_HEIGHT - 8 - height(PAPER_WIDTH / 2 - 4) / 2) / rows
+        kind = " together" if fits >= min(square, SMALL_SQUARE) else ""
+        square = min(square, fits) if kind else square
+    return (f'<div class="crossword-set{kind}">{start}{square:.2f}{table}'
+            f'<div class="clues">{note}{clues}</div></div>')
 
 
 def _letter_grid(match: re.Match) -> str:
@@ -365,6 +408,9 @@ def _render(markdown: str, env: dict) -> str:
     rendered = re.sub(r"<p>\s*" + LINE + r"\s*</p>", '<p><span class="line"></span></p>', rendered)
     rendered = re.sub(r"<table>(.*?)</table>", _in_columns, rendered, flags=re.DOTALL)
     rendered = re.sub(r"<table>(.*?)</table>", _letter_grid, rendered, flags=re.DOTALL)
+    rendered = CROSSWORD_SET.sub(_crossword_set, rendered)
+    # An option with its own box to tick does not need a bullet as well.
+    rendered = re.sub(r"<li>(?=\s*(?:<p>)?\s*☐)", '<li class="option">', rendered)
     return _large_pictures(rendered).replace(LINE, '<span class="line"></span>').replace(GAP, '<span class="gap"></span>')
 
 
@@ -375,7 +421,8 @@ WORKSHEET_CSP = EXPORT_CSP.replace("img-src data:;", "img-src data:; font-src da
 def style(font: str = "normal") -> str:
     """Layout CSS plus, for the chosen font, its embedded face."""
     from . import fonts
-    return STYLE + fonts.css(fonts.choice(font))
+    chosen = fonts.choice(font)
+    return STYLE + ("" if chosen == "normal" else WIDE_FONT) + fonts.css(chosen)
 
 
 def worksheet_document(path: str, source: str, lang: str = "es", assets: list | None = None, title: str = "",

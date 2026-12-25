@@ -108,3 +108,24 @@ def test_word_draws_the_squares():
     document = archive.read("word/document.xml").decode()
     assert document.count('<w:tblLayout w:type="fixed"') == 2 and "■" not in document
     assert 'w:val="single"' in document
+
+
+def crossword_page(words: list[tuple[str, str]], font: str = "normal") -> str:
+    data = templates.parse_data(templates.initial_files("crucigrama", {"title": "Aigua", "language": "va"})["datos.js"])
+    data["words"] = [{"word": word, "clue": clue} for word, clue in words]
+    return worksheet.worksheet_document("ficha.md", to_ficha.ficha_from_data("crucigrama", templates.data_js(data)), "ca", font=font)
+
+
+def test_clues_go_beside_a_narrow_grid_and_below_when_they_are_long():
+    page = crossword_page([("Núvol", "Gotetes en l’aire."), ("Pluja", "Cau dels núvols."), ("Llac", "Aigua envoltada de terra.")])
+    assert page.count('class="crossword-set beside"') == 1  # not in the answer key, which has no clues
+    beside = page.split('class="crossword-set beside"')[1].split("</section>")[0]
+    assert beside.index("<table") < beside.index('class="clues"') < beside.index("Horitzontals") < beside.index("Verticals")
+    long = crossword_page([(f"ABABABABAB{letter}", "Pista molt llarga. " * 15) for letter in "CDEFGHIJ"])
+    assert 'class="crossword-set"' in long and "--square:8.50mm" in long  # the clues will not fit: the grid keeps its size
+    assert ".crossword-set.many{display:block" in crossword_page([("Mar", "Aigua salada."), ("Riu", "Aigua dolça.")], "dyslexia")
+
+
+def test_an_option_with_its_box_has_no_bullet():
+    body = worksheet.worksheet_body("ficha.md", "# T\n\n## A\n\nx\n\n## B\n\n- y\n\n## C\n\n1. **P**\n\n   - ☐ a) u\n   - [ ] b) dos\n   - tres\n\n## D\n\n- z\n", "es")
+    assert body.count('<li class="option">') == 2 and "<li>tres" in body

@@ -3,9 +3,13 @@ export const MAX_INSTRUCTIONS = 20000
 export const MAX_HANDOFF_PAYLOAD = 48000
 export const PROMPT_APP_URL = 'https://pages.edutictac.es/Edutictac/edutictac-prompt/'
 export const HANDOFF_STORAGE_KEY = 'eduprompt.handoff'
+export const HANDOFF_PARAMS_KEY = 'eduprompt.handoff.params'
 
 export type BridgeQuery = { openCreate: boolean; fromPrompt: boolean }
 export type BridgeMeta = { language: string; level: string }
+export type BridgeOptions = { calc_ops?: string[]; calc_count?: number; mix?: ('choice' | 'true_false' | 'gap')[] }
+// Everything the landing needs, kept together so that signing in or reloading does not lose the type or the stage.
+export type PendingHandoff = { text: string; params: string }
 export type FillResult = { ok: true; text: string } | { ok: false; reason: 'empty' | 'too_long' }
 
 function first(value: unknown): string {
@@ -56,6 +60,49 @@ const PROMPT_TYPE_TO_EDUCREA: Record<string, string> = {
   qti: 'cuestionario',
   h5p: 'cuestionario',
   'html-game': 'bateria',
+  scorm: 'bateria',
+  'exercise-battery': 'bateria',
+  'word-search': 'sopa_letras',
+  crossword: 'crucigrama',
+  'true-false': 'verdadero_falso',
+  'fill-gaps': 'huecos',
+  matching: 'emparejar',
+  ordering: 'ordenar',
+  classifying: 'clasificar',
+  flashcards: 'tarjetas',
+  'reading-comprehension': 'lectura',
+  'listening-comprehension': 'escucha',
+  worksheet: 'ficha',
+  'illustrated-worksheet': 'ficha',
+  'calculation-worksheet': 'calculo',
+}
+
+const CALC_OPS = ['add', 'sub', 'mul', 'div', 'mixed']
+const MIX = ['choice', 'true_false', 'gap'] as const
+
+// Choices made in the Prompt form that live in the brief, not in the instructions. Only for the chosen type.
+export function bridgeOptionsFromHash(hash: string, type: string): BridgeOptions {
+  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash)
+  const chosen = (params.get('opciones') ?? '').split(',')
+  const result: BridgeOptions = {}
+  if (type === 'calculo') {
+    const ops = CALC_OPS.filter(op => chosen.includes(op))
+    if (ops.length) result.calc_ops = ops
+    const count = Number(params.get('cantidad'))
+    if (Number.isInteger(count) && count >= 4 && count <= 40) result.calc_count = count
+  }
+  if (type === 'bateria') {
+    const mix = MIX.filter(kind => chosen.includes(kind))
+    if (mix.length) result.mix = mix
+  }
+  return result
+}
+
+// The fragment without the brief itself: small enough to be kept next to it.
+export function paramsFromHash(hash: string): string {
+  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash)
+  params.delete('encargo')
+  return params.toString()
 }
 
 export function eduCreaTypeForPrompt(template: string): string {
@@ -96,8 +143,17 @@ export async function decodePromptPayload(payload: string): Promise<string | nul
   } catch { return null }
 }
 
-export function storePendingPrompt(text: string): void {
-  try { sessionStorage.setItem(HANDOFF_STORAGE_KEY, text.trim()) } catch { /* ignore unavailable storage */ }
+export function storePendingPrompt(text: string, params = ''): void {
+  try {
+    sessionStorage.setItem(HANDOFF_STORAGE_KEY, text.trim())
+    sessionStorage.setItem(HANDOFF_PARAMS_KEY, params)
+  } catch { /* ignore unavailable storage */ }
+}
+
+export function peekPendingHandoff(): PendingHandoff | null {
+  const text = peekPendingPrompt()
+  if (text === null) return null
+  try { return { text, params: sessionStorage.getItem(HANDOFF_PARAMS_KEY) ?? '' } } catch { return { text, params: '' } }
 }
 
 export function peekPendingPrompt(): string | null {
@@ -109,7 +165,7 @@ export function peekPendingPrompt(): string | null {
 }
 
 export function clearPendingPrompt(): void {
-  try { sessionStorage.removeItem(HANDOFF_STORAGE_KEY) } catch { /* ignore unavailable storage */ }
+  try { sessionStorage.removeItem(HANDOFF_STORAGE_KEY); sessionStorage.removeItem(HANDOFF_PARAMS_KEY) } catch { /* ignore unavailable storage */ }
 }
 
 export function takePendingPrompt(): string | null {

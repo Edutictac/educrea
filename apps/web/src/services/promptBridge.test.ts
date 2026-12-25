@@ -2,12 +2,15 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_INSTRUCTIONS,
   bridgeMetaFromHash,
+  bridgeOptionsFromHash,
   clearPendingPrompt,
   decodePromptPayload,
   eduCreaTypeForPrompt,
   fillInstructions,
   parseBridgeQuery,
+  paramsFromHash,
   payloadFromHash,
+  peekPendingHandoff,
   peekPendingPrompt,
   storePendingPrompt,
   takePendingPrompt,
@@ -86,6 +89,9 @@ describe('direct handoff', () => {
     expect(eduCreaTypeForPrompt('qti')).toBe('cuestionario')
     expect(eduCreaTypeForPrompt('h5p')).toBe('cuestionario')
     expect(eduCreaTypeForPrompt('html-game')).toBe('bateria')
+    expect(eduCreaTypeForPrompt('worksheet')).toBe('ficha')
+    expect(eduCreaTypeForPrompt('word-search')).toBe('sopa_letras')
+    expect(eduCreaTypeForPrompt('calculation-worksheet')).toBe('calculo')
     expect(eduCreaTypeForPrompt('rubric')).toBe('')
     expect(eduCreaTypeForPrompt('unknown')).toBe('')
   })
@@ -95,6 +101,23 @@ describe('direct handoff', () => {
       .toEqual({ language: 'va', level: 'secundaria' })
     expect(bridgeMetaFromHash('#idioma=xx&nivel=superior')).toEqual({ language: '', level: '' })
     expect(bridgeMetaFromHash('')).toEqual({ language: '', level: '' })
+  })
+
+  it('passes the choices of the form only to the type that uses them', () => {
+    const hash = '#encargo=z.abc&plantilla=calculation-worksheet&opciones=div,add,rm&cantidad=20'
+    expect(bridgeOptionsFromHash(hash, 'calculo')).toEqual({ calc_ops: ['add', 'div'], calc_count: 20 })
+    expect(bridgeOptionsFromHash('#cantidad=900', 'calculo')).toEqual({})
+    expect(bridgeOptionsFromHash(hash, 'cuestionario')).toEqual({})
+    expect(bridgeOptionsFromHash('#opciones=gap', 'bateria')).toEqual({ mix: ['gap'] })
+  })
+
+  it('keeps the template, language and stage with the pending brief', () => {
+    const params = paramsFromHash('#encargo=z.abc&plantilla=worksheet&idioma=va&nivel=fp')
+    expect(params).toBe('plantilla=worksheet&idioma=va&nivel=fp')
+    storePendingPrompt('Encargo', params)
+    expect(peekPendingHandoff()).toEqual({ text: 'Encargo', params })
+    clearPendingPrompt()
+    expect(peekPendingHandoff()).toBeNull()
   })
 
   it('decodes a plain payload', async () => {

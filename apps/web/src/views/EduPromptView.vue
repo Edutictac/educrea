@@ -7,11 +7,13 @@ import {
   MAX_INSTRUCTIONS,
   PROMPT_APP_URL,
   bridgeMetaFromHash,
+  bridgeOptionsFromHash,
   clearPendingPrompt,
   decodePromptPayload,
   eduCreaTypeForPrompt,
+  paramsFromHash,
   payloadFromHash,
-  peekPendingPrompt,
+  peekPendingHandoff,
   storePendingPrompt,
   templateFromHash,
 } from '../services/promptBridge'
@@ -39,21 +41,29 @@ const templatesError = ref('')
 const busy = ref(false)
 const typeTouched = ref(false)
 const noMatch = ref(false)
+const params = ref('')
 const canCreate = computed(() => !busy.value && !!title.value.trim() && !!instructions.value.trim())
 const templateName = (item: TemplateInfo) => item.names[locale.value]
 
 onMounted(async () => {
-  const meta = bridgeMetaFromHash(window.location.hash)
-  if (meta.language) language.value = meta.language as Locale
-  if (meta.level) level.value = meta.level
-  const payload = payloadFromHash(window.location.hash)
-  promptTemplate.value = templateFromHash(window.location.hash)
+  const hash = window.location.hash
+  const payload = payloadFromHash(hash)
   let brief = payload ? await decodePromptPayload(payload) : null
-  if (!brief) brief = peekPendingPrompt()
+  if (brief) params.value = paramsFromHash(hash)
+  else if (!payload) {
+    // Back from signing in, or a reload: the address no longer carries the brief.
+    const pending = peekPendingHandoff()
+    if (pending) { brief = pending.text; params.value = pending.params }
+  }
   if (brief) {
+    const meta = bridgeMetaFromHash(params.value)
+    if (meta.language) language.value = meta.language as Locale
+    if (meta.level) level.value = meta.level
+    promptTemplate.value = templateFromHash(params.value)
     instructions.value = brief
-    storePendingPrompt(brief)
-    try { history.replaceState(null, '', window.location.pathname) } catch { /* ignore */ }
+    storePendingPrompt(brief, params.value)
+    // Through the router: signing in returns to its current path, and one with the brief inside would be rejected as too long.
+    await router.replace({ path: '/eduprompt' })
   } else {
     empty.value = true
     if (payload) error.value = t('promptBridgeInvalid')
@@ -94,7 +104,7 @@ async function create() {
     } else if (type.value === 'libre') {
       await files.create(project.id, 'activity.json', JSON.stringify({ kind: 'actividad', ...brief }, null, 2) + '\n')
     } else {
-      await applyTemplate(project.id, type.value, brief, auth.csrf)
+      await applyTemplate(project.id, type.value, { ...brief, ...bridgeOptionsFromHash(params.value, type.value) }, auth.csrf)
     }
     clearPendingPrompt()
     await router.push(`/projects/${project.id}`)

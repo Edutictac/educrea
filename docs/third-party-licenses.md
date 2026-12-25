@@ -49,7 +49,7 @@ y lo guarda en la biblioteca del proyecto.
 ## Openverse (imágenes) — 2026-11-13
 
 **Uso:** banco agregado de imágenes con licencias Creative Commons, consultado por API desde el servidor. El
-navegador nunca contacta con Openverse; la API de EduCrea descarga y valida la imagen (PNG/JPEG, 2 MB) antes de
+navegador nunca contacta con Openverse; la API de EduCrea descarga y valida la imagen (PNG o JPEG, 2 MB; el WebP se convierte) antes de
 guardarla en la biblioteca del proyecto.
 
 - **Licencias admitidas:** CC0 1.0, CC BY y CC BY-SA. Se descartan las licencias NC (no comercial) y ND (sin

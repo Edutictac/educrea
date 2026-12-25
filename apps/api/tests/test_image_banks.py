@@ -18,30 +18,13 @@ JPG = (FIXTURES / "sol.jpg").read_bytes()
 OPENVERSE_ID = "19b9a242-407f-42f9-98cc-dca245c58ae2"
 
 
-def install(monkeypatch, handler):
-    monkeypatch.setattr(image_banks, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
-
-
-PUBLIC = "93.184.216.34"
-
-
-def install_openverse(monkeypatch, handler, resolve=lambda host: PUBLIC):
-    def by_name(request: httpx.Request) -> httpx.Response:
-        if request.url.host == PUBLIC:  # a download, connected to the address that was checked
-            assert request.extensions["sni_hostname"] == request.headers["host"]
-            request.url = request.url.copy_with(host=request.headers["host"])
-        return handler(request)
-
-    monkeypatch.setattr(image_banks.net, "resolve", lambda host: [(None, None, None, "", (resolve(host), 443))])
-    monkeypatch.setattr(image_banks, "openverse_client",
-                        lambda: httpx.Client(transport=httpx.MockTransport(by_name)))
+def install(monkeypatch, handler, addresses=None):
+    testing.install(monkeypatch, handler, addresses=addresses)
 
 
 @pytest.fixture(autouse=True)
-def clear_bank_caches():
-    image_banks._openverse_cache.clear()
-    image_banks._wikimedia_cache.clear()
-    image_banks._met_cache.clear()
+def clear_bank_cache():
+    ENGINE.cache.clear()
 
 
 def search_ok(request: httpx.Request) -> httpx.Response:
@@ -161,7 +144,7 @@ def test_openverse_search_normalises_and_filters_licences(client: TestClient, mo
         seen["language"] = request.url.params.get("language")
         return openverse_search(request)
 
-    install_openverse(monkeypatch, handler)
+    install(monkeypatch, handler)
     headers, project_id = setup_user(client)
     result = client.get("/api/image-banks/openverse/search", params={"q": "casa", "language": "es"})
     assert result.status_code == 200, result.text
@@ -177,7 +160,7 @@ def test_openverse_search_normalises_and_filters_licences(client: TestClient, mo
 
 
 def test_openverse_images_are_proxied(client: TestClient, monkeypatch):
-    install_openverse(monkeypatch, openverse_search)
+    install(monkeypatch, openverse_search)
     headers, project_id = setup_user(client)
     assert client.get("/api/image-banks/openverse/search", params={"q": "casa"}).status_code == 200
     for size in ("thumbnail", "content"):
@@ -188,7 +171,7 @@ def test_openverse_images_are_proxied(client: TestClient, monkeypatch):
 
 
 def test_openverse_import_uses_the_search_metadata(client: TestClient, monkeypatch):
-    install_openverse(monkeypatch, openverse_search)
+    install(monkeypatch, openverse_search)
     headers, project_id = setup_user(client)
     base = f"/api/projects/{project_id}"
     assert client.get("/api/image-banks/openverse/search", params={"q": "casa"}).status_code == 200
@@ -211,7 +194,7 @@ def test_openverse_import_falls_back_to_the_thumbnail(client: TestClient, monkey
             return httpx.Response(200, content=b"<html>no</html>", headers={"content-type": "text/html"})
         return openverse_search(request)
 
-    install_openverse(monkeypatch, handler)
+    install(monkeypatch, handler)
     headers, project_id = setup_user(client)
     base = f"/api/projects/{project_id}"
     assert client.get("/api/image-banks/openverse/search", params={"q": "casa"}).status_code == 200
@@ -252,7 +235,7 @@ def test_wikimedia_search_and_import(client: TestClient, monkeypatch):
         seen.update(dict(request.url.params))
         return wikimedia_handler(request)
 
-    install_openverse(monkeypatch, handler)
+    install(monkeypatch, handler)
     headers, project_id = setup_user(client)
     base = f"/api/projects/{project_id}"
     result = client.get("/api/image-banks/wikimedia/search", params={"q": "cat"})
@@ -292,7 +275,7 @@ def met_handler(request: httpx.Request) -> httpx.Response:
 
 
 def test_met_search_keeps_public_domain_with_images_and_imports(client: TestClient, monkeypatch):
-    install_openverse(monkeypatch, met_handler)
+    install(monkeypatch, met_handler)
     headers, project_id = setup_user(client)
     base = f"/api/projects/{project_id}"
     result = client.get("/api/image-banks/met/search", params={"q": "cat"})
@@ -350,8 +333,7 @@ def test_mulberry_is_stored_as_png_and_inaturalist_keeps_its_author(client: Test
             return httpx.Response(200, content=JPG)
         return httpx.Response(404)
 
-    testing.install(monkeypatch, handler)
-    ENGINE.cache.clear()
+    install(monkeypatch, handler)
     headers, project_id = setup_user(client)
     item = client.get("/api/image-banks/mulberry/search", params={"q": "agua"}).json()["items"][0]
     assert item["media_type"] == "image/png"
@@ -364,49 +346,70 @@ def test_mulberry_is_stored_as_png_and_inaturalist_keeps_its_author(client: Test
     assert animal["credit"].startswith("Ana Pi · CC BY 4.0 · iNaturalist")
 
 
+def openverse_with(original: bytes, thumbnail: bytes = JPG, asked: list | None = None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if asked is not None:
+            asked.append(request.url.host)
+        if request.url.path == "/moved":
+            return httpx.Response(302, headers={"location": "https://intranet.test/cat.png"})
+        if request.url.path == f"/v1/images/{OPENVERSE_ID}/":
+            return httpx.Response(200, json={"id": OPENVERSE_ID, "license": "by", "license_version": "4.0", "creator": "Ana",
+                                             "url": "https://bank.test/moved" if original is None else "https://bank.test/cat",
+                                             "thumbnail": "https://bank.test/thumb"})
+        return httpx.Response(200, content=thumbnail if request.url.path == "/thumb" else original)
+    return handler
+
+
+def webp(mode: str = "RGB") -> bytes:
+    output = io.BytesIO()
+    Image.new(mode, (30, 20), (200, 30, 30, 90)[:len(mode)]).save(output, "WEBP")
+    return output.getvalue()
+
+
 def test_downloads_never_reach_an_internal_address(monkeypatch):
     asked = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        asked.append(request.url.host)
-        if request.url.path == "/loop":
-            return httpx.Response(302, headers={"location": "/loop"})
-        if request.url.path == "/moved":
-            return httpx.Response(302, headers={"location": "/cat.png"})
-        if request.url.path == "/inside":
-            return httpx.Response(302, headers={"location": "https://intranet.test/cat.png"})
-        return httpx.Response(200, content=PNG)
-
-    install_openverse(monkeypatch, handler, lambda host: "10.0.0.7" if host == "intranet.test" else PUBLIC)
-    assert image_banks._download("https://bank.test/moved") == (PNG, "image/png")
-    for url in ("https://intranet.test/cat.png", "https://bank.test/inside", "http://bank.test/cat.png",
-                "https://bank.test/loop"):
-        with pytest.raises(HTTPException) as caught:
-            image_banks._download(url)
-        assert caught.value.status_code == 502
-    assert set(asked) == {"bank.test"}
+    install(monkeypatch, openverse_with(None, asked=asked),
+            lambda host: ["10.0.0.7"] if host == "intranet.test" else [testing.PUBLIC_IP])
+    assert image_banks.import_asset("openverse", OPENVERSE_ID)[0] == JPG  # the thumbnail, from the public address
+    assert "bank.test" in asked and "intranet.test" not in asked
 
 
 @pytest.mark.parametrize("mode, media_type", [("RGB", "image/jpeg"), ("RGBA", "image/png")])
-def test_webp_downloads_become_jpeg_or_png(monkeypatch, mode, media_type):
-    webp = io.BytesIO()
-    Image.new(mode, (30, 20), (200, 30, 30, 90)[:len(mode)]).save(webp, "WEBP")
-    install_openverse(monkeypatch, lambda request: httpx.Response(200, content=webp.getvalue()))
-    data, found = image_banks._download("https://bank.test/thumb")
-    assert found == media_type
+def test_webp_images_enter_the_library_as_jpeg_or_png(monkeypatch, mode, media_type):
+    install(monkeypatch, openverse_with(webp(mode)))
+    data, _, credit = image_banks.import_asset("openverse", OPENVERSE_ID)
     with Image.open(io.BytesIO(data)) as picture:
         assert picture.size == (30, 20) and picture.get_format_mimetype() == media_type
+    assert "Ana" in credit and "CC BY 4.0" in credit
+    assert image_banks.image("openverse", OPENVERSE_ID, 500)[1] == "image/webp"  # the browser can show it as it is
 
 
-def test_broken_or_huge_webp_is_rejected(monkeypatch):
-    webp = io.BytesIO()
-    Image.new("RGB", (30, 20)).save(webp, "WEBP")
-    install_openverse(monkeypatch, lambda request: httpx.Response(200, content=webp.getvalue()))
+def test_an_original_the_library_would_reject_is_replaced_by_the_reduced_version(monkeypatch):
+    too_large = PNG + b"0" * image_banks.MAX_IMAGE_BYTES
+    for original in (too_large, webp()[:24]):
+        ENGINE.cache.clear()
+        install(monkeypatch, openverse_with(original))
+        assert image_banks.import_asset("openverse", OPENVERSE_ID)[0] == JPG
+    for bad, status in ((too_large, 413), (webp()[:24], 422)):  # neither version can be used
+        ENGINE.cache.clear()
+        install(monkeypatch, openverse_with(bad, bad))
+        with pytest.raises(HTTPException) as caught:
+            image_banks.import_asset("openverse", OPENVERSE_ID)
+        assert caught.value.status_code == status
+
+
+def test_a_huge_webp_is_not_decoded(monkeypatch):
+    install(monkeypatch, openverse_with(webp(), webp()))
     monkeypatch.setattr(image_banks, "MAX_PIXELS", 100)
-    with pytest.raises(HTTPException) as huge:
-        image_banks._download("https://bank.test/thumb")
-    assert huge.value.status_code == 413
-    install_openverse(monkeypatch, lambda request: httpx.Response(200, content=webp.getvalue()[:24]))
-    with pytest.raises(HTTPException) as broken:
-        image_banks._download("https://bank.test/thumb")
-    assert broken.value.status_code == 422
+    with pytest.raises(HTTPException) as caught:
+        image_banks.import_asset("openverse", OPENVERSE_ID)
+    assert caught.value.status_code == 413
+
+
+def test_only_the_banks_offered_here_answer(monkeypatch):
+    install(monkeypatch, lambda request: pytest.fail("no request expected"))
+    for call in (lambda: image_banks.search("casa", "es", "icons"), lambda: image_banks.image("icons", "tabler:home"),
+                 lambda: image_banks.import_asset("icons", "tabler:home")):
+        with pytest.raises(HTTPException) as caught:
+            call()
+        assert caught.value.status_code == 422

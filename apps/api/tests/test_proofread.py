@@ -47,9 +47,11 @@ def test_a_new_material_gets_a_second_reading_that_counts_as_one_request(client,
     assert client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": BRIEF}).status_code in (200, 201)
     answers = [json.dumps({"summary": "Cuestionario", "changes": [{"path": "datos.js", "content": quiz(answer=0)}]}),
                json.dumps({"fixes": [{"find": '"answer": 0', "replace": '"answer": 1', "why": "2 + 2 = 4"}]})]
-    monkeypatch.setattr(included, "adapter", lambda plan: Stub(answers.pop(0)))
+    shapes = []
+    monkeypatch.setattr(included, "adapter", lambda plan: shapes.append(plan.schema) or Stub(answers.pop(0)))
     response = client.post(f"{base}/ai/from-brief{stream}", headers=headers, json={})
     assert response.status_code in (200, 201) and "Segunda lectura: 1 correcciones" in response.text, response.text
+    assert shapes == [None, proofread.SCHEMA]  # Gemini cannot return corrections in the shape of a proposal
     if stream:
         assert '"stage": "reviewing"' in response.text and "event: proposal" in response.text
     listed = {f["path"]: f["id"] for f in client.get(f"{base}/files").json()}

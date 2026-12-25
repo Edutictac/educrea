@@ -52,6 +52,13 @@ NOTES = {"es": "Segunda lectura: {n} correcciones.", "va": "Segona lectura: {n} 
          "ca": "Segona lectura: {n} correccions.", "en": "Second reading: {n} corrections."}
 
 
+# Gemini is held to a JSON shape: with the one for proposals it could never return corrections.
+THINKING = "high"  # checking every exercise needs it
+SCHEMA = {"type": "OBJECT", "properties": {"fixes": {"type": "ARRAY", "items": {
+    "type": "OBJECT", "properties": {"find": {"type": "STRING"}, "replace": {"type": "STRING"}, "why": {"type": "STRING"}},
+    "required": ["find", "replace"]}}}, "required": ["fixes"]}
+
+
 class Fix(BaseModel):
     model_config = ConfigDict(extra="ignore")
     find: str = Field(min_length=1)
@@ -119,7 +126,8 @@ async def review(db, user_id, brief: dict | None, path: str, content: str, reque
         fixes = []
         async for name, value in included.run(db, user_id, get_router().select(TaskContext(task_type="planning")),
                                               prompt_for(brief, path, content, context, note), lambda text, _usage: parse(text),
-                                              task_type="proofread", streaming=True, request_id=request_id):
+                                              task_type="proofread", streaming=True, request_id=request_id,
+                                              schema=SCHEMA, thinking=THINKING):
             if name == "result":
                 fixes = value
         return correct(content, fixes, path, str(brief.get("template") or "") or None)

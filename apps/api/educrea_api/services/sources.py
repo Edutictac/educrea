@@ -336,6 +336,8 @@ def retrieve(db: Session, project_id: UUID, source_ids: list[UUID], query: str,
 
 def verify_quotes(db: Session, project_id: UUID, source_ids: list[UUID], quotes: list[str]) -> list[dict]:
     """Checks that each quote appears verbatim (ignoring case, accents, punctuation and spacing) in the sources."""
+    if not quotes:
+        return []  # nothing to look for: reading a long source again would hold everybody else
     rows = load_chunks(db, project_id, source_ids)
     folded = [(" ".join(re.findall(r"[a-z0-9]+", norm(chunk.text))), chunk, title) for chunk, title in rows]
     joined = " ".join(text for text, _, _ in folded)

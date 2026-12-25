@@ -824,7 +824,7 @@ def instruction(template_id: str, brief: dict, base: str) -> str:
                 "escribe todos los elementos; nunca dejes solo las líneas vacías. «Autoevaluación»: 3-4 viñetas con frases «Sé…», «Puedo…» que el alumnado marcará "
                 "en una casilla que dibuja la maqueta (no escribas [ ]). Markdown limpio, sin HTML"
                 + (". Usa emojis para representar los objetos." if brief.get("level") == "infantil" else " ni emojis decorativos.") + answer_key_instruction(brief)
-                + multilevel_instruction(brief))
+                + multilevel_instruction(brief) + reading_instruction(brief))
     return (f"{base}\n\nEste proyecto es una infografía: modifica infografia.html conservando su estructura (HTML con "
             "SVG en línea, iconos ya incluidos y el aviso de licencia de Lucide), sin recursos externos.")
 
@@ -852,11 +852,78 @@ def exercise_settings(brief: dict | None) -> tuple[list[str], int | None]:
     types = [kind for kind in FICHA_EXERCISES if isinstance(raw, list) and kind in raw]
     count = brief.get("exercise_count")
     count = count if isinstance(count, int) and not isinstance(count, bool) and MIN_EXERCISES <= count <= MAX_EXERCISES else None
+    if reading(brief):  # the kinds of question are fixed, one of each at least
+        return [], max(count, len(READING_LABELS)) if count else None
     return types, count
+
+
+# Reading comprehension: an option of the printable worksheet, with the text at the start of the activities.
+READING_LABELS = {
+    "literal": {"es": "Literal", "ca": "Literal", "va": "Literal", "en": "Literal"},
+    "inferential": {"es": "Inferencial", "ca": "Inferencial", "va": "Inferencial", "en": "Inferential"},
+    "critical": {"es": "Crítica", "ca": "Crítica", "va": "Crítica", "en": "Critical"},
+}
+READING_QUESTION = re.compile(r"^\d{1,2}[.)]\s+[*_\s(\[]*(?:(literal)|(inferen[ct]ial)|(cr[ií]tic(?:al|a)))\b", re.IGNORECASE)
+MIN_READING_WORDS = 25
+
+
+def reading(brief: dict | None) -> bool:
+    return (brief or {}).get("reading") is True
+
+
+def reading_labels(brief: dict | None) -> list[str]:
+    language = (brief or {}).get("language")
+    return [names.get(language, names["es"]) for names in READING_LABELS.values()]
+
+
+def reading_instruction(brief: dict) -> str:
+    if not reading(brief):
+        return ""
+    literal, inferential, critical = reading_labels(brief)
+    levels = (" Cada nivel lleva su propia versión del texto, con los mismos hechos: más corta y con frases sencillas en el nivel 1, "
+              "la del curso en el 2 y más rica, sin salir del curso, en el 3.") if multilevel(brief) else ""
+    return ("\nCOMPRENSIÓN LECTORA: la sección de actividades empieza con el texto de lectura, ANTES de la primera pregunta: un "
+            "título «### …» y el texto en párrafos normales, sin numerar. Si el encargo o las fuentes del docente incluyen el "
+            "texto que hay que leer, cópialo entero y sin cambiarlo; si no, escribe uno original con el tema, el género y la "
+            "extensión que pide el docente o, si no los dice, los habituales del curso (de unas 60 palabras en 1.º de Primaria a "
+            "unas 400 en Secundaria). No copies obras de otras personas, y evita los estereotipos en personajes y oficios. "
+            f"Después van las preguntas, repartidas por igual entre tres tipos y en este orden: «{literal}» (la respuesta está escrita "
+            f"en el texto), «{inferential}» (hay que relacionar pistas del texto que no lo dicen directamente) y «{critical}» (valorar, "
+            "opinar con razones o relacionar con la propia experiencia). La consigna de cada una empieza por su tipo: "
+            f"«1. **{literal} · ¿…?**». Debajo, sus líneas ____ u opciones a) b) c); las del último tipo son siempre abiertas. Ninguna "
+            "se puede contestar bien sin haber leído el texto. «Recuerda» da 2-3 estrategias de lectura o palabras difíciles del "
+            "texto con su significado, sin adelantar respuestas. Si hay solucionario, en las dos primeras clases de pregunta "
+            f"añade qué parte del texto da la respuesta, y en las de tipo «{critical}», qué debe tener una buena respuesta.{levels}")
+
+
+def reading_problems(content: str, brief: dict | None) -> list[str]:
+    """The text and the three kinds of question, in every activities section."""
+    sections, current = {}, None
+    for line in content.splitlines():
+        if line.startswith("## "):
+            current = sections.setdefault(line[3:].strip(), [])
+        elif current is not None:
+            current.append(line)
+    if multilevel(brief):
+        chosen = {name: sections[name] for name in level_headings(brief) if name in sections}  # a missing one is already reported
+    else:
+        chosen = dict(list(sections.items())[2:3])
+    problems = []
+    for name, lines in chosen.items():
+        first = next((i for i, line in enumerate(lines) if re.match(r"^\d{1,2}[.)]\s", line)), len(lines))
+        if len(re.findall(r"\w+", " ".join(line for line in lines[:first] if not line.startswith("#")))) < MIN_READING_WORDS:
+            problems.append(f"falta el texto de lectura al principio de «{name}»")
+        found = [match for match in map(READING_QUESTION.match, lines) if match]
+        for kind, label in enumerate(reading_labels(brief), 1):
+            if not any(match[kind] for match in found):
+                problems.append(f"en «{name}» falta alguna pregunta de tipo «{label}»")
+    return problems
 
 
 def exercise_plan(brief: dict) -> str:
     types, count = exercise_settings(brief)
+    if reading(brief):
+        return f"de {count or 6} preguntas sobre el texto de lectura, como se indica en COMPRENSIÓN LECTORA"
     amount = f"de exactamente {count} ejercicios" if count else "de 4 a 6 ejercicios"
     if not types:
         return f"{amount} variados y graduados"
@@ -1010,6 +1077,8 @@ def check_proposal(template_id: str, changes: list, audio_resources: list[dict] 
             found = count_exercises(content)
             if count and found != count:
                 problems.append(f"«Actividades» tiene {found} ejercicios numerados y se pidieron {count}")
+        if content is not None and template_id != "calculo" and reading(brief):
+            problems += reading_problems(content, brief)
         if content is not None and brief and brief.get("answer_key") is True and template_id != "calculo":
             from .worksheet import is_answer_key
             if not any(line.startswith("## ") and is_answer_key(line[3:]) for line in content.splitlines()):

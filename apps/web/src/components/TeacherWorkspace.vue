@@ -29,13 +29,13 @@ const missingSections = ref<string[]>([])
 const files = useFilesStore()
 type Activity = { kind: 'actividad' | 'situacion' | 'ficha'; title: string; instructions: string; language: string; level: string;
   activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean; font: PrintFont }; answer_key: boolean
-  exercise_types: ExerciseType[]; exercise_count: number | null; levels: 1 | 3
+  exercise_types: ExerciseType[]; exercise_count: number | null; levels: 1 | 3; reading: boolean
   calc_ops: CalcOp[]; calc_digits: number; calc_count: number; calc_problems: number
   calc_format: CalcFormat; calc_carry: CalcCarry; calc_remainder: boolean
   area: string; course: string; sessions: number; context: string; challenge: string; final_product: string;
   evaluation: string; diversity: string }
 const defaults: Activity = { kind: 'actividad', title: '', instructions: '', language: 'es', level: 'primaria',
-  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false, font: 'normal' }, answer_key: false, exercise_types: [], exercise_count: null, levels: 1,
+  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false, font: 'normal' }, answer_key: false, exercise_types: [], exercise_count: null, levels: 1, reading: false,
   calc_ops: ['add', 'sub'], calc_digits: 2, calc_count: 12, calc_problems: 3,
   calc_format: 'line', calc_carry: 'any', calc_remainder: false,
   area: '', course: '', sessions: 4, context: '', challenge: '', final_product: '', evaluation: '', diversity: '' }
@@ -145,6 +145,7 @@ onMounted(async () => {
           ? source.exercise_types.filter((kind): kind is ExerciseType => (EXERCISE_TYPES as readonly unknown[]).includes(kind)) : [],
         exercise_count: typeof source.exercise_count === 'number' ? source.exercise_count : null,
         levels: source.levels === 3 ? 3 : 1,
+        reading: source.reading === true,
         calc_ops: Array.isArray(source.calc_ops) && source.calc_ops.some(op => (CALC_OPS as readonly unknown[]).includes(op))
           ? source.calc_ops.filter((op): op is CalcOp => (CALC_OPS as readonly unknown[]).includes(op)) : ['add', 'sub'],
         calc_digits: typeof source.calc_digits === 'number' ? source.calc_digits : 2,
@@ -182,6 +183,7 @@ async function save() {
   if (!isCalc.value) for (const key of ['calc_ops', 'calc_digits', 'calc_count', 'calc_problems', 'calc_format', 'calc_carry', 'calc_remainder']) delete saved[key]
   if (activity.value.kind !== 'ficha') for (const key of ['answer_key', 'exercise_types', 'exercise_count']) delete saved[key]
   if (activity.value.kind !== 'ficha' || isCalc.value || activity.value.levels !== 3) delete saved.levels
+  if (activity.value.kind !== 'ficha' || isCalc.value || !activity.value.reading) delete saved.reading
   const content = JSON.stringify(saved, null, 2) + '\n'
   try {
     file.value = file.value
@@ -325,11 +327,13 @@ async function generateFirstVersion() {
       <label v-if="activity.kind === 'ficha' && !isCalc" class="full check"><input v-model="activity.answer_key" type="checkbox" />{{ t('answerKey') }}
         <span class="hint">{{ t('answerKeyHint') }}</span></label>
       <fieldset v-if="activity.kind === 'ficha' && !isCalc" class="full exercise-types">
-        <legend>{{ t('exerciseTypes') }} <span class="hint">({{ t('exerciseTypesHint') }})</span></legend>
-        <label v-for="kind in EXERCISE_TYPES" :key="kind" class="check">
-          <input v-model="activity.exercise_types" type="checkbox" :value="kind" />{{ t(`exercise_${kind}`) }}</label>
+        <legend>{{ t('exerciseTypes') }} <span v-if="!activity.reading" class="hint">({{ t('exerciseTypesHint') }})</span></legend>
+        <label class="check"><input v-model="activity.reading" type="checkbox" />{{ t('readingOption') }}</label>
+        <span v-if="activity.reading" class="hint">{{ t('readingHint') }}</span>
+        <template v-else><label v-for="kind in EXERCISE_TYPES" :key="kind" class="check">
+          <input v-model="activity.exercise_types" type="checkbox" :value="kind" />{{ t(`exercise_${kind}`) }}</label></template>
         <label>{{ t('exerciseCount') }}
-          <input v-model.number="activity.exercise_count" type="number" min="2" max="12" :placeholder="t('exerciseCountAuto')" /></label>
+          <input v-model.number="activity.exercise_count" type="number" :min="activity.reading ? 3 : 2" max="12" :placeholder="activity.reading ? '6' : t('exerciseCountAuto')" /></label>
         <label class="check"><input type="checkbox" :checked="activity.levels === 3"
           @change="activity.levels = ($event.target as HTMLInputElement).checked ? 3 : 1" />{{ t('multilevel') }}</label>
         <span class="hint">{{ t('multilevelHint') }}</span>

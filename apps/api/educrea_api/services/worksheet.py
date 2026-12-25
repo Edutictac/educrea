@@ -74,6 +74,7 @@ body{margin:0;color:var(--ink);font:11pt/1.5 "Atkinson Hyperlegible","Liberation
 .block.remember>h2{color:#7a5a00}.block.remember>h2::before{background:var(--warm-line)}
 .block p{margin:0 0 2mm}.block ul{margin:0 0 2mm;padding-left:5mm}.block li{margin:0 0 1mm}
 .block.activities,.block.remember{break-inside:auto}
+.block.activities>p{orphans:2;widows:2}.block.activities>h3{break-after:avoid-page}
 .block.remember{box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .block.remember li{break-inside:avoid-page}
 .block.activities ol{list-style:none;counter-reset:ex;margin:0;padding:0}

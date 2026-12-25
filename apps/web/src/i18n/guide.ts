@@ -18,18 +18,18 @@ type Section = { id: string; icon: string; needs?: string; title: Text; blocks: 
 const sections: Section[] = [
   { id: 'empezar', icon: 'star', title: l('Tu primer material en cinco pasos', 'El teu primer material en cinc passos', 'Your first material in five steps'), blocks: [
     { type: 'steps', items: [
-      l('Abre [tus proyectos](/projects) y pulsa {{newProject}}. Si es el primero, verás directamente las opciones.',
-        'Obri [els teus projectes](/projects) i prem {{newProject}}. Si és el primer, veuràs directament les opcions.',
-        'Open [your projects](/projects) and press {{newProject}}. If it is your first one, you will see the options straight away.'),
+      l('Abre [{{projects}}](/projects) y pulsa {{newProject}}. Si es el primero, verás directamente las opciones.',
+        'Obri [{{projects}}](/projects) i prem {{newProject}}. Si és el primer, veuràs directament les opcions.',
+        'Open [{{projects}}](/projects) and press {{newProject}}. If it is your first one, you will see the options straight away.'),
       l('Elige qué quieres crear: un cuestionario, una ficha, una sopa de letras… Se abre el editor con una plantilla.',
         'Tria què vols crear: un qüestionari, una fitxa, una sopa de lletres… S’obri l’editor amb una plantilla.',
         'Choose what to create: a quiz, a worksheet, a word search… The editor opens with a template.'),
       l('En {{tabBrief}}, escribe el título, el idioma, el nivel y las instrucciones, y pulsa {{saveActivity}}.',
         'En {{tabBrief}}, escriu el títol, l’idioma, el nivell i les instruccions, i prem {{saveActivity}}.',
         'In {{tabBrief}}, fill in the title, language, level and instructions, then press {{saveActivity}}.'),
-      l('Pulsa {{generateFirstVersion}} (en las fichas, {{generateWorksheet}}). Suele tardar menos de un minuto.',
-        'Prem {{generateFirstVersion}} (en les fitxes, {{generateWorksheet}}). Sol tardar menys d’un minut.',
-        'Press {{generateFirstVersion}} (for worksheets, {{generateWorksheet}}). It usually takes less than a minute.'),
+      l('Pulsa {{generateFirstVersion}} (en las fichas, {{generateWorksheet}}). {{=waitUnknown}}',
+        'Prem {{generateFirstVersion}} (en les fitxes, {{generateWorksheet}}). {{=waitUnknown}}',
+        'Press {{generateFirstVersion}} (for worksheets, {{generateWorksheet}}). {{=waitUnknown}}'),
       l('Revisa el resultado en {{viewer}} y llévatelo desde {{tabExport}}.',
         'Revisa el resultat en {{viewer}} i emporta-te’l des de {{tabExport}}.',
         'Check the result in {{viewer}} and take it with you from {{tabExport}}.'),
@@ -121,9 +121,9 @@ const sections: Section[] = [
   ] },
   { id: 'proyectos', icon: 'folder', title: l('Encontrar y ordenar tus proyectos', 'Trobar i ordenar els teus projectes', 'Finding and organising your projects'), blocks: [
     { type: 'list', items: [
-      l('En [tus proyectos](/projects) puedes buscar por nombre y filtrar por {{filterKind}}, {{filterDate}} y {{tags}}.',
-        'En [els teus projectes](/projects) pots buscar per nom i filtrar per {{filterKind}}, {{filterDate}} i {{tags}}.',
-        'In [your projects](/projects) you can search by name and filter by {{filterKind}}, {{filterDate}} and {{tags}}.'),
+      l('En [{{projects}}](/projects) puedes buscar por nombre y filtrar por {{filterKind}}, {{filterDate}} y {{tags}}.',
+        'En [{{projects}}](/projects) pots buscar per nom i filtrar per {{filterKind}}, {{filterDate}} i {{tags}}.',
+        'In [{{projects}}](/projects) you can search by name and filter by {{filterKind}}, {{filterDate}} and {{tags}}.'),
       l('El lápiz de cada tarjeta, {{editProject}}, sirve para renombrar el proyecto y ponerle etiquetas, por ejemplo «4.º» o «Repaso».',
         'El llapis de cada targeta, {{editProject}}, servix per a canviar el nom del projecte i posar-li etiquetes, per exemple «4t» o «Repàs».',
         'The pencil on each card, {{editProject}}, renames the project and tags it, for example “Year 4” or “Revision”.'),

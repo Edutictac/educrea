@@ -1,5 +1,6 @@
 import json
 import hashlib
+from contextlib import contextmanager
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -86,6 +87,19 @@ async def second_reading(db, user_id, brief, draft, request_id) -> str:
     return draft.model_dump_json()
 
 
+@contextmanager
+def paid_draft(db, draft, save):
+    """The answer is already charged when its second reading starts: if that is cut off, the draft stays as a pending
+    proposal instead of being lost."""
+    original = draft.model_dump_json()
+    try:
+        yield
+    except BaseException:
+        db.rollback()
+        save(original)
+        raise
+
+
 async def included_events(db, project_id, user_id, data, *, dua_target=None, proofread=False):
     try:
         # Same context, structured output, ownership, proposal history and apply/undo as BYOK.
@@ -102,7 +116,11 @@ async def included_events(db, project_id, user_id, data, *, dua_target=None, pro
             provider="educrea", source_ids=data.source_ids, passages_used=passages, dua_target=dua_target)
 
     def finish(content, _usage):
-        return engine.parse_draft(content, "educrea") if proofread else save(content)
+        if not proofread:
+            return save(content)
+        draft = engine.parse_draft(content, "educrea")
+        engine.check_draft(draft, snapshot, selected)  # an answer that cannot be saved must not be charged
+        return draft
     request_id = uuid4()  # both readings count as one request in the teacher's limits
 
     try:
@@ -110,8 +128,10 @@ async def included_events(db, project_id, user_id, data, *, dua_target=None, pro
                                              request_id=request_id):
             if name == "result":
                 if proofread:
-                    yield _sse("status", {"stage": "reviewing", "provider": "educrea"})
-                    value = save(await second_reading(db, user_id, brief, value, request_id))
+                    with paid_draft(db, value, save):
+                        yield _sse("status", {"stage": "reviewing", "provider": "educrea"})
+                        content = await second_reading(db, user_id, brief, value, request_id)
+                    value = save(content)
                 proposal = engine.apply_if_requested(db, project_id, value, data.auto_apply)
                 yield _sse("proposal", ProposalOut.model_validate(proposal).model_dump(mode="json"))
             else:
@@ -131,14 +151,20 @@ async def included_proposal(db, project_id, user_id, data, *, dua_target=None, p
             provider="educrea", source_ids=data.source_ids, passages_used=passages, dua_target=dua_target)
 
     def finish(content, _usage):
-        return engine.parse_draft(content, "educrea") if proofread else save(content)
+        if not proofread:
+            return save(content)
+        draft = engine.parse_draft(content, "educrea")
+        engine.check_draft(draft, snapshot, selected)  # an answer that cannot be saved must not be charged
+        return draft
     request_id = uuid4()  # both readings count as one request in the teacher's limits
 
     async for name, value in included.run(db, user_id, chosen, prompt, finish,
                                          task_type=data.task_type, streaming=False, request_id=request_id):
         if name == "result":
             if proofread:
-                value = save(await second_reading(db, user_id, engine.read_brief(db, project_id), value, request_id))
+                with paid_draft(db, value, save):
+                    content = await second_reading(db, user_id, engine.read_brief(db, project_id), value, request_id)
+                value = save(content)
             return engine.apply_if_requested(db, project_id, value, data.auto_apply)
 
 

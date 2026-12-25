@@ -185,6 +185,8 @@ Con la IA incluida, cada material nuevo (plantilla, ficha o situación de aprend
 (`services/ai/proofread.py`). La IA resuelve los ejercicios y devuelve sustituciones exactas, no una reescritura; EduCrea
 aplica solo las que aparecen una vez y las descarta todas si el archivo de datos dejara de ser válido. El resumen de la
 propuesta dice cuántas correcciones hubo. Si la revisión falla, se guarda la primera versión y esa llamada no gasta créditos.
+Una respuesta que no se puede guardar (rutas no válidas o repetidas, demasiados archivos) se rechaza antes de cobrarla, y si
+la segunda lectura se corta, el borrador queda como propuesta pendiente en el asistente.
 Las dos llamadas cuentan como una petición en los límites por persona, pero cada una consume sus créditos.
 
 En una comparación sobre los mismos 20 materiales, los errores señalados por el revisor automático bajaron de 22 a 12. No

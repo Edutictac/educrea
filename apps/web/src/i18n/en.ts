@@ -60,6 +60,7 @@ export const en = {
   generateFirstVersion: 'Generate the first version with AI', regenerateFirstVersion: 'Generate again with AI', generatingFirstVersion: 'Generating the first version…', firstVersionReady: 'First version created and applied. Look at it in "Activity preview"; if something does not fit, change the brief or ask the assistant for an adjustment.', saveBeforeGenerating: 'Save the brief changes before generating.', needProviderFirst: 'Generating requires a configured free provider.',
   teacherNext: 'Want to adjust something? Go to "Ask the AI for changes" and describe it in your own words. Everything can be undone from the history.',
   saved: 'Saved', unsaved: 'Unsaved changes', discardChanges: 'There are unsaved changes. Discard them?',
+  projectUpdatedKeepingEdits: 'The project has changed, but you have unsaved edits here and we have kept them. Copy what you need before loading the new version.', loadNewVersion: 'Load the new version',
   invalidActivity: 'activity.json does not contain a valid object. Open it in advanced mode to fix it.',
   fileExplorer: 'Files', newFile: 'New file path', createFile: 'Create file',
   openFiles: 'Open files', close: 'Close', selectFile: 'Select or create a file.',

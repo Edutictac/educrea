@@ -22,7 +22,7 @@ const props = defineProps<{ projectId: string }>()
 const emit = defineEmits<{ generated: []; openMaterials: []; resourceChanged: []; saved: [] }>()
 const auth = useAuthStore()
 const generating = ref(false)
-const generated = ref(false)
+const generated = defineModel<boolean>('ready', { default: false })
 const needsProvider = ref(false)
 const lastProposal = ref<Proposal | null>(null)
 const missingSections = ref<string[]>([])
@@ -97,7 +97,7 @@ async function updateEngine() {
   try { await updateTemplateEngine(props.projectId, auth.csrf); engineOutdated.value = false; success.value = t('engineUpdated'); emit('generated') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
-const verified = ref(0)
+const verified = defineModel<number>('verified', { default: 0 })
 // The project was renamed from its settings, which also renames the brief: take the new name and file version, keep the
 // rest of the unsaved changes.
 async function renamed() {
@@ -180,10 +180,10 @@ async function save() {
     const calcChanged = isCalc.value && calcKey(JSON.parse(baseline.value) as Activity) !== calcKey(activity.value)
     original.value = JSON.parse(content) as Record<string, unknown>
     baseline.value = JSON.stringify(activity.value)
+    generated.value = false; needsProvider.value = false
     if (calcChanged) await newOperations(false)
     success.value = t('saved')
     emit('saved')
-    generated.value = false; needsProvider.value = false
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 async function applyAnyway() {
@@ -192,12 +192,13 @@ async function applyAnyway() {
   try {
     const proposal = await changeProposal(props.projectId, lastProposal.value.id, 'apply', auth.csrf)
     lastProposal.value = proposal
-    generated.value = proposal.status === 'applied'
+    const applied = proposal.status === 'applied'  // the model only changes when the parent renders
+    generated.value = applied
     missingSections.value = proposal.grounding?.sections_missing ?? []
     problems.value = proposal.grounding?.template_problems ?? []
     unsupported.value = proposal.grounding?.mode === 'sources_only' && !proposal.grounding.supported
     verified.value = proposal.grounding?.verified ?? 0
-    if (generated.value) { emit('generated'); emit('openMaterials') }
+    if (applied) { emit('generated'); emit('openMaterials') }
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
   finally { generating.value = false }
 }
@@ -219,9 +220,10 @@ async function generateFirstVersion() {
     problems.value = proposal.grounding?.template_problems ?? []
     unsupported.value = proposal.grounding?.mode === 'sources_only' && !proposal.grounding.supported
     verified.value = proposal.grounding?.verified ?? 0
-    generated.value = proposal.status === 'applied'
-    if (generated.value) finished()
-    if (generated.value) { emit('generated'); if (documentKind.value) emit('openMaterials') }
+    const applied = proposal.status === 'applied'  // the model only changes when the parent renders
+    generated.value = applied
+    if (applied) finished()
+    if (applied) { emit('generated'); if (documentKind.value) emit('openMaterials') }
   } catch (cause) {
     if (controller?.signal.aborted) { error.value = t('generationCancelled'); return }
     const text = describeAiError(cause)

@@ -19,6 +19,7 @@ from .. import assets as asset_service
 from .. import audios as audio_service
 from .. import templates as template_service
 from .. import sources as source_service
+from .. import stages
 from .schemas import DraftProposal, GenerateInput
 
 MAX_CONTEXT_BYTES = 96 * 1024
@@ -136,6 +137,7 @@ def prepare(db: Session, project_id: UUID, user_id: UUID,
         + ("Decide tú qué archivos hay que cambiar o crear para cumplir la instrucción y toca solo los necesarios; "
            "los de not_included_paths no se muestran y no puedes modificarlos. " if request.automatic else "")
         + "La propuesta requiere revisión humana antes de aplicarse.\n"
+        + stages.rules(brief) +
         f"Instrucción del docente: {request.instruction}\n"
         f"Contexto del proyecto: {encoded}"
         + sources_prompt
@@ -301,8 +303,7 @@ def _instruction_for(brief: dict) -> str:
         return template_service.instruction(template, brief, brief_instruction(brief, with_files=False))
     return brief_instruction(brief)
 LANGUAGE_NAMES = {"es": "castellano", "ca": "catalán", "va": "valenciano (catalán)", "en": "inglés"}
-LEVEL_NAMES = {"infantil": "Educación Infantil", "primaria": "Educación Primaria", "secundaria": "Educación Secundaria",
-               "otros": "otro nivel"}
+LEVEL_NAMES = {code: name for code, (name, _) in stages.STAGES.items()}
 
 
 def brief_instruction(brief: dict, with_files: bool = True) -> str:
@@ -316,7 +317,7 @@ def brief_instruction(brief: dict, with_files: bool = True) -> str:
              if accessibility.get(key) is True]
     parts = [
         f"Crea la primera versión completa de la actividad «{str(brief.get('title') or '').strip() or 'sin título'}», "
-        f"lista para usar en el aula. Todo el texto visible debe estar en {lang} y el HTML debe llevar lang=\"{'ca-ES-valencia' if language == 'va' else language}\".",
+        f"lista para usar en el aula. {stages.writing_rule(brief, lang)} El HTML debe llevar lang=\"{'ca-ES-valencia' if language == 'va' else language}\".",
         f"Tipo de actividad: {brief.get('activity_type') or 'otra'}. Nivel educativo: "
         f"{LEVEL_NAMES.get(str(brief.get('level')), str(brief.get('level')))}.",
         f"Encargo del docente:\n{str(brief.get('instructions') or '').strip()}",
@@ -423,6 +424,14 @@ PROVIDER_LABELS = {"gemini": "Gemini", "groq": "Groq", "openrouter": "OpenRouter
 logger = logging.getLogger(__name__)
 CODE_FENCE = re.compile(r"^```[A-Za-z0-9_-]*\s*|\s*```$")
 TRAILING_COMMA = re.compile(r",\s*([}\]])")
+# Models write LaTeX or Windows paths with single backslashes. Escaped pairs are consumed first, so they stay as they are.
+# «\frac» or «\times» would be read as a control character plus «rac»/«imes»: known commands are escaped too.
+BACKSLASH = re.compile(r"\\(?:(\\)|(frac|tfrac|times|theta|text\{|beta|begin\{|bar\{|binom|nabla\b|neq\b|rho\b|"
+                       r"right|forall)|([\"/bfnrt]|u[0-9a-fA-F]{4}))?")
+
+
+def repair_escapes(text: str) -> str:
+    return BACKSLASH.sub(lambda m: m.group(0) if m.group(1) or m.group(3) else "\\\\" + (m.group(2) or ""), text)
 
 
 def _json_candidates(text: str) -> list[str]:
@@ -436,6 +445,15 @@ def _json_candidates(text: str) -> list[str]:
         start, end = item.find("{"), item.rfind("}")
         if 0 <= start < end < len(item) - 1 or (start > 0 and end >= start):
             candidates.append(item[start:end + 1])
+        if start >= 0:
+            # Some models close the object twice or add a second one: the first complete object is the answer.
+            try:
+                value, length = json.JSONDecoder(strict=False).raw_decode(item[start:])
+                candidates.append(item[start:start + length])
+                # A real line break inside a string is not valid JSON, but its meaning is clear: write it escaped.
+                candidates.append(json.dumps(value, ensure_ascii=False))
+            except (ValueError, RecursionError):
+                pass
     return list(dict.fromkeys(candidates))
 
 
@@ -456,7 +474,7 @@ def parse_draft(text: str, provider: str = "gemini") -> DraftProposal:
     if len(text.encode()) > MAX_RESPONSE_BYTES:
         raise HTTPException(502, f"{label} devolvió una propuesta demasiado grande")
     last: Exception | None = None
-    for candidate in _json_candidates(text):
+    for candidate in _json_candidates(repair_escapes(text)):
         for value in (candidate, TRAILING_COMMA.sub(r"\1", candidate)):
             try:
                 return DraftProposal.model_validate_json(value)
@@ -478,7 +496,10 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
     paths: set[str] = set()
     new_count = 0
     changes = []
+    template = brief_template(read_brief(db, project_id))
     for change in draft.changes:
+        if template and change.path == template_service.DATA_PATH:
+            change.content = template_service.balance_answers(template_service.repair_strings(change.content))
         validate_path(change.path)
         validate_content(change.content)
         if change.path in paths:

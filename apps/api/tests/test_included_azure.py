@@ -253,3 +253,45 @@ def test_public_notice_only_while_azure_is_the_active_primary(client, settings):
     settings.free_ai_primary_provider = 'azure'
     settings.azure_budget_end = datetime.now(timezone.utc).date()
     assert client.get('/api/ai/included/notice').json() is None
+
+
+@pytest.mark.parametrize('effort,error,calls', [
+    ('high', ProviderError('cut', 502, truncated=True, usage={'input_tokens': 10, 'output_tokens': 16000}), [None, 'low']),
+    ('high', ProviderError('late', 504, consumed_unknown=True), [None, 'low']),
+    ('high', ProviderError('bad', 502), [None]), ('high', ProviderError('busy', 429), [None]),
+    ('', ProviderError('late', 504, consumed_unknown=True), [None]),
+])
+def test_answers_lost_to_long_reasoning_are_asked_again_once_with_little(client, settings, monkeypatch, effort, error, calls):
+    headers, project, _ = account(client)
+    settings.azure_reasoning_effort = effort
+    efforts = []
+
+    class Failing(Stub):
+        async def generate(self, *args):
+            raise error
+
+    def adapter(plan):
+        efforts.append(plan.reasoning_effort)
+        return Failing() if len(efforts) == 1 else Stub()
+    monkeypatch.setattr(included, 'adapter', adapter)
+    response = generate(client, headers, project)
+    assert efforts == calls
+    assert (response.status_code == 201) == (len(calls) == 2), response.text
+    with Session(engine) as db:
+        rows = list(db.scalars(select(AiUsage)))
+        assert len({row.request_id for row in rows}) == 1 and len(rows) == len(calls)
+        assert not any(row.actual_credits for row in rows if row.status == 'failed')
+
+
+@pytest.mark.parametrize('gemini', [False, True])
+def test_no_budget_is_reported_or_served_by_the_fallback_also_with_much_reasoning(client, settings, monkeypatch, gemini):
+    headers, project, user_id = account(client)
+    settings.azure_reasoning_effort = 'high'
+    if gemini:
+        with_gemini(settings)
+    with Session(engine) as db:
+        spend(db, user_id, 50_000_000, days_ago=40)
+    used = []
+    monkeypatch.setattr(included, 'adapter', lambda plan: used.append(plan.provider) or Stub())
+    response = generate(client, headers, project)
+    assert (response.status_code, used) == ((201, ['gemini']) if gemini else (503, []))

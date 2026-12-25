@@ -159,6 +159,45 @@ No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con pro
 
 Un solucionario equivocado es peor que una ficha menos barajada: si la respuesta de una actividad no se puede reescribir con seguridad (dos respuestas correctas, «todas las anteriores», referencias a otra opción), esa actividad no cambia por dentro. Si las actividades dependen unas de otras, conservan su orden. Se rechazan (422) las fichas multinivel, las que tienen un solucionario que no coincide con las actividades y las que no dan para el número de versiones pedido.
 
+## Calidad por etapa
+
+`services/stages.py` reúne lo que cada etapa necesita de un material: Infantil, Primaria, ESO, Bachillerato, FP y Escuela
+de Idiomas. Se añade a todas las peticiones de un encargo (primera versión, cambios por chat, DUA y secciones de una
+situación de aprendizaje), junto con el curso, el área y unas reglas comunes: resolver cada ejercicio antes de escribirlo,
+opciones incorrectas basadas en errores típicos, explicaciones que enseñan y sin LaTeX. Si el docente pide otra cosa, manda
+el docente.
+
+- **Idiomas:** la lengua que se aprende se busca en el curso y la materia (en la Escuela de Idiomas, también en el título y
+  las instrucciones). Textos y ejercicios van en esa lengua; la consigna, en el idioma del encargo solo en niveles iniciales.
+- **Infantil:** «Emparejar» y «Clasificar» muestran botones grandes en vez de desplegables, y la consigna se puede escuchar
+  si el dispositivo tiene instalada una voz del idioma (no se envía texto a ningún servicio).
+- **Explicaciones:** «Emparejar», «Clasificar» y «Ordenar» admiten `feedback` opcional en cada elemento. Se enseña después de
+  contestar; en «Ordenar», solo al acertar toda la secuencia, porque puede contener la fecha.
+- **Datos ilegibles:** `repair_strings` cierra las comillas que el modelo deja abiertas al final de una línea, y solo si así el
+  archivo se puede leer. Una sección de situación que llega ilegible se pide otra vez antes de detener el documento.
+- **Posición de la respuesta correcta:** si más de la mitad cae en el mismo lugar, `balance_answers` la reparte.
+- **Currículo:** sin fuentes, una situación de aprendizaje no cita códigos ni decretos y avisa de que hay que contrastarla.
+  Para citar el currículo oficial, súbelo como fuente.
+
+### Segunda lectura
+
+Con la IA incluida, cada material nuevo (plantilla, ficha o situación de aprendizaje completa) se relee antes de guardarse
+(`services/ai/proofread.py`). La IA resuelve los ejercicios y devuelve sustituciones exactas, no una reescritura; EduCrea
+aplica solo las que aparecen una vez y las descarta todas si el archivo de datos dejara de ser válido. El resumen de la
+propuesta dice cuántas correcciones hubo. Si la revisión falla, se guarda la primera versión y esa llamada no gasta créditos.
+Las dos llamadas cuentan como una petición en los límites por persona, pero cada una consume sus créditos.
+
+En una comparación sobre los mismos 20 materiales, los errores señalados por el revisor automático bajaron de 22 a 12. No
+los elimina: el docente debe revisar el material antes de usarlo. No se releen las páginas HTML libres, los cambios por chat
+ni la adaptación DUA.
+
+### Batería de calidad
+
+`scripts/quality/run.py ETIQUETA [casos]` genera los encargos ficticios de `cases.json` contra una instalación **local** y
+`judge.py ETIQUETA` los puntúa con un modelo. Consume cuota. Son 53 casos: los que empiezan por `n-`, `h-` y `s-` se añadieron
+después para comprobar que las reglas no solo servían para los primeros 20. Si ajustas algo, prueba también con casos nuevos. La nota sirve para comparar versiones, no para certificar un
+material: varía entre ejecuciones y no ve problemas de uso. Hay que leer también los resultados.
+
 ## Guía para docentes (`/guia`)
 
 Página pública enlazada desde el menú, la portada y «Mis proyectos». Los textos están en `apps/web/src/i18n/guide.ts`, con los idiomas uno al lado del otro; los nombres de botones se escriben como `{{clave}}` y salen de los textos de la interfaz, así que no se desfasan. Los bloques con `needs` solo aparecen si la instalación tiene esa función. Cada apartado tiene enlace propio (por ejemplo, `/guia#aules`).

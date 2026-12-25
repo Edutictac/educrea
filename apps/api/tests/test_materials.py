@@ -1,6 +1,10 @@
 import io
 import re
+import shutil
+import subprocess
 import zipfile
+
+import pytest
 
 from fastapi.testclient import TestClient
 
@@ -173,3 +177,51 @@ def test_strip_answer_key_keeps_the_rest():
     from educrea_api.services.worksheet import strip_answer_key
     out = strip_answer_key(WITH_KEY + "\n## Notes\n\nfinal\n")
     assert "Solucionari" not in out and "3/4" not in out and "Sé sumar" in out and "## Notes" in out
+
+
+@pytest.mark.skipif(not (shutil.which("pandoc") and shutil.which("bwrap") and shutil.which("xelatex") and shutil.which("pdfinfo")),
+                    reason="pandoc/xelatex/pdfinfo not installed")
+def test_each_annex_and_its_answer_key_start_a_page(tmp_path):
+    from educrea_api.services import converter
+    source = "# T\n\nTexto\n\n### Anexo 1: caso\n\nDatos\n\n#### Para el docente: solución\n\nSol\n\n### Annex 2: fitxa\n\nAltres\n"
+    word = zipfile.ZipFile(io.BytesIO(converter.convert(source, "T", "docx"))).read("word/document.xml").decode()
+    assert word.count('w:type="page"') == 3
+    (tmp_path / "a.pdf").write_bytes(converter.convert(source, "T", "pdf"))
+    info = subprocess.run(["pdfinfo", tmp_path / "a.pdf"], capture_output=True, text=True).stdout
+    assert re.search(r"Pages:\s+4\b", info)
+
+
+@pytest.mark.skipif(not (shutil.which("pandoc") and shutil.which("bwrap") and shutil.which("xelatex") and shutil.which("pdftotext")),
+                    reason="pandoc/xelatex/pdftotext not installed")
+def test_wide_tables_stay_inside_the_page(tmp_path):
+    from educrea_api.services import converter
+    cell = "Selecciona los datos útiles y justifica claramente su elección con ejemplos del caso"
+    source = f"| Criterio | 4 | 3 | 2 |\n|---|---|---|---|\n| Rigor | {cell} | {cell} | {cell} FINAL |\n| ☐ | a☐b | 1 | 2 |\n"
+    (tmp_path / "a.pdf").write_bytes(converter.convert(source, "T", "pdf"))
+    boxes = subprocess.run(["pdftotext", "-bbox", tmp_path / "a.pdf", "-"], capture_output=True, text=True).stdout
+    right = [float(x) for x in re.findall(r'xMax="([\d.]+)"', boxes)]
+    fonts = subprocess.run(["pdffonts", tmp_path / "a.pdf"], capture_output=True, text=True).stdout
+    assert "MSAM" in fonts  # the tick boxes, missing in the text font
+    assert "FINAL" in boxes and max(right) < 545  # Letter width minus the margin
+
+
+def test_emojis_are_drawn_and_plain_symbols_are_not():
+    from educrea_api.services import emoji
+    text = "🍎🍎 👨‍👩‍👧 y 🇪🇸, 3️⃣, 👍🏽; 12 # * © → ✓ ☐ ñ"
+    assert emoji.EMOJI.findall("🍎👨‍👩‍👧🇪🇸3️⃣👍🏽 12 # * © → ☐") [:5] == ["🍎", "👨‍👩‍👧", "🇪🇸", "3️⃣", "👍🏽"]
+    if emoji.FONT.exists():
+        drawn = emoji.pictures(text)
+        assert list(drawn) == ["🍎", "👨‍👩‍👧", "🇪🇸", "3️⃣", "👍🏽"] and all(png.startswith(b"\x89PNG") for png in drawn.values())
+    assert emoji.pictures("sin dibujos") == {}
+
+
+@pytest.mark.skipif(not (shutil.which("pandoc") and shutil.which("bwrap") and shutil.which("xelatex") and shutil.which("pdfimages")),
+                    reason="pandoc/xelatex/pdfimages not installed")
+def test_the_pdf_shows_the_emojis(tmp_path):
+    from educrea_api.services import converter, emoji
+    if not emoji.FONT.exists():
+        pytest.skip("no emoji font")
+    source = "# Cuenta 🍎\n\n🍎🍎🍎\n\n🐶 perro ✓\n\n| 🌱 | Marca |\n|---|---|\n| 💧 Agua | ☐ |\n"
+    (tmp_path / "a.pdf").write_bytes(converter.convert(source, "T", "pdf"))
+    listed = subprocess.run(["pdfimages", "-list", tmp_path / "a.pdf"], capture_output=True, text=True).stdout
+    assert len(re.findall(r"^\s+\d+\s+\d+\s+image", listed, re.MULTILINE)) >= 4

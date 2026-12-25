@@ -403,6 +403,19 @@ def test_engines_respond_to_interaction(template_id, actions, expected):
 
 
 @pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
+def test_early_years_match_is_solved_with_large_buttons():
+    files = service.initial_files("emparejar", {"title": "Prueba", "language": "es", "level": "infantil"})
+    solve = """
+      var w = {'Perro': 'Ladra', 'Gato': 'Maúlla', 'Vaca': 'Ladra'};
+      document.querySelectorAll('li.bloque').forEach(function (li) {
+        var wanted = w[li.querySelector('strong').textContent];
+        Array.from(li.querySelectorAll('.ficha-grande')).filter(function (b) { return b.textContent === wanted })[0].click() });
+      document.querySelector('button.principal').click()"""
+    dom = run_in_browser(inline(files).replace("</body>", f"<script>{solve}</script></body>"))
+    assert "2 de 3" in dom and 'class="infantil"' in dom and 'aria-pressed="true"' in dom and 'hidden=""' in dom
+
+
+@pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
 def test_ordering_engine_checks_the_order():
     files = service.initial_files("ordenar", {"title": "Prueba", "language": "va"})
     # Sort by moving each step to its place with the real buttons, then check.
@@ -569,3 +582,44 @@ def test_ficha_exercise_types_and_count(client: TestClient):
     files = {item["path"]: item for item in client.get(f"{base}/files").json()}
     stored = json.loads(client.get(f"{base}/files/{files['activity.json']['id']}").json()["content"])
     assert stored["exercise_types"] == ["order", "calc"] and stored["exercise_count"] == 3
+
+
+@pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
+@pytest.mark.parametrize("template_id,data,actions", [
+    ("emparejar", {"pairs": [{"left": "a", "right": "1", "feedback": "PORQUE"}, {"left": "b", "right": "2", "feedback": "OTRO"}]}, """
+      check.click(); if (seen()) throw Error('given away before answering');
+      var s = document.querySelector('select'); s.value = '2'; check.click();
+      if (!seen()) throw Error('missing');"""),
+    ("clasificar", {"groups": ["x", "y"], "items": [{"text": "a", "group": 0, "feedback": "PORQUE"},
+                                                   {"text": "b", "group": 1, "feedback": "PORQUE"}]}, """
+      check.click(); if (seen()) throw Error('given away before answering');
+      var s = document.querySelector('select'); s.value = '1'; check.click();
+      if (!seen()) throw Error('missing');"""),
+    ("ordenar", {"items": [{"text": "a", "feedback": "PORQUE"}, {"text": "b"}]}, """
+      check.click(); if (seen()) throw Error('given away before solving');
+      document.querySelector('.lista button:not([disabled])').click(); check.click();
+      if (!seen()) throw Error('missing');"""),
+])
+def test_the_reason_is_shown_only_after_answering(template_id, data, actions):
+    files = service.initial_files(template_id, {"title": "Prueba", "language": "es"})
+    sample = service.parse_data(files["datos.js"])
+    files["datos.js"] = service.data_js({**sample, **data})
+    assert service.validate_data(template_id, files["datos.js"]) == []
+    script = """
+      var check = document.querySelector('button.principal');
+      function seen() { return document.querySelector('.lista').textContent.includes('PORQUE') }
+    """ + actions + "document.body.setAttribute('data-tested', 'ok');"
+    dom = run_in_browser(inline(files).replace("</body>", f"<script>{script}</script></body>"))
+    assert 'data-tested="ok"' in dom
+
+
+def test_a_string_left_open_by_the_model_is_closed():
+    good = service.initial_files("clasificar", {"title": "Prueba", "language": "es"})["datos.js"]
+    data = service.parse_data(good)
+    data["items"][0]["feedback"] = "Es así."
+    good = service.data_js(data)
+    assert service.repair_strings(good) == good
+    for broken in (good.replace('"Es así."', '"Es así.'), good.replace('"title": "Prueba",', '"title": "Prueba')):
+        assert broken != good and service.validate_data("clasificar", broken)
+        assert service.parse_data(service.repair_strings(broken)) == data
+    assert service.repair_strings("window.EDUCREA_DATA = {nada};") == "window.EDUCREA_DATA = {nada};"

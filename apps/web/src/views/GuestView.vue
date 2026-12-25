@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import MonacoEditor from '../components/MonacoEditor.vue'
 import ActivityPreview from '../components/ActivityPreview.vue'
 import { t, type Locale } from '../i18n'
+import { LEVELS } from '../services/levels'
 import { useAuthStore } from '../stores/auth'
 import { guestPaths, useGuestStore, type GuestPath } from '../stores/guest'
 
@@ -61,8 +62,7 @@ async function saveDraft() {
           <option value="simulacion">{{ t('simulation') }}</option><option value="otra">{{ t('other') }}</option>
         </select></label>
         <label>{{ t('language') }}<select v-model="activity.language"><option value="es">{{ t('languageSpanish') }}</option><option value="ca">{{ t('languageCatalan') }}</option><option value="va">{{ t('languageValencian') }}</option><option value="en">{{ t('languageEnglish') }}</option></select></label>
-        <label>{{ t('educationLevel') }}<select v-model="activity.level"><option value="infantil">{{ t('earlyYears') }}</option>
-          <option value="primaria">{{ t('primary') }}</option><option value="secundaria">{{ t('secondary') }}</option></select></label>
+        <label>{{ t('educationLevel') }}<select v-model="activity.level"><option v-for="item in LEVELS" :key="item.value" :value="item.value">{{ t(item.label) }}</option></select></label>
         <label class="full">{{ t('instructions') }}<textarea v-model="activity.instructions" maxlength="10000" rows="6" /></label>
         <fieldset class="full"><legend>{{ t('accessibility') }}</legend>
           <label class="check"><input v-model="activity.accessibility.large_text" type="checkbox" />{{ t('largeText') }}</label>

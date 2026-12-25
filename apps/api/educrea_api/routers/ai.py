@@ -17,6 +17,7 @@ from ..services import sources as source_service
 from ..services.ai import quotas
 from ..services.ai import pricing
 from ..services.ai import included, videos
+from ..services.ai import proofread as proofreader
 from ..services.ai.routing import TaskContext, get_router
 from ..services.ai.credentials import encrypt_key, personal_credential
 from ..services.ai.providers.base import ProviderError
@@ -75,7 +76,17 @@ def included_request(instruction, auto_apply, source_ids=None):
         whole_sources=bool(source_ids))
 
 
-async def included_events(db, project_id, user_id, data, *, dua_target=None):
+async def second_reading(db, user_id, brief, draft, request_id) -> str:
+    """The draft as JSON, with the corrections of the second reading in its document or data file."""
+    corrections = 0
+    for change in draft.changes:
+        change.content, count = await proofreader.review(db, user_id, brief, change.path, change.content, request_id)
+        corrections += count
+    draft.summary = (draft.summary[:940] + proofreader.note(brief, corrections)).strip()
+    return draft.model_dump_json()
+
+
+async def included_events(db, project_id, user_id, data, *, dua_target=None, proofread=False):
     try:
         # Same context, structured output, ownership, proposal history and apply/undo as BYOK.
         _, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
@@ -86,13 +97,21 @@ async def included_events(db, project_id, user_id, data, *, dua_target=None):
         yield _sse("error", {"status_code": exc.status_code, "message": exc.detail, "provider": "educrea"})
         return
 
-    def finish(content, _usage):
+    def save(content):
         return engine.persist(db, project_id, user_id, "", content, {}, snapshot, selected,
             provider="educrea", source_ids=data.source_ids, passages_used=passages, dua_target=dua_target)
 
+    def finish(content, _usage):
+        return engine.parse_draft(content, "educrea") if proofread else save(content)
+    request_id = uuid4()  # both readings count as one request in the teacher's limits
+
     try:
-        async for name, value in included.run(db, user_id, chosen, prompt, finish, task_type=data.task_type):
+        async for name, value in included.run(db, user_id, chosen, prompt, finish, task_type=data.task_type,
+                                             request_id=request_id):
             if name == "result":
+                if proofread:
+                    yield _sse("status", {"stage": "reviewing", "provider": "educrea"})
+                    value = save(await second_reading(db, user_id, brief, value, request_id))
                 proposal = engine.apply_if_requested(db, project_id, value, data.auto_apply)
                 yield _sse("proposal", ProposalOut.model_validate(proposal).model_dump(mode="json"))
             else:
@@ -101,19 +120,25 @@ async def included_events(db, project_id, user_id, data, *, dua_target=None):
         yield _sse("error", {"status_code": exc.status_code, "message": exc.detail, "provider": "educrea"})
 
 
-async def included_proposal(db, project_id, user_id, data, *, dua_target=None):
+async def included_proposal(db, project_id, user_id, data, *, dua_target=None, proofread=False):
     _, prompt, snapshot, selected, passages = engine.prepare(db, project_id, user_id, data)
     chosen = get_router().select(TaskContext.from_project(data.task_type, data.output_type, data.generator_type,
         dua_target or (data.context_paths[0] if len(data.context_paths) == 1 else ""),
         engine.read_brief(db, project_id)))
 
-    def finish(content, _usage):
+    def save(content):
         return engine.persist(db, project_id, user_id, "", content, {}, snapshot, selected,
             provider="educrea", source_ids=data.source_ids, passages_used=passages, dua_target=dua_target)
 
+    def finish(content, _usage):
+        return engine.parse_draft(content, "educrea") if proofread else save(content)
+    request_id = uuid4()  # both readings count as one request in the teacher's limits
+
     async for name, value in included.run(db, user_id, chosen, prompt, finish,
-                                         task_type=data.task_type, streaming=False):
+                                         task_type=data.task_type, streaming=False, request_id=request_id):
         if name == "result":
+            if proofread:
+                value = save(await second_reading(db, user_id, engine.read_brief(db, project_id), value, request_id))
             return engine.apply_if_requested(db, project_id, value, data.auto_apply)
 
 
@@ -362,7 +387,7 @@ async def generate_from_brief(project_id: UUID, choice: PreferredModel | None = 
     user_id = user.id
     instruction, source_ids = brief_request(db, project_id)
     return await generate_with_first_free(db, project_id, user_id, provider, instruction, True, source_ids=source_ids,
-                                          choice=choice)
+                                          choice=choice, proofread=True)
 
 
 @router.post("/projects/{project_id}/ai/dua", response_model=ProposalOut, status_code=201)
@@ -382,12 +407,12 @@ async def adapt_dua(project_id: UUID, data: DuaInput, user: User = Depends(requi
 async def generate_with_first_free(db: Session, project_id: UUID, user_id: UUID, provider: GeminiProvider,
                                    instruction: str, auto_apply: bool, dua_target: str | None = None,
                                    source_ids: list[UUID] | None = None,
-                                   choice: PreferredModel | None = None) -> AiProposal:
+                                   choice: PreferredModel | None = None, proofread: bool = False) -> AiProposal:
     """One generation with the AI picked in the selector (or the first confirmed free one); the backend chooses
     the context files and falls back to the next free AI if the chosen one is saturated."""
     if wants_included(db, user_id, choice):
         return await included_proposal(db, project_id, user_id,
-            included_request(instruction, auto_apply, source_ids), dua_target=dua_target)
+            included_request(instruction, auto_apply, source_ids), dua_target=dua_target, proofread=proofread)
     available = registry.preferred_free(db, user_id, choice.provider if choice else None, choice.model if choice else None)
     if available is None:
         raise HTTPException(409, "Configura un proveedor gratuito y confirma un modelo antes de generar")
@@ -594,7 +619,8 @@ async def stream_from_brief(project_id: UUID, choice: PreferredModel | None = No
     project_for_owner(db, project_id, user.id)
     instruction, source_ids = brief_request(db, project_id)
     if wants_included(db, user.id, choice):
-        return _streaming(included_events(db, project_id, user.id, included_request(instruction, True, source_ids)))
+        return _streaming(included_events(db, project_id, user.id, included_request(instruction, True, source_ids),
+                                          proofread=True))
     data, key, prompt, snapshot, selected, passages = first_free_request(db, project_id, user.id, instruction, True,
                                                                         choice, source_ids)
     return _streaming(ai_events(db, project_id, user.id, data, provider, key, prompt, snapshot, selected, passages))
@@ -679,6 +705,9 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
         failed: list[str] = []
         rescued: list[str] = []
         written = 0
+        # Only the included AI writes the handouts: a free key would need two more long answers.
+        with_annexes = institutional and "Materiales y recursos" in targets
+        total = len(targets) + with_annexes
         document_request = uuid4()  # all the sections count as one request in the teacher's limits
         stopped = ""
         skip_providers: set[str] = set()
@@ -691,13 +720,14 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                 passages = source_service.retrieve(db, project_id, source_ids, query, budget=SECTION_PASSAGE_BUDGET,
                                                    whole_if_fits=True)
             document = section_service.join(title, preamble, parts_by_section, language)
-            prompt = section_service.section_prompt(brief, section, document, passages, data.request, images=images or None)
+            prompt = section_service.section_prompt(brief, section, document, passages, data.request, images=images or None,
+                                                    annexes=institutional)
             db.rollback()
             done = False
             for _attempt in range(SECTION_ATTEMPTS):
                 yield _sse("status", {"stage": "generating", "provider": name, "model": model,
                                       "passages": len(passages or []), "retry": bool(skip_providers or skip_models),
-                                      "section": local[section], "index": index, "total": len(targets)})
+                                      "section": local[section], "index": index, "total": total})
                 pieces: list[str] = []
                 usage: dict = {}
                 reservation = None if institutional else quotas.reserve(db, user_id, name, model)
@@ -751,6 +781,8 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                         if alternative is not None:
                             name, model, key = alternative
                             continue
+                        if institutional and _attempt == 0 and getattr(exc, "status_code", 0) == 502:
+                            continue  # an unreadable answer is usually a one-off: do not lose the document for it
                         if institutional or (explicit and retryable):
                             if written:
                                 # Keep what is already written: it becomes a proposal pending review.
@@ -765,7 +797,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                 written += 1
                 for passage in passages or []:
                     used.setdefault(passage["chunk_id"], {key_: passage[key_] for key_ in ("label", "source", "page", "heading")})
-                yield _sse("section", {"index": index, "total": len(targets), "section": local[section],
+                yield _sse("section", {"index": index, "total": total, "section": local[section],
                                        "chars": len(parts_by_section.get(section, ""))})
             else:
                 failed.append(local[section])
@@ -776,9 +808,65 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
             yield _sse("error", {"status_code": 502, "message": "No se ha podido redactar ninguna sección. "
                                  "Vuelve a intentarlo o elige otra IA.", "code": "provider_error", "provider": name})
             return
+        annexes, pending_annexes = {}, []
+        if with_annexes and not stopped:
+            # The handouts the sessions name. What is missing after the first answer is asked for once more.
+            context = section_service.annex_context(parts_by_section, language)
+            pending_annexes = section_service.announced(context, language)[:section_service.MAX_ANNEXES]
+            for retry in (False, True):
+                if not pending_annexes:
+                    break
+                yield _sse("status", {"stage": "generating", "provider": name, "retry": retry, "index": total, "total": total,
+                                      "section": section_service.ANNEX_TITLE[language]})
+                passages = (source_service.retrieve(db, project_id, source_ids, f"{title} {context[:1000]}",
+                                                    budget=SECTION_PASSAGE_BUDGET, whole_if_fits=True) if source_ids else None)
+                prompt = section_service.annex_prompt(brief, parts_by_section, pending_annexes, passages)
+                db.rollback()
+
+                def validate_annexes(content, _usage):
+                    parsed = engine.parse_draft(content, "educrea")
+                    if not section_service.annex_parts(parsed.changes[0].content, language):
+                        raise HTTPException(502, "Los anexos llegaron vacíos.")
+                    return parsed
+                try:
+                    async for event, value in included.run(db, user_id, get_router().select(TaskContext(task_type="planning")),
+                                                          prompt, validate_annexes, task_type="planning",
+                                                          request_id=document_request):
+                        if event == "token":
+                            yield _sse("token", value)
+                        elif event == "result":
+                            found = section_service.annex_parts(value.changes[0].content, language)
+                            annexes.update({n: text for n, text in found.items() if n in pending_annexes})
+                            citations += [c.model_dump() for c in value.citations]
+                            for passage in passages or []:
+                                used.setdefault(passage["chunk_id"], {key_: passage[key_] for key_ in ("label", "source", "page", "heading")})
+                except HTTPException as exc:
+                    db.rollback()
+                    if exc.status_code != 502:
+                        break
+                pending_annexes = [number for number in pending_annexes if number not in annexes]
         document = section_service.join(title, preamble, parts_by_section, language)
+        corrections = 0
+        if institutional and not stopped and not data.sections:
+            yield _sse("status", {"stage": "reviewing", "provider": name})
+            document, corrections = await proofreader.review(db, user_id, {**brief, "title": title}, engine.SITUATION_PATH,
+                                                             document, document_request,
+                                                             note=proofreader.ANNEXED_NOTE if annexes else "")
+        if annexes:
+            yield _sse("status", {"stage": "reviewing", "provider": name})
+            preamble, parts_by_section = section_service.split(document)
+            text, count = await proofreader.review(
+                db, user_id, {**brief, "title": title}, engine.SITUATION_PATH,
+                "\n\n".join(annexes[number] for number in sorted(annexes)), document_request,
+                context=section_service.annex_context(parts_by_section, language), note=proofreader.ANNEXES_NOTE)
+            corrections += count
+            materials = "Materiales y recursos"
+            parts_by_section[materials] = section_service.join_annexes(
+                parts_by_section[materials], section_service.annex_parts(text, language), language)
+            document = section_service.join(title, preamble, parts_by_section, language)
         names = ", ".join(local[s] for s in targets)
-        draft = json.dumps({"summary": f"Redactada por secciones ({written} de {len(targets)}): {names}"[:1000],
+        draft = json.dumps({"summary": f"Redactada por secciones ({written} de {len(targets)}): {names}."[:940]
+                            + proofreader.note(brief, corrections),
                             "changes": [{"path": engine.SITUATION_PATH, "content": document}],
                             "citations": citations[:40], "not_covered": not_covered[:20]}, ensure_ascii=False)
         try:
@@ -787,7 +875,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
         except HTTPException as exc:
             yield _sse("error", {"status_code": exc.status_code, "message": exc.detail})
             return
-        if failed or rescued:
+        if failed or rescued or pending_annexes:
             grounding = dict(proposal.grounding or {"mode": "template", "kind": "situacion", "sources": [],
                                                     "passages_used": [], "citations": [], "verified": 0,
                                                     "unverified": 0, "not_covered": []})
@@ -796,6 +884,8 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                 problems.append("la redacción se ha detenido: " + stopped)
             if failed:
                 problems.append("no se han podido redactar: " + ", ".join(failed) + " (se conserva el texto anterior)")
+            if pending_annexes:
+                problems.append("no se han podido redactar los anexos: " + ", ".join(map(str, pending_annexes)))
             if rescued:
                 problems.append("respuesta cortada en: " + ", ".join(rescued) + " (revisa su final)")
             grounding.update(template_problems=problems, supported=False, salvaged=bool(rescued))

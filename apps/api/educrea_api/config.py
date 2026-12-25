@@ -55,12 +55,13 @@ class Settings(BaseSettings):
     # Installation-wide request cap shared by all users (0 disables it). Protects a single shared free-tier key.
     free_ai_global_daily_request_limit: int = Field(default=0, ge=0)
     free_ai_max_concurrent_requests: int = Field(default=1, gt=0)
-    free_ai_max_input_tokens: int = Field(default=32768, gt=0)
-    free_ai_max_context_tokens: int = Field(default=30000, gt=0)
-    free_ai_max_output_tokens: int = Field(default=4096, gt=0)
+    free_ai_max_input_tokens: int = Field(default=65536, gt=0)
+    free_ai_max_context_tokens: int = Field(default=60000, gt=0)
+    free_ai_max_output_tokens: int = Field(default=32000, gt=0)
+    free_ai_proofread: bool = True  # second reading of every new material
     free_ai_global_daily_budget_usd: str = "0"
     free_ai_global_monthly_budget_usd: str = "0"
-    free_ai_request_timeout_seconds: int = Field(default=120, ge=1, le=300)
+    free_ai_request_timeout_seconds: int = Field(default=240, ge=1, le=300)
     free_ai_reservation_ttl_seconds: int = Field(default=900, ge=600)
     free_ai_deepseek_fallback_to_qwen: bool = False
     qwen_enabled: bool = True

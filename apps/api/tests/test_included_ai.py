@@ -559,6 +559,7 @@ def test_migration_upgrade_downgrade_preserves_byok(tmp_path, monkeypatch):
 
 
 def test_success_without_usage_keeps_ceiling_and_overrun_blocks_global_spend(client, settings, monkeypatch):
+    settings.free_ai_monthly_credits = 100000  # the global budget is what must stop the third request
     headers, project, _ = account(client)
     monkeypatch.setattr(included, 'adapter', lambda plan: Stub(usage={}))
     response = client.post(f'/api/projects/{project}/ai/proposals', headers=headers, json=request_body())
@@ -677,11 +678,14 @@ def test_whole_situation_counts_as_one_user_request(client, settings, monkeypatc
     headers, _, _ = account(client)
     settings.free_ai_minute_request_limit = 1
     calls, events = write_situation(client, headers, settings, monkeypatch)
-    assert len(calls) == 9 and events[-1][0] == 'proposal' and events[-1][1]['status'] == 'applied'
+    assert len(calls) == 10  # nine sections and the second reading
+    assert events[-1][0] == 'proposal' and events[-1][1]['status'] == 'applied'
     with Session(engine) as db:
         rows = list(db.scalars(select(AiUsage)))
-        assert len(rows) == 9 and len({row.request_id for row in rows}) == 1
-        assert all(row.status == 'completed' and row.actual_credits > 0 for row in rows)
+        assert len(rows) == 10 and len({row.request_id for row in rows}) == 1
+        assert all(row.status == 'completed' and row.actual_credits > 0 for row in rows if row.task_type != 'proofread')
+        # The stub does not answer as a reviewer: the document is kept and the teacher is not charged for the review.
+        assert [(row.status, row.actual_credits) for row in rows if row.task_type == 'proofread'] == [('failed', 0)]
     # The next document is a new request.
     calls, events = write_situation(client, headers, settings, monkeypatch)
     assert not calls and events[-1][0] == 'error' and events[-1][1]['status_code'] == 429
@@ -711,7 +715,97 @@ def test_provider_failure_midway_keeps_the_written_sections(client, settings, mo
         assert sorted(db.scalars(select(AiUsage.status))) == ['completed', 'completed', 'failed']
 
 
+class AnnexStub(SectionStub):
+    """Names two handouts in the sessions; the first answer forgets the second one."""
+    prompts: list = []
+    forget = 1
+
+    async def stream(self, *args):
+        prompt = args[-1]
+        self.prompts.append(prompt)
+        path, text = 'seccion.md', 'Texto de la sección con suficiente detalle. ' * 5
+        if 'SOLO la sección «Secuencia de sesiones»' in prompt:
+            text += 'Reparte el Anexo 1: caso y el Anexo 2: ficha.'
+        if 'Escribe exactamente estos' in prompt:
+            asked = prompt.split('Escribe exactamente estos: ')[1].split('.')[0].split(', ')
+            asked = asked[:1] if len(asked) > 1 or self.forget > 1 else asked
+            asked = [] if asked == ['Anexo 2'] and self.forget > 1 else asked
+            path, text = 'anexos.md', '\n\n'.join(
+                f'## {name}: documento\n\n# Datos\n\nContenido completo del documento, con todos sus datos.' for name in asked)
+        self.text = json.dumps({'summary': 's', 'changes': [{'path': path, 'content': text or 'nada'}]})
+        async for chunk in super().stream(*args):
+            yield chunk
+
+
+@pytest.mark.parametrize('forget', [1, 2])
+def test_the_handouts_named_in_the_sessions_are_written(client, settings, monkeypatch, forget):
+    headers, _, _ = account(client)
+    AnnexStub.prompts, AnnexStub.forget = [], forget
+    monkeypatch.setitem(globals(), 'SectionStub', AnnexStub)
+    calls, events = write_situation(client, headers, settings, monkeypatch)
+    statuses = [data for name, data in events if name == 'status' and data.get('section')]
+    assert statuses[0]['total'] == 10 and [s['section'] for s in statuses[-2:]] == ['Anexos', 'Anexos']
+    _, proposal = events[-1]
+    text = proposal['changes'][0]['after_content']
+    assert text.count('## Anexos') == 1 and '### Anexo 1: documento' in text and '#### Datos' in text
+    assert '\n# Datos' not in text and text.index('Materiales y recursos') < text.index('## Anexos')
+    if forget == 1:
+        assert proposal['status'] == 'applied' and '### Anexo 2: documento' in text
+        assert len(calls) == 13  # nine sections, two requests for handouts and two second readings
+        assert 'Escribe exactamente estos: Anexo 2.' in ''.join(AnnexStub.prompts)
+        assert 'DOCUMENTO AL QUE PERTENECE' in AnnexStub.prompts[-1]
+    else:
+        assert proposal['status'] == 'pending' and '### Anexo 2' not in text
+        assert 'anexos: 2' in ' '.join(proposal['grounding']['template_problems'])
+
+
+def test_an_unreadable_section_is_written_again_instead_of_stopping(client, settings, monkeypatch):
+    headers, _, _ = account(client)
+    calls = []
+
+    class Once(SectionStub):
+        async def stream(self, *args):
+            if len(self.calls) == 2:
+                self.calls.append(1)
+                self.text = 'no es JSON'
+                async for chunk in Stub.stream(self):
+                    yield chunk
+                return
+            async for chunk in super().stream():
+                yield chunk
+    monkeypatch.setitem(globals(), 'SectionStub', lambda c, fail_from=None: Once(calls))
+    _, events = write_situation(client, headers, settings, monkeypatch)
+    assert len(calls) == 11  # nine sections, one of them twice, and the second reading
+    assert events[-1][0] == 'proposal' and events[-1][1]['status'] == 'applied'
+
+
 def test_failure_in_the_first_section_is_still_an_error(client, settings, monkeypatch):
     headers, _, _ = account(client)
     calls, events = write_situation(client, headers, settings, monkeypatch, fail_from=1)
     assert len(calls) == 1 and events[-1][0] == 'error'
+
+
+def test_output_room_shrinks_with_the_remaining_quota_but_never_below_the_minimum(settings):
+    price = included.Price(1_000_000, 2_000_000)
+    assert settings.free_ai_max_output_tokens == 32000
+    room = lambda credits, budget=10**9: included.affordable_output(1000, price, credits, budget)
+    assert room(10**6) == 32000
+    middle = room(2100)
+    assert 4096 < middle < 32000
+    assert included.credits(included.cost(1000, middle, price), settings.free_ai_credits_per_usd) <= 2100
+    assert room(10) == 4096 and room(10**6, 5) == 4096
+    assert room(10**6, 20000) == 4096  # the shared budget is not drained by one request
+    assert included.affordable_output(1000, included.Price(0, 0), 1, -5) == 32000
+
+
+def test_provider_receives_the_room_that_was_reserved(client, settings, monkeypatch):
+    headers, project, _ = account(client)
+    plans = []
+    monkeypatch.setattr(included, 'adapter', lambda plan: plans.append(plan) or Stub())
+    response = client.post(f'/api/projects/{project}/ai/proposals', headers=headers, json=request_body())
+    assert response.status_code == 201, response.text
+    with Session(engine) as db:
+        entry = db.scalar(select(AiUsage))
+        assert 4096 <= plans[0].max_output_tokens <= 32000
+        assert entry.reserved_cost_microusd == included.cost(
+            entry.reserved_tokens - plans[0].max_output_tokens, plans[0].max_output_tokens, plans[0].price)

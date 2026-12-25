@@ -3,6 +3,7 @@ import IncludedAiQuota from './IncludedAiQuota.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { locale, t } from '../i18n'
+import { LEVELS, courseExample } from '../services/levels'
 import { changeProposal, type Proposal, AiError, streamTeacherAction } from '../services/ai'
 import { useAuthStore } from '../stores/auth'
 import { useFilesStore, type ProjectFile } from '../stores/files'
@@ -12,6 +13,7 @@ import BriefImages from './BriefImages.vue'
 import AudioPanel from './AudioPanel.vue'
 import IllustratePanel from './IllustratePanel.vue'
 import AiProgress from './AiProgress.vue'
+import { creationTask, estimateWait, timeOperation, waitText } from '../services/waitTime'
 import { choiceBody } from '../services/aiChoice'
 import { describeAiError, useAiProgress } from '../services/aiProgress'
 import { MAX_INSTRUCTIONS } from '../services/promptBridge'
@@ -199,11 +201,15 @@ async function applyAnyway() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
   finally { generating.value = false }
 }
+const task = computed(() => creationTask({ kind: activity.value.kind, template: original.value.template }, sectionRequest.value.sections ?? []))
+const wait = computed(() => estimateWait(task.value))
+const running = ref<ReturnType<typeof estimateWait>>(null)  // fixed at the start: it must not change while it runs
 async function generateFirstVersion() {
   if (dirty.value) { error.value = t('saveBeforeGenerating'); return }
   error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true
   try {
-    resetProgress(); controller = new AbortController()
+    resetProgress(); controller = new AbortController(); running.value = wait.value
+    const finished = timeOperation(task.value)
     // Learning situations are written section by section (smaller answers, real progress, partial retries).
     const proposal = activity.value.kind === 'situacion'
       ? await streamTeacherAction(props.projectId, 'sections', { ...choiceBody(), ...sectionRequest.value }, auth.csrf, controller.signal, trackProgress)
@@ -214,6 +220,7 @@ async function generateFirstVersion() {
     unsupported.value = proposal.grounding?.mode === 'sources_only' && !proposal.grounding.supported
     verified.value = proposal.grounding?.verified ?? 0
     generated.value = proposal.status === 'applied'
+    if (generated.value) finished()
     if (generated.value) { emit('generated'); if (documentKind.value) emit('openMaterials') }
   } catch (cause) {
     if (controller?.signal.aborted) { error.value = t('generationCancelled'); return }
@@ -231,7 +238,7 @@ async function generateFirstVersion() {
     <p>{{ t('teacherIntro') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="success" role="status">{{ success }}</p>
-    <AiProgress v-if="generating" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" />
+    <AiProgress v-if="generating" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" :wait="running" />
     <div v-if="generating" class="actions"><button type="button" class="secondary" @click="controller?.abort()">{{ t('cancel') }}</button></div>
     <p v-if="generated" class="notice ok" role="status">{{ activity.kind === 'situacion' ? t('situationReady') : activity.kind === 'ficha' ? t('worksheetReady') : t('firstVersionReady') }}
       <button v-if="documentKind" type="button" class="secondary" @click="emit('openMaterials')">{{ t('openMaterials') }}</button></p>
@@ -270,12 +277,15 @@ async function generateFirstVersion() {
         <option value="simulacion">{{ t('simulation') }}</option><option value="otra">{{ t('other') }}</option>
       </select></label>
       <label>{{ t('language') }}<select v-model="activity.language"><option value="es">{{ t('languageSpanish') }}</option><option value="ca">{{ t('languageCatalan') }}</option><option value="va">{{ t('languageValencian') }}</option><option value="en">{{ t('languageEnglish') }}</option></select></label>
-      <label>{{ t('educationLevel') }}<select v-model="activity.level"><option value="infantil">{{ t('earlyYears') }}</option>
-        <option value="primaria">{{ t('primary') }}</option><option value="secundaria">{{ t('secondary') }}</option>
-        <option value="otros">{{ t('other') }}</option></select></label>
+      <label>{{ t('educationLevel') }}<select v-model="activity.level"><option v-for="item in LEVELS" :key="item.value" :value="item.value">{{ t(item.label) }}</option></select></label>
+      <template v-if="activity.kind !== 'situacion'">
+        <label>{{ t('course') }}<input v-model="activity.course" maxlength="80" :placeholder="t(courseExample(activity.level))" /></label>
+        <label>{{ t('area') }}<input v-model="activity.area" maxlength="120" :placeholder="t('areaPlaceholder')" /></label>
+        <p v-if="activity.level === 'idiomas'" class="hint full">{{ t('languageSchoolHint') }}</p>
+      </template>
       <template v-if="activity.kind === 'situacion'">
         <label>{{ t('area') }}<input v-model="activity.area" maxlength="120" :placeholder="t('areaPlaceholder')" /></label>
-        <label>{{ t('course') }}<input v-model="activity.course" maxlength="40" :placeholder="t('coursePlaceholder')" /></label>
+        <label>{{ t('course') }}<input v-model="activity.course" maxlength="80" :placeholder="t(courseExample(activity.level))" /></label>
         <label>{{ t('sessions') }}<input v-model.number="activity.sessions" type="number" min="1" max="20" /></label>
         <label>{{ t('finalProduct') }}<input v-model="activity.final_product" maxlength="200" :placeholder="t('finalProductPlaceholder')" /></label>
         <label class="full">{{ t('challenge') }}<input v-model="activity.challenge" maxlength="300" /></label>
@@ -331,6 +341,7 @@ async function generateFirstVersion() {
       <button type="button" :disabled="generating" @click="generateFirstVersion">
         {{ generating ? t('generatingFirstVersion') : generated ? t('regenerateFirstVersion')
           : activity.kind === 'situacion' ? t('generateSituation') : isCalc ? t('calcGenerateProblems') : activity.kind === 'ficha' ? t('generateWorksheet') : t('generateFirstVersion') }}</button>
+      <span v-if="!generating" class="hint">{{ waitText(wait) }}</span>
     </div>
     <p v-if="needsProvider" class="notice">{{ t('needProviderFirst') }} <RouterLink to="/ai/providers">{{ t('myProviders') }}</RouterLink></p>
     <p v-if="!generated && !generating && !dirty && file" class="hint">{{ t('teacherNext') }}</p>

@@ -96,9 +96,9 @@ Todas las variables llevan el prefijo `EDUCREA_` (lista completa en `.env.exampl
 | `FREE_AI_MINUTE_REQUEST_LIMIT`, `FREE_AI_HOURLY_REQUEST_LIMIT`, `FREE_AI_DAILY_REQUEST_LIMIT` | Límites comunes por persona: 15/min, 30/h y 100/día por defecto. Una situación de aprendizaje completa cuenta como una petición |
 | `FREE_AI_GLOBAL_DAILY_REQUEST_LIMIT` | Tope de llamadas al proveedor de toda la instalación en 24 h; `0` lo desactiva |
 | `FREE_AI_MAX_CONCURRENT_REQUESTS` | Concurrencia común por usuario, 1 por defecto |
-| `FREE_AI_MAX_INPUT_TOKENS`, `FREE_AI_MAX_CONTEXT_TOKENS`, `FREE_AI_MAX_OUTPUT_TOKENS` | Límites de entrada, contexto y salida |
+| `FREE_AI_MAX_INPUT_TOKENS`, `FREE_AI_MAX_CONTEXT_TOKENS`, `FREE_AI_MAX_OUTPUT_TOKENS` | Límites de entrada, contexto y salida; 65536, 60000 y 32000 por defecto. Si a la persona le queda menos cuota, la petición se ajusta a ella, y si no cabe en el presupuesto común baja a 4096 (el mínimo). Con proveedores que cuentan la salida máxima en su límite por minuto, revisa ese límite |
 | `FREE_AI_GLOBAL_DAILY_BUDGET_USD`, `FREE_AI_GLOBAL_MONTHLY_BUDGET_USD` | Presupuestos institucionales compartidos; cero desactiva nuevas generaciones |
-| `FREE_AI_REQUEST_TIMEOUT_SECONDS`, `FREE_AI_RESERVATION_TTL_SECONDS` | Tiempo total por intento y recuperación de trabajadores muertos; 120 y 900 s |
+| `FREE_AI_REQUEST_TIMEOUT_SECONDS`, `FREE_AI_RESERVATION_TTL_SECONDS` | Tiempo total por intento y recuperación de trabajadores muertos; 240 y 900 s |
 | `FREE_AI_DEEPSEEK_FALLBACK_TO_QWEN` | Un fallback técnico opcional, desactivado por defecto |
 
 Por defecto no hay modelos ni claves habilitados. Las tarifas de Qwen y DeepSeek deben ser positivas y verificadas,
@@ -155,7 +155,8 @@ Modelos servidos por Microsoft Foundry / Azure OpenAI mediante la API v1 (compat
 | `AZURE_MODEL` | Nombre del **despliegue**, no del modelo |
 | `AZURE_BASE_URL` | `https://RECURSO.openai.azure.com/openai/v1` o `https://RECURSO.services.ai.azure.com/openai/v1`; se rechaza cualquier otro dominio o ruta |
 | `AZURE_INPUT_COST_PER_MILLION`, `AZURE_OUTPUT_COST_PER_MILLION` | Tarifas en USD del despliegue |
-| `AZURE_REASONING_EFFORT` | `none`, `minimal`, `low`, `medium` o `high`, según admita el modelo; vacío = no se envía |
+| `AZURE_REASONING_EFFORT` | `none`, `minimal`, `low`, `medium` o `high`, según admita el modelo; vacío = no se envía. En la batería de calidad, `high` no mejoró la nota de forma apreciable y 2 de 20 materiales no llegaron a tiempo. Con `medium` o `high`, una respuesta que agota el tiempo o los tokens se pide otra vez con `low` |
+| `FREE_AI_PROOFREAD` | Segunda lectura de cada material nuevo; activada por defecto. Ver [templates.md](templates.md#segunda-lectura) |
 | `AZURE_TOTAL_BUDGET_USD` | Tope de **todo el periodo**; `0` cierra la ruta |
 | `AZURE_BUDGET_START`, `AZURE_BUDGET_END` | Fechas UTC `AAAA-MM-DD`; la de fin ya no permite gastar |
 | `FREE_AI_AZURE_FALLBACK_TO_GEMINI` | Alternativa opcional, desactivada por defecto |

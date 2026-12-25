@@ -6,6 +6,7 @@ import { invokeCapability, parseArguments } from '../services/capabilities'
 import { aiChoice, includedOffered, PROVIDER_NAMES } from '../services/aiChoice'
 import { loadIndependently } from '../services/loadIndependently'
 import AiProgress from './AiProgress.vue'
+import { estimateWait, timeOperation } from '../services/waitTime'
 import IncludedAiQuota from './IncludedAiQuota.vue'
 import { describeAiError, useAiProgress } from '../services/aiProgress'
 import { useAuthStore } from '../stores/auth'
@@ -59,6 +60,7 @@ const failedCopied = ref(false)
 const busy = ref(false)
 const generatingAi = ref(false)  // only while a generation runs (busy is also used by apply/reject)
 const { progress, reset: resetProgress, track: trackProgress } = useAiProgress()
+const wait = ref<ReturnType<typeof estimateWait>>(null)
 const error = ref('')
 const message = ref('')
 let controller: AbortController | null = null
@@ -124,7 +126,8 @@ async function generate() {
   }
   error.value = ''; message.value = ''; streaming.value = ''; failedOutput.value = ''; failedCopied.value = false
   stickToBottom.value = true
-  resetProgress()
+  resetProgress(); wait.value = estimateWait('assistant')
+  const finished = timeOperation('assistant')
   busy.value = true; generatingAi.value = true
   controller = new AbortController()
   try {
@@ -154,6 +157,7 @@ async function generate() {
           : props.automatic === true ? t('proposalAutoPending') : t('proposalReady')
       }
     }, mode.value, estimate.value?.maximum_cost_microusd, estimate.value?.fingerprint, useAutomatic.value, props.automatic === true, selectedSources.value, taskType.value)
+    finished()
   } catch (cause) {
     failedOutput.value = streaming.value
     streaming.value = ''
@@ -285,7 +289,7 @@ function stateLabel(value: Proposal['status']) {
     </form>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
     <p v-if="actualProvider" role="status">{{ t('providerLabel') }}: {{ actualProvider }}</p>
-    <AiProgress v-if="generatingAi" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" />
+    <AiProgress v-if="generatingAi" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :wait="wait" />
     <pre v-if="streaming" ref="streamEl" class="stream-output" aria-live="polite" @scroll="trackStreamScroll">{{ streaming }}</pre>
     <details v-if="failedOutput" class="failed-output">
       <summary>{{ t('viewFailedOutput') }}</summary>

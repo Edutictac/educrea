@@ -1,3 +1,5 @@
+import json
+
 from fastapi.testclient import TestClient
 
 from test_auth_projects import register
@@ -62,3 +64,36 @@ def test_history_is_capped_per_path(client: TestClient):
         file = save(client, headers, base, file, f"c{index}")
     versions = client.get(f"{base}/history", params={"path": "index.html"}).json()
     assert len(versions) == 50 and versions[0]["version"] == 61
+
+
+def test_a_path_can_be_created_again_after_deleting_it(client: TestClient):
+    headers, base, file = make(client)
+    assert client.delete(f"{base}/files/{file['id']}?expected_version=1", headers=headers).status_code == 204
+    again = client.post(f"{base}/files", headers=headers, json={"path": "index.html", "content": "nou"})
+    assert again.status_code == 201 and again.json()["version"] == 2
+    versions = client.get(f"{base}/history?path=index.html").json()
+    assert [row["version"] for row in versions] == [2, 1]
+
+
+def test_undoing_a_creation_allows_generating_and_undoing_again(client: TestClient):
+    from educrea_api.main import app
+    from educrea_api.services.ai.providers.gemini import get_gemini_provider
+    from test_ai import StubGemini, setup_user
+
+    headers, project = setup_user(client)
+    draft = json.dumps({"summary": "x", "changes": [{"path": "index.html", "content": "<h1>x</h1>"}]})
+    app.dependency_overrides[get_gemini_provider] = lambda: StubGemini(draft)
+    route = f"/api/projects/{project}/ai/proposals"
+    body = {"provider": "gemini", "model": "gemini-test-free", "instruction": "Crea una actividad de fracciones",
+            "context_paths": [], "auto_apply": True}
+    for _ in range(3):
+        proposal = client.post(route, headers=headers, json=body)
+        assert proposal.status_code == 201 and proposal.json()["status"] == "applied", proposal.text
+        assert client.post(f"{route}/{proposal.json()['id']}/restore", headers=headers).status_code == 200
+    assert client.get(f"/api/projects/{project}/files").json() == []
+    # A file changed by hand after applying is still protected.
+    proposal = client.post(route, headers=headers, json=body).json()
+    file = client.get(f"/api/projects/{project}/files").json()[0]
+    client.put(f"/api/projects/{project}/files/{file['id']}", headers=headers,
+               json={"content": "a mano", "expected_version": file["version"]})
+    assert client.post(f"{route}/{proposal['id']}/restore", headers=headers).status_code == 409

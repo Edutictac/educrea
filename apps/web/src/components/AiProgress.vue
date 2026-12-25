@@ -5,14 +5,28 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { intlLocale, t } from '../i18n'
 
 import type { AiStage } from '../services/aiProgress'
+import { waitText, type WaitRange } from '../services/waitTime'
 const props = defineProps<{ stage?: AiStage; ai?: string; passages?: number; chars?: number; retry?: boolean; simple?: boolean; label?: string
+  wait?: WaitRange | null; canLeave?: boolean  // wait: null = no data; canLeave: closing the page loses nothing
   section?: { index: number; total: number; title: string; done: number } }>()
 
 const started = Date.now()
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
-onBeforeUnmount(() => clearInterval(timer))
+const late = computed(() => !!props.wait && seconds.value > props.wait.max)
+// Closing the page cancels the generation: ask first, like with unsaved changes.
+function warn(event: BeforeUnloadEvent) { if (!props.canLeave) event.preventDefault() }
+onMounted(() => window.addEventListener('beforeunload', warn))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  window.removeEventListener('beforeunload', warn)
+  // Whoever went to another tab meanwhile sees in its title that this one has finished.
+  if (!document.hidden) return
+  const title = document.title
+  document.title = `● ${title}`
+  document.addEventListener('visibilitychange', () => { document.title = title }, { once: true })
+})
 const seconds = computed(() => Math.floor((now.value - started) / 1000))
 const elapsed = computed(() => `${Math.floor(seconds.value / 60)}:${String(seconds.value % 60).padStart(2, '0')}`)
 
@@ -34,6 +48,7 @@ const announcement = ref('')
 watch(() => [props.stage, props.retry, props.section?.index], () => {
   announcement.value = props.section ? `${t('progressSection')} ${props.section.index} / ${props.section.total}: ${props.section.title}`
     : props.simple ? (props.label ?? t('progressWorking')) : text(props.stage ?? 'preparing')
+  if (props.wait !== undefined && seconds.value === 0) announcement.value = `${announcement.value.replace(/[.…]+$/, '')}. ${waitText(props.wait)}`
 }, { immediate: true })
 </script>
 
@@ -44,6 +59,7 @@ watch(() => [props.stage, props.retry, props.section?.index], () => {
       <strong>{{ simple ? (label ?? t('progressWorking')) : t('progressTitle') }}</strong>
       <span class="clock" aria-hidden="true">{{ elapsed }}</span>
     </div>
+    <p v-if="wait !== undefined" class="wait">{{ late ? t('waitLonger') : waitText(wait) }} <template v-if="!canLeave">{{ t('waitKeepOpen') }}</template></p>
     <p v-if="retry" class="hint">{{ t('progressRetry') }}</p>
     <div v-if="section" class="section-progress">
       <p><strong>{{ t('progressSection') }} {{ section.index }} {{ t('progressOf') }} {{ section.total }}</strong> · {{ section.title }}</p>
@@ -54,7 +70,7 @@ watch(() => [props.stage, props.retry, props.section?.index], () => {
         <span class="dot" aria-hidden="true">{{ item.state === 'done' ? '✓' : '' }}</span>{{ text(item.step) }}
       </li>
     </ol>
-    <p v-if="seconds >= 25 && (simple || stage === 'thinking' || stage === 'preparing')" class="hint">{{ t('progressSlow') }}</p>
+    <p v-if="wait === undefined && seconds >= 25 && (simple || stage === 'thinking' || stage === 'preparing')" class="hint">{{ t('progressSlow') }}</p>
     <p class="sr-only" role="status" aria-live="polite">{{ announcement }}</p>
   </div>
 </template>
@@ -63,6 +79,7 @@ watch(() => [props.stage, props.retry, props.section?.index], () => {
 .ai-progress { border: 1px solid var(--c-brand-100); background: var(--c-brand-50); border-radius: var(--radius); padding: .8rem 1rem; margin: .8rem 0; }
 .ai-progress-head { display: flex; align-items: center; gap: .6rem; }
 .ai-progress-head .clock { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--c-muted); font-size: .9rem; }
+.wait { margin: .5rem 0 0; }
 .spinner { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 3px solid var(--c-brand-100); border-top-color: var(--c-brand); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

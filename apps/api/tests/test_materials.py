@@ -203,3 +203,25 @@ def test_wide_tables_stay_inside_the_page(tmp_path):
     fonts = subprocess.run(["pdffonts", tmp_path / "a.pdf"], capture_output=True, text=True).stdout
     assert "MSAM" in fonts  # the tick boxes, missing in the text font
     assert "FINAL" in boxes and max(right) < 545  # Letter width minus the margin
+
+
+def test_emojis_are_drawn_and_plain_symbols_are_not():
+    from educrea_api.services import emoji
+    text = "🍎🍎 👨‍👩‍👧 y 🇪🇸, 3️⃣, 👍🏽; 12 # * © → ✓ ☐ ñ"
+    assert emoji.EMOJI.findall("🍎👨‍👩‍👧🇪🇸3️⃣👍🏽 12 # * © → ☐") [:5] == ["🍎", "👨‍👩‍👧", "🇪🇸", "3️⃣", "👍🏽"]
+    if emoji.FONT.exists():
+        drawn = emoji.pictures(text)
+        assert list(drawn) == ["🍎", "👨‍👩‍👧", "🇪🇸", "3️⃣", "👍🏽"] and all(png.startswith(b"\x89PNG") for png in drawn.values())
+    assert emoji.pictures("sin dibujos") == {}
+
+
+@pytest.mark.skipif(not (shutil.which("pandoc") and shutil.which("bwrap") and shutil.which("xelatex") and shutil.which("pdfimages")),
+                    reason="pandoc/xelatex/pdfimages not installed")
+def test_the_pdf_shows_the_emojis(tmp_path):
+    from educrea_api.services import converter, emoji
+    if not emoji.FONT.exists():
+        pytest.skip("no emoji font")
+    source = "# Cuenta 🍎\n\n🍎🍎🍎\n\n🐶 perro ✓\n\n| 🌱 | Marca |\n|---|---|\n| 💧 Agua | ☐ |\n"
+    (tmp_path / "a.pdf").write_bytes(converter.convert(source, "T", "pdf"))
+    listed = subprocess.run(["pdfimages", "-list", tmp_path / "a.pdf"], capture_output=True, text=True).stdout
+    assert len(re.findall(r"^\s+\d+\s+\d+\s+image", listed, re.MULTILINE)) >= 4

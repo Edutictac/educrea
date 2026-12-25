@@ -1,5 +1,5 @@
 import { apiMessage } from '../i18n/apiErrors'
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 import { t } from '../i18n'
 import { temporaryKeyHeaders, usesTemporaryKeys, rememberTemporaryKey, forgetTemporaryKey, confirmTemporaryModel, unconfirmTemporaryModel } from './temporaryKeys'
 import type { Grounding } from './sources'
@@ -15,7 +15,8 @@ export interface PaidEstimate { provider: ProviderName; model: string; max_input
   output_rate_microusd: number; fingerprint: string }
 export interface QuotaStatus { requests_used: number; requests_limit: number; tokens_used_or_reserved: number;
   shared: { requests_used: number; requests_limit: number; tokens_used_or_reserved: number; tokens_limit: number } }
-export interface ProposalChange { path: string; before_content: string | null; after_content: string; base_version: number }
+// The list of proposals comes without the contents; getProposal has them.
+export interface ProposalChange { path: string; before_content?: string | null; after_content?: string; base_version: number }
 export interface Proposal { id: string; project_id: string; provider: string; model: string; summary: string;
   changes: ProposalChange[]; status: 'pending' | 'applied' | 'rejected' | 'restored';
   usage: Record<string, number>; created_at: string; applied_at: string | null; grounding?: Grounding | null;
@@ -31,18 +32,6 @@ export class AiError extends Error {
     this.code = code
     this.provider = provider
   }
-}
-
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw apiError(data.detail ?? `Error ${response.status}`)
-  }
-  return response
-}
-
-export async function geminiStatus(): Promise<GeminiStatus> {
-  return await (await checked(await fetch('/api/ai/providers/gemini', { headers: temporaryKeyHeaders() }))).json() as GeminiStatus
 }
 
 export async function providersStatus(): Promise<ProviderStatuses> {
@@ -101,25 +90,13 @@ export async function disableProviderModel(provider: ProviderName, model: string
   }))
 }
 
-export async function saveGeminiKey(key: string, csrf: string): Promise<void> { return saveProviderKey('gemini', key, csrf) }
-export async function revokeGeminiKey(csrf: string): Promise<void> { return revokeProviderKey('gemini', csrf) }
-export async function confirmFreeModel(model: string, csrf: string): Promise<void> { return confirmProviderModel('gemini', model, csrf) }
-
-export async function adaptDua(projectId: string, path: string, needs: string, autoApply: boolean,
-  csrf: string, choice: { provider?: string; model?: string } = {}): Promise<Proposal> {
-  return await (await checked(await fetch(`/api/projects/${projectId}/ai/dua`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, ...temporaryKeyHeaders() },
-    body: JSON.stringify({ path, needs, auto_apply: autoApply, ...choice }),
-  }))).json() as Proposal
-}
-
-export async function generateFromBrief(projectId: string, csrf: string, choice: { provider?: string; model?: string } = {}): Promise<Proposal> {
-  return await (await checked(await fetch(`/api/projects/${projectId}/ai/from-brief`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, ...temporaryKeyHeaders() }, body: JSON.stringify(choice) }))).json() as Proposal
-}
 
 export async function listProposals(projectId: string): Promise<Proposal[]> {
   return await (await checked(await fetch(`/api/projects/${projectId}/ai/proposals`))).json() as Proposal[]
+}
+
+export async function getProposal(projectId: string, proposalId: string): Promise<Proposal> {
+  return await (await checked(await fetch(`/api/projects/${projectId}/ai/proposals/${proposalId}`))).json() as Proposal
 }
 
 export async function listContextFiles(projectId: string): Promise<string[]> {

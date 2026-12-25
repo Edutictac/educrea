@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from '../services/http'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { allTags, emptyFilter, sameTag, type ProjectFilter } from '../services/projectFilter'
@@ -16,8 +16,7 @@ export const useProjectsStore = defineStore('projects', () => {
     const response = await fetch(`/api/projects${path}`, { method, credentials: 'same-origin',
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(method !== 'GET' ? { 'X-CSRF-Token': auth.csrf } : {}) },
       body: body ? JSON.stringify(body) : undefined })
-    if (!response.ok) throw apiError((await response.json()).detail ?? 'Error')
-    return response
+    return checked(response)
   }
 
   async function load() {

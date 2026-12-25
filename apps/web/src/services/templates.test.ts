@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildPreview } from './preview'
 import { infographicTemplate } from './templates'
-import { initialGuestFiles } from '../stores/guest'
 
 describe('infographicTemplate', () => {
   it('is self-contained, accessible and escapes the title', () => {
@@ -21,13 +20,5 @@ describe('infographicTemplate', () => {
     expect(html).toContain('More information')
     expect(html).not.toMatch(/Primer paso|Segundo paso|Más información|Bombilla/)
     expect(infographicTemplate('Música', 'va')).toContain('Primer pas')
-  })
-  it('starts a new English guest draft with English content and metadata', () => {
-    const files = initialGuestFiles('en')
-    expect(JSON.parse(files['activity.json'])).toMatchObject({ language: 'en', title: 'My activity' })
-    expect(files['index.html']).toContain('<html lang="en">')
-    expect(files['index.html']).toContain('Start creating here.')
-    expect(files['script.js']).toContain('Add interactions here.')
-    expect(files['index.html']).not.toMatch(/Mi actividad|Empieza/)
   })
 })

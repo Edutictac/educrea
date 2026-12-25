@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from '../services/http'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useAuthStore } from './auth'
@@ -17,11 +17,7 @@ export const useFilesStore = defineStore('files', () => {
         ...(method !== 'GET' ? { 'X-CSRF-Token': auth.csrf } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
-    if (!response.ok) {
-      const detail = await response.json().catch(() => ({})) as { detail?: string }
-      throw apiError(detail.detail ?? `Error ${response.status}`)
-    }
-    return response
+    return checked(response)
   }
 
   async function load(projectId: string) {

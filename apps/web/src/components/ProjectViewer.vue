@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apiError } from '../i18n/apiErrors'
+import { checked } from '../services/http'
 // Persistent viewer: on desktop it sits on the right of the workspace; on small screens it is the «Vista previa» tab.
 // Activities run in an isolated iframe (sandbox="allow-scripts", no same-origin, CSP without network);
 // Markdown documents are rendered by the API and shown in an iframe with an empty sandbox (no scripts).
@@ -64,7 +64,7 @@ async function render() {
   if (!item) { doc.value = ''; kind.value = ''; return }
   if (/\.md$/i.test(item.path)) {
     const response = await fetch(`/api/projects/${props.projectId}/files/${item.id}/render`, { credentials: 'same-origin' })
-    if (!response.ok) throw apiError(((await response.json().catch(() => ({}))) as { detail?: string }).detail ?? t('error'))
+    await checked(response)
     const data = await response.json() as { html: string; style?: string }
     doc.value = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><style>${data.style ?? DOCUMENT_STYLE}</style>${data.html}`
     kind.value = 'document'

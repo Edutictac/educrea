@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 import type { Asset } from './assets'
 
 // Free image banks searched server-side. The browser only talks to EduCrea; the API contacts the provider,
@@ -50,14 +50,6 @@ export interface BankSearch {
   license_url: string
   commercial_use: boolean
   items: BankItem[]
-}
-
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw apiError(data.detail ?? `Error ${response.status}`)
-  }
-  return response
 }
 
 export async function searchImageBank(provider: BankProvider, query: string, language: string,

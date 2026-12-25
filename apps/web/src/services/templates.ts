@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 // Starter infographic: plain HTML + inline SVG, editable by hand or with the AI assistant.
 // Icons are the vendored Lucide set (inline SVG, license notice included). No external fonts, icons or scripts, so it previews and exports to PNG unchanged.
 import { LUCIDE_NOTICE, iconSvg } from './icons'
@@ -55,14 +55,6 @@ ${LUCIDE_NOTICE}
 export type TemplateGroup = 'quick' | 'games' | 'reading' | 'docs'
 export interface TemplateInfo { id: string; kind: 'interactiva' | 'infografia' | 'ficha'; names: Record<Locale, string>; descriptions: Record<Locale, string>; group?: TemplateGroup; illustrable?: boolean }
 export interface TemplateBrief { gap_mode?: 'bank' | 'text'; mix?: ('choice' | 'true_false' | 'gap')[]; title: string; language: Locale; level: string; instructions: string; accessibility: { large_text: boolean; high_contrast: boolean } }
-
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw apiError(data.detail ?? `Error ${response.status}`)
-  }
-  return response
-}
 
 export async function listTemplates(): Promise<TemplateInfo[]> {
   return await (await checked(await fetch('/api/templates'))).json() as TemplateInfo[]

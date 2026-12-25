@@ -1,9 +1,9 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 
 // Downloads with fetch instead of a plain link, so that a slow conversion can show progress and a readable error.
 export async function downloadFile(url: string): Promise<void> {
   const response = await fetch(url, { credentials: 'same-origin' })
-  if (!response.ok) throw apiError(((await response.json().catch(() => ({}))) as { detail?: string }).detail)
+  await checked(response)
   const name = /filename="?([^";]+)"?/i.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
   const object = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')

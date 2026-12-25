@@ -1,4 +1,4 @@
-import { apiError } from '../i18n/apiErrors'
+import { checked } from './http'
 export interface ProjectAudio {
   id: string; path: string; media_type: string; size: number
   description: string; transcript: string; credit: string
@@ -6,13 +6,6 @@ export interface ProjectAudio {
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024
 export const AUDIO_ACCEPT = '.mp3,.wav,.ogg,.opus,audio/mpeg,audio/wav,audio/ogg'
 
-async function checked(response: Response): Promise<Response> {
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: unknown }
-    throw apiError(typeof data.detail === 'string' ? data.detail : `Error ${response.status}`)
-  }
-  return response
-}
 export const audioUrl = (projectId: string, audio: ProjectAudio) => `/api/projects/${projectId}/audios/${audio.id}/content`
 export async function listAudios(projectId: string): Promise<ProjectAudio[]> {
   return await (await checked(await fetch(`/api/projects/${projectId}/audios`))).json() as ProjectAudio[]

@@ -11,7 +11,7 @@ import IncludedAiQuota from './IncludedAiQuota.vue'
 import { describeAiError, useAiProgress } from '../services/aiProgress'
 import { useAuthStore } from '../stores/auth'
 import { AiError, budgetStatus, changeProposal, estimatePaid, includedStatus, providersStatus, quotaStatus,
-  listContextFiles, listProposals, streamProposal,
+  getProposal, listContextFiles, listProposals, streamProposal,
   type AgentStep, type BudgetStatus, type IncludedStatus, type PaidEstimate, type ProviderStatuses, type ProviderName, type QuotaStatus, type Proposal } from '../services/ai'
 
 const props = defineProps<{ projectId: string; canGenerate: () => boolean; automatic?: boolean; sourcesVersion?: number; initialInstruction?: string }>()
@@ -38,6 +38,15 @@ const actualProvider = ref('')
 const proposals = ref<Proposal[]>([])
 const selectedId = ref<string | null>(null)
 const selected = computed(() => proposals.value.find(item => item.id === selectedId.value))
+// The list only names the changed files; their contents are asked for when a proposal is opened.
+watch(selectedId, async id => {
+  if (!id || !selected.value?.changes.some(change => change.after_content === undefined)) return
+  try {
+    const detail = await getProposal(props.projectId, id)
+    // It may have been applied or rejected meanwhile: only the contents are taken.
+    proposals.value = proposals.value.map(item => item.id === id ? { ...item, changes: detail.changes } : item)
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+})
 const instruction = ref(props.initialInstruction ?? '')
 const filePaths = ref<string[]>([])
 const selectedPaths = ref<string[]>([])
@@ -289,7 +298,7 @@ function stateLabel(value: Proposal['status']) {
     <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
     <p v-if="actualProvider" role="status">{{ t('providerLabel') }}: {{ actualProvider }}</p>
     <AiProgress v-if="generatingAi" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :wait="wait" />
-    <pre v-if="streaming" ref="streamEl" class="stream-output" aria-live="polite" @scroll="trackStreamScroll">{{ streaming }}</pre>
+    <pre v-if="streaming" ref="streamEl" class="stream-output" @scroll="trackStreamScroll">{{ streaming }}</pre>
     <details v-if="failedOutput" class="failed-output">
       <summary>{{ t('viewFailedOutput') }}</summary>
       <p class="hint">{{ t('failedOutputHint') }}</p>
@@ -322,7 +331,8 @@ function stateLabel(value: Proposal['status']) {
               @click="approveStep(selected, step, index)">{{ t('agentApprove') }}</button>
             <pre v-if="approvedSteps[`${selected.id}:${index}`]">{{ approvedSteps[`${selected.id}:${index}`] }}</pre></li></ul></div>
         <details v-for="change in selected.changes" :key="change.path"><summary>{{ change.path }}</summary>
-          <div class="change-compare"><section><h4>{{ t('before') }}</h4><pre>{{ change.before_content ?? t('createdFile') }}</pre></section>
+          <p v-if="change.after_content === undefined" class="hint">{{ t('loading') }}</p>
+          <div v-else class="change-compare"><section><h4>{{ t('before') }}</h4><pre>{{ change.before_content ?? t('createdFile') }}</pre></section>
             <section><h4>{{ t('after') }}</h4><pre>{{ change.after_content }}</pre></section></div>
         </details>
         <div class="actions">

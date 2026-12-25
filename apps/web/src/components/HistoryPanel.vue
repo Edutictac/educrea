@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apiError } from '../i18n/apiErrors'
+import { checked } from '../services/http'
 import { onMounted, ref } from 'vue'
 import { intlLocale, t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
@@ -21,8 +21,7 @@ const status = ref('')
 async function api(path: string, method = 'GET') {
   const response = await fetch(`/api/projects/${props.projectId}/history${path}`, {
     method, credentials: 'same-origin', headers: method === 'GET' ? {} : { 'X-CSRF-Token': auth.csrf } })
-  if (!response.ok) throw apiError(((await response.json().catch(() => ({}))) as { detail?: string }).detail ?? `Error ${response.status}`)
-  return response.json()
+  return (await checked(response)).json()
 }
 function fail(cause: unknown) { error.value = cause instanceof Error ? cause.message : t('error') }
 async function toggle() {

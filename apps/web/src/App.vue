@@ -89,7 +89,7 @@ onBeforeUnmount(() => {
 async function logout() {
   menuOpen.value = false
   try {
-    // Refresh CSRF on explicit retry: another tab may have rotated it.
+    // Refresh CSRF on explicit retry: signing in again in another tab changes it.
     await auth.load()
     if (auth.user && !auth.user.is_guest) await auth.logout()
     resetWorkspace.value = true

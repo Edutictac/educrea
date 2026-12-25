@@ -8,11 +8,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium bubblewrap libcairo2 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY pyproject.toml ./
+COPY pyproject.toml requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.lock
 COPY educrea_api ./educrea_api
 COPY alembic ./alembic
 COPY alembic.ini ./
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir --no-deps .
 RUN useradd --system --uid 10001 educrea
 COPY entrypoint.py ./entrypoint.py
 CMD ["python", "/app/entrypoint.py"]

@@ -487,19 +487,13 @@ def parse_draft(text: str, provider: str = "gemini") -> DraftProposal:
              "no admite. Vuelve a intentarlo; si se repite, usa un modelo con más límite de salida.") from last
 
 
-def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
-            usage: dict, snapshot: dict[str, dict], selected: set[str], provider: str = "gemini",
-            source_ids: list[UUID] | None = None, passages_used: list[dict] | None = None,
-            dua_target: str | None = None, agent_trace: list[dict] | None = None) -> AiProposal:
-    project_for_owner(db, project_id, user_id)
-    draft = parse_draft(text, provider)
+def check_draft(draft: DraftProposal, snapshot: dict[str, dict], selected: set[str]) -> list[dict]:
+    """The changes of a draft that can be saved, or the reason why it cannot. It writes nothing, so the included AI
+    calls it before charging for the answer."""
     paths: set[str] = set()
     new_count = 0
     changes = []
-    template = brief_template(read_brief(db, project_id))
     for change in draft.changes:
-        if template and change.path == template_service.DATA_PATH:
-            change.content = template_service.balance_answers(template_service.repair_strings(change.content))
         validate_path(change.path)
         validate_content(change.content)
         if change.path in paths:
@@ -514,6 +508,20 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
                         "after_content": change.content, "base_version": previous["version"] if previous else 0})
     if len(snapshot) + new_count > MAX_FILES:
         raise HTTPException(409, "La propuesta supera el límite de archivos")
+    return changes
+
+
+def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
+            usage: dict, snapshot: dict[str, dict], selected: set[str], provider: str = "gemini",
+            source_ids: list[UUID] | None = None, passages_used: list[dict] | None = None,
+            dua_target: str | None = None, agent_trace: list[dict] | None = None) -> AiProposal:
+    project_for_owner(db, project_id, user_id)
+    draft = parse_draft(text, provider)
+    template = brief_template(read_brief(db, project_id))
+    for change in draft.changes:
+        if template and change.path == template_service.DATA_PATH:
+            change.content = template_service.balance_answers(template_service.repair_strings(change.content))
+    changes = check_draft(draft, snapshot, selected)
     brief = read_brief(db, project_id)
     kind = brief_kind(brief)
     template = brief_template(brief)

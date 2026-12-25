@@ -99,3 +99,58 @@ def test_the_review_of_a_situation_cannot_touch_its_headings():
     fixes = [proofread.Fix(find="## Competencias específicas", replace="## Resultados de aprendizaje"),
              proofread.Fix(find="### Anexo 1: caso\n", replace=""), proofread.Fix(find="herror", replace="error")]
     assert proofread.correct(text, fixes, SITUATION_PATH, None) == (text.replace("herror", "error"), 1)
+
+
+@pytest.mark.parametrize("stream", ["", "/stream"])
+@pytest.mark.parametrize("changes", [
+    [{"path": "../fuera.js", "content": "x"}],
+    [{"path": "datos.js", "content": "x"}, {"path": "datos.js", "content": "y"}]])
+def test_an_answer_that_cannot_be_saved_is_not_charged(client, settings, monkeypatch, stream, changes):  # noqa: F811
+    headers, project, _ = account(client)
+    base = f"/api/projects/{project}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": BRIEF})
+    calls = []
+
+    def adapter(plan):
+        calls.append(1)
+        return Stub(json.dumps({"summary": "x", "changes": changes}))
+    monkeypatch.setattr(included, "adapter", adapter)
+    response = client.post(f"{base}/ai/from-brief{stream}", headers=headers, json={})
+    assert response.status_code == 422 or "event: error" in response.text
+    with Session(engine) as db:
+        rows = list(db.scalars(select(AiUsage)))
+        assert len(calls) == len(rows) == 1 and not rows[0].actual_credits and rows[0].status != "completed"
+
+
+def test_a_draft_already_charged_survives_a_cancelled_second_reading(client, settings, monkeypatch):  # noqa: F811
+    import asyncio
+
+    from educrea_api.routers import ai
+
+    headers, project, user_id = account(client)
+    base = f"/api/projects/{project}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": BRIEF})
+    first = json.dumps({"summary": "Cuestionario", "changes": [{"path": "datos.js", "content": quiz()}]})
+    monkeypatch.setattr(included, "adapter", lambda plan: Stub(first))
+
+    async def slow(*_args, **_kwargs):
+        await asyncio.sleep(60)
+    monkeypatch.setattr(proofread, "review", slow)
+
+    async def cancel():
+        with Session(engine) as db:
+            from uuid import UUID
+            data = ai.included_request("Crea un cuestionario de sumas", True)
+            data.context_paths = ["datos.js"]
+            events = ai.included_events(db, UUID(project), user_id, data, proofread=True)
+            async for event in events:
+                if '"reviewing"' in event:
+                    break
+            waiting = asyncio.ensure_future(events.__anext__())
+            await asyncio.sleep(0.05)
+            waiting.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiting
+    asyncio.run(cancel())
+    saved = client.get(f"{base}/ai/proposals").json()
+    assert [row["status"] for row in saved] == ["pending"] and saved[0]["changes"][0]["path"] == "datos.js"

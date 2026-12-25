@@ -196,7 +196,9 @@ gira. La ficha lleva la cuadrícula numerada vacía y las pistas (horizontales y
 cuadrícula resuelta. Si alguna palabra no se cruza con las demás, se avisa en la propia ficha.
 
 En `ficha.md` la cuadrícula es una tabla normal: `■` marca las casillas que no se usan. La maqueta (PDF, HTML y vista previa) y el
-filtro de DOCX dibujan solo las casillas con letra. En DOCX los números de las casillas son pequeños, pero editables.
+filtro de DOCX dibujan solo las casillas con letra. En PDF, si la cuadrícula es estrecha, las
+pistas van a su lado; si no, debajo en dos columnas. Las casillas se reducen hasta 6,5 mm para que quepa todo en una página. Cuando
+no cabe, la cuadrícula se queda en la primera y el bloque de pistas pasa entero a la siguiente. En DOCX los números de las casillas son pequeños, pero editables.
 
 ## Operaciones en columna, llevadas y resto (2026-12-25)
 

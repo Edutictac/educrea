@@ -98,7 +98,7 @@ def test_dashes_are_answer_lines_and_checkboxes_are_not_repeated():
     body = worksheet.worksheet_body("ficha.md", DASHED, "ca")
     activities = body.split('class="block activities"')[1].split("</section>")[0]
     assert activities.count('class="line"') == 3 and "<h2>" not in activities.split("</h2>", 1)[1]
-    assert activities.count("<li>") == 5 and activities.count("<hr") == 1 and "<table>" in activities
+    assert activities.count("<li>") == 3 and activities.count('<li class="option">') == 2 and activities.count("<hr") == 1 and "<table>" in activities
     assert "☐ Regar" in activities and "☐ Xafar" in activities and "[ ]" not in body
     ending = body.split('class="block selfeval"')[1]
     assert "<li>Sé regar.</li>" in ending and "Sé [collir]." in ending

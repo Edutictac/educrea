@@ -90,6 +90,8 @@ class Route:
     free: bool = False
     reasoning_effort: str | None = None  # None: the configured one
     max_output_tokens: int | None = None  # set per request by run(), from what the reservation could afford
+    schema: dict | None = field(default=None, compare=False)  # Gemini only: answer shape, when it is not a proposal
+    thinking: str = ""  # Gemini only: reasoning level; empty: the default of the model
 
 
 # With much reasoning a few answers never arrive: the model thinks until the time or the output room runs out. Those are
@@ -177,7 +179,9 @@ def azure_spent(db):
 
 def adapter(plan):
     if plan.provider == "gemini":
-        return GeminiProvider()
+        s = get_settings()
+        return GeminiProvider(schema=plan.schema, thinking=plan.thinking, timeout=s.free_ai_request_timeout_seconds,
+                              max_output_tokens=plan.max_output_tokens or s.free_ai_max_output_tokens)
     if plan.provider == "azure":
         effort = get_settings().azure_reasoning_effort if plan.reasoning_effort is None else plan.reasoning_effort
         extra = {"reasoning_effort": effort} if effort else {}
@@ -474,11 +478,13 @@ def metrics(db, period_key=None):
             "average_latency_ms": sum(r.latency_ms or 0 for r in rows) / len(rows) if rows else 0}
 
 
-async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", streaming=True, request_id=None):
+async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", streaming=True, request_id=None,
+              schema=None, thinking=""):
     """Use the existing adapters and proposal validator. Only useful results charge user credits.
 
     At most one optional technical fallback (DeepSeek -> Qwen or Azure -> Gemini), never after streamed text and never on
     authentication/configuration/validation errors. Each attempt records cost; one logical rate-limit request.
+    schema and thinking only reach Gemini: the JSON shape when the answer is not a proposal, and how much it reasons.
     Pass the same request_id to several runs that belong to one document so they count once for the user.
     """
     access.require_access(db, user_id)
@@ -512,7 +518,7 @@ async def run(db, user_id, selected, prompt, finish, *, task_type="unknown", str
             reservation = reserve(db, user_id, plan, prompt, task_type, request_id)
             reserved_tokens = db.scalar(select(AiUsage.reserved_tokens).where(AiUsage.id == reservation))
             db.rollback()  # do not keep a read transaction open while the provider answers
-            plan = replace(plan, max_output_tokens=reserved_tokens - input_ceiling(prompt))
+            plan = replace(plan, max_output_tokens=reserved_tokens - input_ceiling(prompt), schema=schema, thinking=thinking)
         except HTTPException as exc:
             # Out of Azure budget: nothing was sent, so the declared fallback may serve the request.
             if name == "azure" and exc.status_code == 503 and index + 1 < len(names) and names[-1] != "azure":

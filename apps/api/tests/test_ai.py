@@ -197,6 +197,18 @@ def test_stream_failure_and_unverified_model_do_not_create_proposal(client: Test
     assert client.get(route).json() == []
 
 
+def test_gemini_uses_the_shape_room_and_reasoning_of_each_request():
+    from educrea_api.services.ai.providers.gemini import RESPONSE_SCHEMA, payload, usage_from
+
+    plain = payload("hola")["generationConfig"]
+    assert plain["responseSchema"] == RESPONSE_SCHEMA and plain["maxOutputTokens"] == 8192 and "thinkingConfig" not in plain
+    shape = {"type": "OBJECT", "properties": {"fixes": {"type": "ARRAY"}}}
+    config = GeminiProvider(schema=shape, max_output_tokens=32000, thinking="high")._payload("hola")["generationConfig"]
+    assert config["responseSchema"] == shape and config["maxOutputTokens"] == 32000
+    assert config["thinkingConfig"] == {"thinkingLevel": "high"}
+    assert usage_from({"usageMetadata": {"candidatesTokenCount": 5, "thoughtsTokenCount": 7}})["output_tokens"] == 12
+
+
 def test_gemini_rest_structured_and_errors():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.host == "generativelanguage.googleapis.com"

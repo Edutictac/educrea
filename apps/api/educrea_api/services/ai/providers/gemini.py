@@ -42,29 +42,34 @@ def free_models() -> list[str]:
     return [model for model in dict.fromkeys(models) if MODEL_ID.fullmatch(model)]
 
 
-def payload(prompt: str) -> dict:
-    return {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseSchema": RESPONSE_SCHEMA,
-            "maxOutputTokens": 8192,
-            "temperature": 0.2,
-        },
+def payload(prompt: str, schema: dict | None = None, max_output_tokens: int = 8192, thinking: str = "") -> dict:
+    config = {
+        "responseMimeType": "application/json",
+        "responseSchema": schema or RESPONSE_SCHEMA,
+        "maxOutputTokens": max_output_tokens,
+        "temperature": 0.2,
     }
+    if thinking:
+        config["thinkingConfig"] = {"thinkingLevel": thinking}
+    return {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": config}
 
 
 def usage_from(data: dict) -> dict[str, int]:
     value = data.get("usageMetadata") or {}
     return {
         "input_tokens": int(value.get("promptTokenCount") or 0),
-        "output_tokens": int(value.get("candidatesTokenCount") or 0),
+        "output_tokens": int(value.get("candidatesTokenCount") or 0) + int(value.get("thoughtsTokenCount") or 0),
     }
 
 
 class GeminiProvider:
-    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(self, client: httpx.AsyncClient | None = None, *, schema: dict | None = None,
+                 max_output_tokens: int = 8192, thinking: str = "", timeout: float = TIMEOUT_SECONDS) -> None:
         self.client = client
+        self.schema, self.max_output_tokens, self.thinking, self.timeout = schema, max_output_tokens, thinking, timeout
+
+    def _payload(self, prompt: str) -> dict:
+        return payload(prompt, self.schema, self.max_output_tokens, self.thinking)
 
     @staticmethod
     def url(model: str, stream: bool = False) -> str:
@@ -87,9 +92,9 @@ class GeminiProvider:
             raise ProviderError("Gemini no pudo completar la solicitud", 502)
 
     async def generate(self, api_key: str, model: str, prompt: str) -> ProviderResult:
-        client = self.client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
+        client = self.client or httpx.AsyncClient(timeout=self.timeout)
         try:
-            response = await client.post(self.url(model), headers={"x-goog-api-key": api_key}, json=payload(prompt))
+            response = await client.post(self.url(model), headers={"x-goog-api-key": api_key}, json=self._payload(prompt))
             self.check_response(response)
             data = response.json()
             candidates = data.get("candidates") or []
@@ -111,11 +116,11 @@ class GeminiProvider:
                 await client.aclose()
 
     async def stream(self, api_key: str, model: str, prompt: str) -> AsyncIterator[ProviderChunk]:
-        client = self.client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
+        client = self.client or httpx.AsyncClient(timeout=self.timeout)
         finished = False
         try:
             async with client.stream("POST", self.url(model, stream=True),
-                                     headers={"x-goog-api-key": api_key}, json=payload(prompt)) as response:
+                                     headers={"x-goog-api-key": api_key}, json=self._payload(prompt)) as response:
                 self.check_response(response)
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):

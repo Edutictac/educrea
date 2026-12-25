@@ -699,6 +699,9 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
         failed: list[str] = []
         rescued: list[str] = []
         written = 0
+        # Only the included AI writes the handouts: a free key would need two more long answers.
+        with_annexes = institutional and "Materiales y recursos" in targets
+        total = len(targets) + with_annexes
         document_request = uuid4()  # all the sections count as one request in the teacher's limits
         stopped = ""
         skip_providers: set[str] = set()
@@ -711,13 +714,14 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                 passages = source_service.retrieve(db, project_id, source_ids, query, budget=SECTION_PASSAGE_BUDGET,
                                                    whole_if_fits=True)
             document = section_service.join(title, preamble, parts_by_section, language)
-            prompt = section_service.section_prompt(brief, section, document, passages, data.request, images=images or None)
+            prompt = section_service.section_prompt(brief, section, document, passages, data.request, images=images or None,
+                                                    annexes=institutional)
             db.rollback()
             done = False
             for _attempt in range(SECTION_ATTEMPTS):
                 yield _sse("status", {"stage": "generating", "provider": name, "model": model,
                                       "passages": len(passages or []), "retry": bool(skip_providers or skip_models),
-                                      "section": local[section], "index": index, "total": len(targets)})
+                                      "section": local[section], "index": index, "total": total})
                 pieces: list[str] = []
                 usage: dict = {}
                 reservation = None if institutional else quotas.reserve(db, user_id, name, model)
@@ -787,7 +791,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                 written += 1
                 for passage in passages or []:
                     used.setdefault(passage["chunk_id"], {key_: passage[key_] for key_ in ("label", "source", "page", "heading")})
-                yield _sse("section", {"index": index, "total": len(targets), "section": local[section],
+                yield _sse("section", {"index": index, "total": total, "section": local[section],
                                        "chars": len(parts_by_section.get(section, ""))})
             else:
                 failed.append(local[section])
@@ -798,12 +802,62 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
             yield _sse("error", {"status_code": 502, "message": "No se ha podido redactar ninguna sección. "
                                  "Vuelve a intentarlo o elige otra IA.", "code": "provider_error", "provider": name})
             return
+        annexes, pending_annexes = {}, []
+        if with_annexes and not stopped:
+            # The handouts the sessions name. What is missing after the first answer is asked for once more.
+            context = section_service.annex_context(parts_by_section, language)
+            pending_annexes = section_service.announced(context, language)[:section_service.MAX_ANNEXES]
+            for retry in (False, True):
+                if not pending_annexes:
+                    break
+                yield _sse("status", {"stage": "generating", "provider": name, "retry": retry, "index": total, "total": total,
+                                      "section": section_service.ANNEX_TITLE[language]})
+                passages = (source_service.retrieve(db, project_id, source_ids, f"{title} {context[:1000]}",
+                                                    budget=SECTION_PASSAGE_BUDGET, whole_if_fits=True) if source_ids else None)
+                prompt = section_service.annex_prompt(brief, parts_by_section, pending_annexes, passages)
+                db.rollback()
+
+                def validate_annexes(content, _usage):
+                    parsed = engine.parse_draft(content, "educrea")
+                    if not section_service.annex_parts(parsed.changes[0].content, language):
+                        raise HTTPException(502, "Los anexos llegaron vacíos.")
+                    return parsed
+                try:
+                    async for event, value in included.run(db, user_id, get_router().select(TaskContext(task_type="planning")),
+                                                          prompt, validate_annexes, task_type="planning",
+                                                          request_id=document_request):
+                        if event == "token":
+                            yield _sse("token", value)
+                        elif event == "result":
+                            found = section_service.annex_parts(value.changes[0].content, language)
+                            annexes.update({n: text for n, text in found.items() if n in pending_annexes})
+                            citations += [c.model_dump() for c in value.citations]
+                            for passage in passages or []:
+                                used.setdefault(passage["chunk_id"], {key_: passage[key_] for key_ in ("label", "source", "page", "heading")})
+                except HTTPException as exc:
+                    db.rollback()
+                    if exc.status_code != 502:
+                        break
+                pending_annexes = [number for number in pending_annexes if number not in annexes]
         document = section_service.join(title, preamble, parts_by_section, language)
         corrections = 0
         if institutional and not stopped and not data.sections:
             yield _sse("status", {"stage": "reviewing", "provider": name})
             document, corrections = await proofreader.review(db, user_id, {**brief, "title": title}, engine.SITUATION_PATH,
-                                                             document, document_request)
+                                                             document, document_request,
+                                                             note=proofreader.ANNEXED_NOTE if annexes else "")
+        if annexes:
+            yield _sse("status", {"stage": "reviewing", "provider": name})
+            preamble, parts_by_section = section_service.split(document)
+            text, count = await proofreader.review(
+                db, user_id, {**brief, "title": title}, engine.SITUATION_PATH,
+                "\n\n".join(annexes[number] for number in sorted(annexes)), document_request,
+                context=section_service.annex_context(parts_by_section, language), note=proofreader.ANNEXES_NOTE)
+            corrections += count
+            materials = "Materiales y recursos"
+            parts_by_section[materials] = section_service.join_annexes(
+                parts_by_section[materials], section_service.annex_parts(text, language), language)
+            document = section_service.join(title, preamble, parts_by_section, language)
         names = ", ".join(local[s] for s in targets)
         draft = json.dumps({"summary": f"Redactada por secciones ({written} de {len(targets)}): {names}."[:940]
                             + proofreader.note(brief, corrections),
@@ -815,7 +869,7 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
         except HTTPException as exc:
             yield _sse("error", {"status_code": exc.status_code, "message": exc.detail})
             return
-        if failed or rescued:
+        if failed or rescued or pending_annexes:
             grounding = dict(proposal.grounding or {"mode": "template", "kind": "situacion", "sources": [],
                                                     "passages_used": [], "citations": [], "verified": 0,
                                                     "unverified": 0, "not_covered": []})
@@ -824,6 +878,8 @@ async def stream_sections(project_id: UUID, data: SectionsInput, user: User = De
                 problems.append("la redacción se ha detenido: " + stopped)
             if failed:
                 problems.append("no se han podido redactar: " + ", ".join(failed) + " (se conserva el texto anterior)")
+            if pending_annexes:
+                problems.append("no se han podido redactar los anexos: " + ", ".join(map(str, pending_annexes)))
             if rescued:
                 problems.append("respuesta cortada en: " + ", ".join(rescued) + " (revisa su final)")
             grounding.update(template_problems=problems, supported=False, salvaged=bool(rescued))

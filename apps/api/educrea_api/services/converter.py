@@ -28,6 +28,67 @@ local function safe(target)
   local t = target:lower()
   return t:match('^https?://') or t:match('^mailto:') or t:sub(1, 1) == '#'
 end
+-- Annexes are handouts: each one starts a page, and so does its answer key, which is not for the students.
+function Header(el)
+  local text = pandoc.utils.stringify(el)
+  local annex = el.level == 3 and (text:match('^Anexo %d') or text:match('^Annex %d') or text:match('^Appendix %d'))
+  local key = el.level == 4 and (text:match('^Para el docente') or text:match('^Per al docent') or text:match('^For the teacher'))
+  if not (annex or key) then return nil end
+  if FORMAT == 'docx' then
+    return {pandoc.RawBlock('openxml', '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'), el}
+  end
+  return {pandoc.RawBlock('latex', [[\\newpage]]), el}
+end
+-- Without widths a table is as wide as its longest cells and runs off the page: share the line among the columns.
+function Table(el)
+  local LINE = 74 -- characters that fit in a line of the page, more or less
+  local longest, fixed, extra = {}, {}, {}
+  for i = 1, #el.colspecs do longest[i], fixed[i] = 1, 3 end
+  local function measure(rows)
+    for _, row in ipairs(rows) do
+      local column = 1
+      for _, cell in ipairs(row.cells) do
+        if cell.col_span == 1 then
+          local text = pandoc.utils.stringify(cell.contents)
+          longest[column] = math.max(longest[column], utf8.len(text) or #text)
+          for piece in text:gmatch('%S+') do fixed[column] = math.max(fixed[column], math.min(utf8.len(piece) or #piece, 20) + 3) end
+        end
+        column = column + cell.col_span
+      end
+    end
+  end
+  measure(el.head.rows)
+  for _, body in ipairs(el.bodies) do measure(body.body) end
+  local text, words, wish = 0, 0, 0
+  for i = 1, #longest do
+    text, words = text + longest[i] + 2, words + fixed[i]
+    extra[i] = math.max(math.min(longest[i], 60) - fixed[i], 0)
+    wish = wish + extra[i]
+  end
+  if text < LINE then return nil end
+  -- Every column gets room for its longest word; what is left goes to the ones with more text.
+  local spare = math.max(LINE - words, 0)
+  for i, spec in ipairs(el.colspecs) do
+    local share = fixed[i] + (wish > 0 and spare * extra[i] / wish or 0)
+    el.colspecs[i] = {spec[1], share / math.max(LINE, words)}
+  end
+  return el
+end
+-- The PDF font has no box to tick.
+function Str(el)
+  if FORMAT ~= 'latex' or not (el.text:find('☐', 1, true) or el.text:find('□', 1, true)) then return nil end
+  local text = el.text:gsub('□', '☐')
+  local parts = pandoc.List()
+  while true do
+    local first, last = text:find('☐', 1, true)
+    if not first then break end
+    if first > 1 then parts:insert(pandoc.Str(text:sub(1, first - 1))) end
+    parts:insert(pandoc.RawInline('latex', '$\\\\square$'))
+    text = text:sub(last + 1)
+  end
+  if text ~= '' then parts:insert(pandoc.Str(text)) end
+  return parts
+end
 function Link(el) if not safe(el.target) then return el.content end end
 local allowed = {ALLOWED_IMAGES}
 function Image(el)

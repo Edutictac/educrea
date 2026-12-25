@@ -715,6 +715,50 @@ def test_provider_failure_midway_keeps_the_written_sections(client, settings, mo
         assert sorted(db.scalars(select(AiUsage.status))) == ['completed', 'completed', 'failed']
 
 
+class AnnexStub(SectionStub):
+    """Names two handouts in the sessions; the first answer forgets the second one."""
+    prompts: list = []
+    forget = 1
+
+    async def stream(self, *args):
+        prompt = args[-1]
+        self.prompts.append(prompt)
+        path, text = 'seccion.md', 'Texto de la sección con suficiente detalle. ' * 5
+        if 'SOLO la sección «Secuencia de sesiones»' in prompt:
+            text += 'Reparte el Anexo 1: caso y el Anexo 2: ficha.'
+        if 'Escribe exactamente estos' in prompt:
+            asked = prompt.split('Escribe exactamente estos: ')[1].split('.')[0].split(', ')
+            asked = asked[:1] if len(asked) > 1 or self.forget > 1 else asked
+            asked = [] if asked == ['Anexo 2'] and self.forget > 1 else asked
+            path, text = 'anexos.md', '\n\n'.join(
+                f'## {name}: documento\n\n# Datos\n\nContenido completo del documento, con todos sus datos.' for name in asked)
+        self.text = json.dumps({'summary': 's', 'changes': [{'path': path, 'content': text or 'nada'}]})
+        async for chunk in super().stream(*args):
+            yield chunk
+
+
+@pytest.mark.parametrize('forget', [1, 2])
+def test_the_handouts_named_in_the_sessions_are_written(client, settings, monkeypatch, forget):
+    headers, _, _ = account(client)
+    AnnexStub.prompts, AnnexStub.forget = [], forget
+    monkeypatch.setitem(globals(), 'SectionStub', AnnexStub)
+    calls, events = write_situation(client, headers, settings, monkeypatch)
+    statuses = [data for name, data in events if name == 'status' and data.get('section')]
+    assert statuses[0]['total'] == 10 and [s['section'] for s in statuses[-2:]] == ['Anexos', 'Anexos']
+    _, proposal = events[-1]
+    text = proposal['changes'][0]['after_content']
+    assert text.count('## Anexos') == 1 and '### Anexo 1: documento' in text and '#### Datos' in text
+    assert '\n# Datos' not in text and text.index('Materiales y recursos') < text.index('## Anexos')
+    if forget == 1:
+        assert proposal['status'] == 'applied' and '### Anexo 2: documento' in text
+        assert len(calls) == 13  # nine sections, two requests for handouts and two second readings
+        assert 'Escribe exactamente estos: Anexo 2.' in ''.join(AnnexStub.prompts)
+        assert 'DOCUMENTO AL QUE PERTENECE' in AnnexStub.prompts[-1]
+    else:
+        assert proposal['status'] == 'pending' and '### Anexo 2' not in text
+        assert 'anexos: 2' in ' '.join(proposal['grounding']['template_problems'])
+
+
 def test_an_unreadable_section_is_written_again_instead_of_stopping(client, settings, monkeypatch):
     headers, _, _ = account(client)
     calls = []

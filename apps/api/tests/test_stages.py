@@ -112,3 +112,27 @@ def test_pictures_to_circle_or_count_are_printed_large_and_text_is_not():
 def test_a_real_line_break_inside_a_string_is_repaired():
     text = '{"summary":"s","changes":[{"path":"ficha.md","content":"Una línea\nOtra\tcolumna"}]}'
     assert "\n" in text and engine.parse_draft(text).changes[0].content == "Una línea\nOtra\tcolumna"
+
+
+def test_annexes_are_found_and_kept_inside_the_materials_section():
+    from educrea_api.services.ai import sections
+    assert sections.announced("Annex 1: cas; annexos 2 i 3; Annexos 5-6; Annex 4 i 9 taules", "va") == [1, 2, 3, 4, 5, 6]
+    parts = sections.annex_parts("Intro\n# Annex 1. Cas\n\n## Dades\n\n" + "a" * 50 + "\n\n### Annex 2: buit\n\nres", "va")
+    assert list(parts) == [1] and parts[1].startswith("### Annex 1. Cas\n\n#### Dades")
+    body = sections.join_annexes("Text\n\n## Annexos\n\n### Annex 1 vell", parts, "va")
+    assert body.count("## Annexos") == 1 and "vell" not in body
+    document = sections.join("T", "", {"Materiales y recursos": body}, "va")
+    assert sections.split(document)[1]["Materiales y recursos"] == body
+    brief = {"title": "Pis", "language": "es", "level": "idiomas", "course": "Francés B1"}
+    prompt = sections.annex_prompt(brief, sections.split(document)[1], [1, 3], None)
+    assert "exactamente estos: Anexo 1, Anexo 3." in prompt and "LENGUA META" in prompt
+    assert "Anexo N" in sections.section_prompt(brief, "Secuencia de sesiones", "", None, annexes=True)
+    assert "Anexo N" not in sections.section_prompt(brief, "Secuencia de sesiones", "", None)
+
+
+def test_the_answer_key_keeps_a_heading_the_export_recognises():
+    from educrea_api.services.ai import sections
+    text = "### Anexo 1: x\n\n#### Teacher-read script\n\n" + "a" * 50 + "\n\n| a |\nn|---|\n| b |\n\n### Pour le docente : solution\n\nOui"
+    part = sections.annex_parts(text, "es")[1]
+    assert "| a |\n|---|\n| b |" in part
+    assert "#### Para el docente: solución\n\nOui" in part and "#### Teacher-read script" in part

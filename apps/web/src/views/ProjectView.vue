@@ -15,6 +15,7 @@ import AssetsPanel from '../components/AssetsPanel.vue'
 import AudioPanel from '../components/AudioPanel.vue'
 import ProjectViewer from '../components/ProjectViewer.vue'
 import { CONVERTIBLE_TO_FICHA, templateStatus } from '../services/templates'
+import { useWorkspaceRefresh } from '../services/workspaceRefresh'
 import { PROMPT_APP_URL } from '../services/promptBridge'
 import AppIcon from '../components/AppIcon.vue'
 import AiPicker from '../components/AiPicker.vue'
@@ -40,7 +41,12 @@ const savedDetails = ref(JSON.stringify(['', '']))
 const detailsDirty = computed(() => JSON.stringify([title.value, description.value]) !== savedDetails.value)
 const mode = ref<'teacher' | 'advanced'>('teacher')
 const workspace = ref<Workspace | null>(null)
-const workspaceKey = ref(0)
+// Unsaved edits are kept when the AI finishes: `pending` shows a notice that offers to load the new files.
+const { contentKey, workspaceKey, pending: reloadPending, refresh, reload } =
+  useWorkspaceRefresh(() => workspace.value?.hasUnsavedChanges() ?? false)
+// «The first version is ready» lives here because the workspace is rebuilt right after generating it.
+const firstVersionReady = ref(false)
+const verifiedQuotes = ref(0)
 const sourcesVersion = ref(0)
 // «Inspírate» → what the teacher wants to change, already written in the assistant. Used once: not again on reload.
 const adapt = typeof window !== 'undefined' && typeof window.history.state?.adapt === 'string' ? window.history.state.adapt as string : ''
@@ -109,11 +115,15 @@ function switchMode(next: 'teacher' | 'advanced') {
   if (next === mode.value) return
   if (hasUnsavedChanges() && !confirm(t('discardChanges'))) return
   mode.value = next
+  reloadPending.value = false; firstVersionReady.value = false
   error.value = ''; status.value = ''
 }
 function canGenerate() { return !hasUnsavedChanges() }
-function canApply() { return !hasUnsavedChanges() || confirm(t('discardChanges')) }
-function refreshWorkspace() { workspaceKey.value += 1; refreshDetails() }
+function refreshWorkspace() { refresh(); refreshDetails() }
+function reloadWorkspace() {
+  if (workspace.value?.hasUnsavedChanges() && !confirm(t('discardChanges'))) return
+  reload()
+}
 // After the AI writes something, show it: on small screens jump to the preview tab.
 function generated() { refreshWorkspace(); if (!wide.value) tab.value = 'preview' }
 async function openDocument() { await viewer.value?.show(); if (!wide.value) tab.value = 'preview' }
@@ -172,11 +182,13 @@ async function remove() {
           </div>
 
           <div v-show="tab === 'work'" id="pane-work" role="tabpanel" aria-labelledby="tab-work">
-            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" />
+            <p v-if="reloadPending" class="notice" role="status">{{ t('projectUpdatedKeepingEdits') }}
+              <button type="button" class="secondary" @click="reloadWorkspace">{{ t('loadNewVersion') }}</button></p>
+            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" v-model:ready="firstVersionReady" v-model:verified="verifiedQuotes" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" />
             <AdvancedWorkspace v-else :key="workspaceKey" ref="workspace" :project-id="id" />
           </div>
           <div v-show="tab === 'assistant'" id="pane-assistant" role="tabpanel" aria-labelledby="tab-assistant">
-            <AiAssistant :project-id="id" :initial-instruction="adapt" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :can-generate="canGenerate" :can-apply="canApply" @project-changed="generated" />
+            <AiAssistant :project-id="id" :initial-instruction="adapt" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :can-generate="canGenerate" @project-changed="firstVersionReady = false; generated()" />
           </div>
           <div v-show="tab === 'export'" id="pane-export" role="tabpanel" aria-labelledby="tab-export" class="card">
             <h2>{{ t('tabExport') }}</h2>
@@ -198,7 +210,7 @@ async function remove() {
             <ConvertToFicha v-if="convertible" :project-id="id" :exists="hasFicha"
               @converted="filesStore.load(id); refreshWorkspace()" />
             <h3>{{ t('classMaterials') }}</h3>
-            <MaterialsPanel :project-id="id" :refresh-key="workspaceKey" embedded />
+            <MaterialsPanel :project-id="id" :refresh-key="contentKey" embedded />
           </div>
           <div v-show="tab === 'tools'" id="pane-tools" role="tabpanel" aria-labelledby="tab-tools" class="card">
             <div class="tool-nav" role="group" :aria-label="t('moreTools')">
@@ -208,7 +220,7 @@ async function remove() {
             <SourcesPanel v-if="tool === 'sources'" :project-id="id" embedded @changed="sourcesVersion += 1" />
             <AssetsPanel v-else-if="tool === 'images'" :project-id="id" embedded />
             <AudioPanel v-else-if="tool === 'audio'" :project-id="id" @changed="viewer?.show()" />
-            <DuaPanel v-else-if="tool === 'dua'" :project-id="id" :refresh-key="workspaceKey" :auto-apply="mode === 'teacher'" :can-generate="canGenerate" embedded @changed="generated" />
+            <DuaPanel v-else-if="tool === 'dua'" :project-id="id" :refresh-key="contentKey" :auto-apply="mode === 'teacher'" :can-generate="canGenerate" embedded @changed="generated" />
             <HistoryPanel v-else-if="tool === 'history'" :project-id="id" embedded @restored="refreshWorkspace" />
             <CapabilitiesPanel v-else-if="tool === 'capabilities'" :project-id="id" embedded />
             <div v-else-if="tool === 'prompt'" class="prompt-bridge">
@@ -227,7 +239,7 @@ async function remove() {
           </div>
         </div>
         <div v-show="wide || tab === 'preview'" id="pane-preview" :role="wide ? undefined : 'tabpanel'" class="viewer-column">
-          <ProjectViewer ref="viewer" :project-id="id" :refresh-key="workspaceKey" />
+          <ProjectViewer ref="viewer" :project-id="id" :refresh-key="contentKey" />
         </div>
       </div>
     </template>

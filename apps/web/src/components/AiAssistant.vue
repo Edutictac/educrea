@@ -14,7 +14,7 @@ import { AiError, budgetStatus, changeProposal, estimatePaid, includedStatus, pr
   listContextFiles, listProposals, streamProposal,
   type AgentStep, type BudgetStatus, type IncludedStatus, type PaidEstimate, type ProviderStatuses, type ProviderName, type QuotaStatus, type Proposal } from '../services/ai'
 
-const props = defineProps<{ projectId: string; canGenerate: () => boolean; canApply: () => boolean; automatic?: boolean; sourcesVersion?: number; initialInstruction?: string }>()
+const props = defineProps<{ projectId: string; canGenerate: () => boolean; automatic?: boolean; sourcesVersion?: number; initialInstruction?: string }>()
 const emit = defineEmits<{ projectChanged: [] }>()
 const auth = useAuthStore()
 const statuses = ref<ProviderStatuses | null>(null)
@@ -195,7 +195,6 @@ function changeMode() { if (mode.value === 'included') { model.value = 'included
 async function change(action: 'apply' | 'reject' | 'restore') {
   const proposal = selected.value
   if (!proposal) return
-  if (action === 'apply' && !props.canApply()) return
   error.value = ''; message.value = ''; busy.value = true
   try {
     const updated = await changeProposal(props.projectId, proposal.id, action, auth.csrf)

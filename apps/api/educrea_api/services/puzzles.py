@@ -1,8 +1,9 @@
-"""Word search grid for paper, ported from the interactive engine (data/templates/pasatiempos.js, searchGrid).
+"""Word search and crossword for paper, ported from the interactive engine (data/templates/pasatiempos.js).
 
 Deterministic: the same words and seed give the same grid, so converting an activity twice prints the same sheet.
 Paper uses only forward directions (right, down and the two diagonals going right): reversed words are a
 screen game; on paper they mostly frustrate younger pupils.
+The crossword is the one on screen, unless it would be wider than the sheet: then it may be turned on its side.
 """
 
 import random
@@ -64,3 +65,104 @@ def word_search(words: list[str], seed: str) -> tuple[list[list[str]], list[dict
 def cells(placement: dict) -> set[tuple[int, int]]:
     return {(placement["row"] + placement["dr"] * i, placement["col"] + placement["dc"] * i)
             for i in range(len(placement["word"]))}
+
+
+PAPER_COLUMNS = 19  # squares of 8.5 mm that fit across an A4 worksheet
+
+
+def _crossword_attempt(words: list[str], first: int) -> dict:
+    """One layout, starting with words[first]. Same steps and tie-breaks as crosswordAttempt in the engine."""
+    squares: dict[tuple[int, int], tuple[str, int]] = {}  # position: (letter, axes: 1 across, 2 down)
+    placed: list[dict] = []
+    pending = sorted(range(len(words)), key=lambda i: (-len(words[i]), i))
+
+    def bounds(extra: list[dict]) -> tuple[int, int, int, int]:
+        everything = placed + extra
+        return (min(p["row"] for p in everything), min(p["col"] for p in everything),
+                max(p["row"] + p["dr"] * (len(p["word"]) - 1) for p in everything),
+                max(p["col"] + p["dc"] * (len(p["word"]) - 1) for p in everything))
+
+    def place(index: int, row: int, col: int, dr: int, dc: int) -> dict:
+        return {"word": words[index], "index": index, "row": row, "col": col, "dr": dr, "dc": dc}
+
+    def put(p: dict) -> None:
+        for i, letter in enumerate(p["word"]):
+            where = p["row"] + p["dr"] * i, p["col"] + p["dc"] * i
+            squares[where] = letter, squares.get(where, ("", 0))[1] | (2 if p["dr"] else 1)
+        placed.append(p)
+
+    def fits(p: dict) -> bool:
+        row, col, dr, dc, size = p["row"], p["col"], p["dr"], p["dc"], len(p["word"])
+        if (row - dr, col - dc) in squares or (row + dr * size, col + dc * size) in squares:
+            return False
+        crosses = 0
+        for i, letter in enumerate(p["word"]):
+            r, c = row + dr * i, col + dc * i
+            if (r, c) in squares:
+                there, axes = squares[r, c]
+                if there != letter or axes & (2 if dr else 1):
+                    return False
+                crosses += 1
+            elif (r + dc, c + dr) in squares or (r - dc, c - dr) in squares:
+                return False
+        return crosses > 0
+
+    def best(index: int) -> dict | None:
+        found, area = None, float("inf")
+        for (row, col), (there, _) in squares.items():
+            for i, letter in enumerate(words[index]):
+                if letter != there:
+                    continue
+                for dr, dc in ((0, 1), (1, 0)):
+                    p = place(index, row - dr * i, col - dc * i, dr, dc)
+                    if fits(p):
+                        top, left, bottom, right = bounds([p])
+                        cost = (bottom - top + 1) * (right - left + 1)
+                        if cost < area:
+                            found, area = p, cost
+        return found
+
+    put(place(pending.pop(first), 0, 0, 0, 1))
+    while pending:
+        candidate = next((p for p in map(best, pending) if p), None)
+        if candidate:
+            put(candidate)
+            pending.remove(candidate["index"])
+        else:  # never drop a word that cannot cross: it goes in a separate group below
+            put(place(pending.pop(0), bounds([])[2] + 2, 0, 0, 1))
+
+    top, left, bottom, right = bounds([])
+    parents = list(range(len(words)))
+    owners: dict[tuple[int, int], int] = {}
+
+    def root(i: int) -> int:
+        while parents[i] != i:
+            i = parents[i]
+        return i
+
+    for p in placed:
+        p["row"], p["col"] = p["row"] - top, p["col"] - left
+        for where in cells(p):
+            if where in owners:
+                parents[root(p["index"])] = root(owners[where])
+            owners[where] = p["index"]
+    return {"placements": placed, "rows": bottom - top + 1, "cols": right - left + 1,
+            "groups": len({root(i) for i in range(len(words))})}
+
+
+def _turned(board: dict) -> dict:
+    return {**board, "rows": board["cols"], "cols": board["rows"], "placements": [
+        {**p, "row": p["col"], "col": p["row"], "dr": p["dc"], "dc": p["dr"]} for p in board["placements"]]}
+
+
+def crossword(words: list[str]) -> dict:
+    """{placements: [{word, index, row, col, dr, dc, number}], rows, cols, groups}, words in the given order as index."""
+    letters = [puzzle_word(word) for word in words]
+    boards = [_crossword_attempt(letters, first) for first in range(len(letters))]
+    boards += [_turned(board) for board in boards]
+    board = min(boards, key=lambda b: (b["groups"], max(0, b["cols"] - PAPER_COLUMNS), b["rows"] * b["cols"]))
+    board["placements"].sort(key=lambda p: (p["row"], p["col"], p["index"]))
+    numbers: dict[tuple[int, int], int] = {}
+    for p in board["placements"]:
+        p["number"] = numbers.setdefault((p["row"], p["col"]), len(numbers) + 1)
+    return board

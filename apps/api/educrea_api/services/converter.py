@@ -89,9 +89,48 @@ local function enlarge(alone, beside)
   end
 end
 Para, Plain = enlarge('3.5em', '2.5em'), enlarge('3em', '2em')
+-- A crossword needs its squares drawn, and Word tables made by pandoc have no borders.
+local function crossword(el)
+  local rows, blocked = {}, false
+  for _, body in ipairs(el.bodies) do
+    for _, row in ipairs(body.body) do
+      local squares = {}
+      for _, cell in ipairs(row.cells) do
+        local text = pandoc.utils.stringify(cell.contents)
+        if text == '■' then blocked = true elseif not (text:match('^%d*$') or utf8.len(text) == 1) then return nil end
+        table.insert(squares, text)
+      end
+      table.insert(rows, squares)
+    end
+  end
+  if not blocked then return nil end
+  local size = math.floor(math.min(480, 9000 / #rows[1]))
+  local out = {'<w:tbl><w:tblPr><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>',
+    string.rep(string.format('<w:gridCol w:w="%d"/>', size), #rows[1]), '</w:tblGrid>'}
+  for _, squares in ipairs(rows) do
+    table.insert(out, string.format('<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="%d" w:hRule="exact"/></w:trPr>', size))
+    for _, text in ipairs(squares) do
+      local borders, number = '', text:match('^%d+$')
+      if text ~= '■' then
+        for _, side in ipairs({'top', 'left', 'bottom', 'right'}) do
+          borders = borders .. '<w:' .. side .. ' w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        end
+      end
+      table.insert(out, string.format('<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:tcBorders>%s</w:tcBorders><w:tcMar>' ..
+        '<w:left w:w="30" w:type="dxa"/><w:right w:w="30" w:type="dxa"/></w:tcMar></w:tcPr><w:p><w:pPr><w:keepNext/>' ..
+        '<w:spacing w:before="0" w:after="0"/><w:jc w:val="%s"/></w:pPr><w:r><w:rPr><w:sz w:val="%d"/></w:rPr><w:t>%s</w:t></w:r></w:p></w:tc>',
+        size, borders, number and 'left' or 'center', number and 12 or 22, text == '■' and '' or text))
+    end
+    table.insert(out, '</w:tr>')
+  end
+  table.insert(out, '</w:tbl><w:p/>')
+  return pandoc.RawBlock('openxml', table.concat(out))
+end
 -- Without widths a table is as wide as its longest cells and runs off the page: share the line among the columns.
 local card = enlarge('3.5em', '3em')
 function Table(el)
+  local squares = FORMAT == 'docx' and crossword(el)
+  if squares then return squares end
   if FORMAT == 'latex' then el = el:walk({Plain = card, Para = card}) end
   local LINE = 74 -- characters that fit in a line of the page, more or less
   local longest, fixed, extra = {}, {}, {}

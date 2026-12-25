@@ -37,12 +37,6 @@ def test_word_search_becomes_a_printable_worksheet():
     assert "Pista 3" in student
 
 
-def test_crosswords_stay_unsupported():
-    import pytest
-    with pytest.raises(to_ficha.Unsupported):
-        to_ficha.ficha_from_data("crucigrama", templates.initial_files("crucigrama", {"title": "x"})[templates.DATA_PATH])
-
-
 def level_sheet(brief: dict, per_level: tuple[int, int, int] = (2, 2, 2)) -> str:
     parts = ["# Plantes", "", "## Objectiu", "", "Parts.", "", "## Recorda", "", "- Arrel.", ""]
     for heading, count in zip(templates.level_headings(brief), per_level):

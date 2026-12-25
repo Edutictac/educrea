@@ -104,6 +104,9 @@ table.columns{table-layout:fixed;break-inside:auto}table.columns tr{break-inside
 .division .dividend{padding-right:1.5mm}.division .divisor{border-left:1.6px solid var(--ink);border-bottom:1.6px solid var(--ink);padding:0 5mm 1mm 1.5mm}
 .division .result{grid-column:2;border-left:0}
 .equals{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+table.crossword{width:auto;table-layout:fixed;margin:2mm auto 4mm}table.crossword td{width:var(--square);height:var(--square);min-width:var(--square);padding:0;text-align:center;vertical-align:middle;font:600 12pt/1 "DejaVu Sans Mono",monospace;border:1.2px solid var(--ink)}
+table.crossword td.off{border:0}table.crossword td.start{vertical-align:top;text-align:left;font-size:7pt;padding:.5mm 0 0 .6mm}
+.block li:has(table.crossword){break-inside:auto;-webkit-box-decoration-break:clone;box-decoration-break:clone}.block li:has(table.crossword) ul{list-style:none;padding-left:0}.block li:has(table.crossword) li{break-inside:avoid-page}.block li:has(table.crossword)>p{break-after:avoid-page}
 .sheet.answer-key{break-before:page}.sheet.answer-key .sheet-head h1{font-size:17pt}
 .teacher-note{font-size:9pt;font-weight:700;color:#7a5a00;background:var(--warm);border:1px solid var(--warm-line);border-radius:2mm;padding:1mm 3mm;white-space:nowrap}
 .answer-key ol{margin:0 0 3mm;padding-left:7mm}.answer-key li{margin:0 0 2mm}
@@ -308,9 +311,27 @@ def _in_columns(match: re.Match) -> str:
     return f'<table class="columns">{head.replace("<thead>", "<thead hidden>")}</thead>{LETTER_CELL.sub(cell, body)}</table>'
 
 
+BLOCKED = "■"  # see to_ficha.py
+PAPER_WIDTH = 160  # mm left for a grid inside an activity
+
+
+def _crossword(table: str) -> str:
+    def square(found: re.Match) -> str:
+        text = found.group(1)
+        if text == BLOCKED:
+            return f'<td class="off"><span hidden>{BLOCKED}</span></td>'
+        return f'<td class="start">{text}</td>' if text.isdigit() else f"<td>{text}</td>"
+
+    columns = len(LETTER_CELL.findall(table.partition("</tr>")[0])) or 1
+    return (f'<table class="crossword" style="--square:{min(8.5, PAPER_WIDTH / columns):.2f}mm">'
+            f"{LETTER_CELL.sub(square, table)}</table>")
+
+
 def _letter_grid(match: re.Match) -> str:
-    """A table of single letters (word search) prints as a square grid."""
+    """A table of single letters (word search) prints as a square grid, and one with blocked squares as a crossword."""
     cells = LETTER_CELL.findall(match.group(1))
+    if BLOCKED in cells and all(cell in ("", BLOCKED) or cell.isdigit() or len(cell) == 1 for cell in cells):
+        return _crossword(match.group(1))
     if len(cells) >= 36 and all(len(cell.strip()) == 1 for cell in cells):
         return f'<table class="letters">{match.group(1)}</table>'
     return match.group(0)

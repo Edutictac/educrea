@@ -11,7 +11,7 @@ import re
 from . import templates
 
 SUPPORTED = ("cuestionario", "escucha", "verdadero_falso", "huecos", "bateria", "emparejar", "ordenar",
-             "clasificar", "tarjetas", "lectura", "sopa_letras")
+             "clasificar", "tarjetas", "lectura", "sopa_letras", "crucigrama")
 
 TEXT = {
     "es": {"goal": "Objetivo", "remember": "Recuerda", "activities": "Actividades",
@@ -28,7 +28,9 @@ TEXT = {
            "true": "V", "false": "F", "open": "Respuesta orientativa: ",
            "search": "Busca estas palabras en la sopa de letras. Están en horizontal, en vertical o en diagonal, siempre "
                      "de izquierda a derecha o de arriba abajo, y sin tildes.", "clues": "Escribe la palabra que corresponde a cada pista.",
-           "found": "Solución de la sopa de letras:", "row": "fila", "col": "columna"},
+           "found": "Solución de la sopa de letras:", "row": "fila", "col": "columna",
+           "cross": "Lee las pistas y completa el crucigrama.", "across": "Horizontales", "down": "Verticales",
+           "solved": "Solución del crucigrama:"},
     "va": {"goal": "Objectiu", "remember": "Recorda", "activities": "Activitats",
            "self": "Per a acabar: autoavaluació", "key": "Solucionari",
            "practise": "Repassar «{title}» en paper.", "read": "Llig amb atenció cada enunciat abans de respondre.",
@@ -43,7 +45,9 @@ TEXT = {
            "true": "V", "false": "F", "open": "Resposta orientativa: ",
            "search": "Busca aquestes paraules en la sopa de lletres. Estan en horitzontal, en vertical o en diagonal, "
                      "sempre d'esquerra a dreta o de dalt a baix, i sense accents.", "clues": "Escriu la paraula que correspon a cada pista.",
-           "found": "Solució de la sopa de lletres:", "row": "fila", "col": "columna"},
+           "found": "Solució de la sopa de lletres:", "row": "fila", "col": "columna",
+           "cross": "Llig les pistes i completa els mots encreuats.", "across": "Horitzontals", "down": "Verticals",
+           "solved": "Solució dels mots encreuats:"},
     "en": {"goal": "Objective", "remember": "Remember", "activities": "Activities",
            "self": "To finish: self-assessment", "key": "Answer key",
            "practise": "Review «{title}» on paper.", "read": "Read each question carefully before answering.",
@@ -58,9 +62,19 @@ TEXT = {
            "true": "T", "false": "F", "open": "Sample answer: ",
            "search": "Find these words in the word search. They run across, down or diagonally, always left to right "
                      "or top to bottom, without accents.", "clues": "Write the word that matches each clue.",
-           "found": "Word search solution:", "row": "row", "col": "column"},
+           "found": "Word search solution:", "row": "row", "col": "column",
+           "cross": "Read the clues and complete the crossword.", "across": "Across", "down": "Down",
+           "solved": "Crossword solution:"},
 }
 TEXT["ca"] = templates.catalanise(TEXT["va"])
+
+
+# Square of a crossword that is not part of any word. The layout and the DOCX filter leave it blank.
+BLOCKED = "■"
+
+
+def _grid_table(rows: list[list[str]]) -> list[str]:
+    return ["   |" + " |" * len(rows[0]), "   |" + "---|" * len(rows[0])] + ["   | " + " | ".join(row) + " |" for row in rows]
 
 
 class Unsupported(ValueError):
@@ -160,12 +174,8 @@ class _Sheet:
         grid, placements = puzzles.word_search(words, seed)
         arrows = {(0, 1): "→", (1, 0): "↓", (1, 1): "↘", (-1, 1): "↗"}
 
-        def table(rows: list[list[str]]) -> list[str]:
-            return ["   |" + " |" * len(rows[0]), "   |" + "---|" * len(rows[0])] + [
-                "   | " + " | ".join(row) + " |" for row in rows]
-
         listed = sorted(_clean(word).upper() for word in words)
-        self.exercise(t["search"], [f"   *{' – '.join(listed)}*", ""] + table(grid), "; ".join(
+        self.exercise(t["search"], [f"   *{' – '.join(listed)}*", ""] + _grid_table(grid), "; ".join(
             f"{_clean(word).upper()} ({t['row']} {p['row'] + 1}, {t['col']} {p['col'] + 1} {arrows[(p['dr'], p['dc'])]})"
             for word, p in zip(words, placements)))
         clues = [entries[i] for i in random.Random(seed + "clues").sample(range(len(entries)), len(entries))]
@@ -173,7 +183,33 @@ class _Sheet:
                       "; ".join(f"{_clean(entry['clue'])} → {_clean(entry['word']).upper()}" for entry in clues))
         used = set().union(*(puzzles.cells(p) for p in placements))
         solved = [[letter if (r, c) in used else "·" for c, letter in enumerate(row)] for r, row in enumerate(grid)]
-        self.key_extra += ["", f"**{t['found']}**", ""] + [line[3:] for line in table(solved)]
+        self.key_extra += ["", f"**{t['found']}**", ""] + [line[3:] for line in _grid_table(solved)]
+
+    def crossword(self, entries: list[dict], language: str) -> None:
+        from . import puzzles
+        t, words = self.t, [entry["word"] for entry in entries]
+        hints = templates.PUZZLE_LABELS[language]
+        board = puzzles.crossword(words)
+        blank = [[BLOCKED] * board["cols"] for _ in range(board["rows"])]
+        solved = [list(row) for row in blank]
+        for p in board["placements"]:
+            for i, letter in enumerate(p["word"]):
+                row, col = p["row"] + p["dr"] * i, p["col"] + p["dc"] * i
+                solved[row][col] = letter
+                if blank[row][col] == BLOCKED:
+                    blank[row][col] = ""
+        for p in board["placements"]:
+            blank[p["row"]][p["col"]] = str(p["number"])
+        body, answer = [f"   *{hints['puzzleHint']}*", ""] + _grid_table(blank) + [""], []
+        if board["groups"] > 1:
+            body += [f"   *{hints['separateGroups']}*", ""]
+        for heading, down in ((t["across"], 0), (t["down"], 1)):
+            group = [p for p in board["placements"] if p["dr"] == down]
+            if group:
+                body += [f"   **{heading}**", ""] + [f"   - **{p['number']}** {_clean(entries[p['index']]['clue'])}" for p in group] + [""]
+                answer.append(f"{heading}: " + "; ".join(f"{p['number']} {_clean(words[p['index']]).upper()}" for p in group))
+        self.exercise(t["cross"], body, ". ".join(answer))
+        self.key_extra += ["", f"**{t['solved']}**", ""] + [line[3:] for line in _grid_table(solved)]
 
     def reading(self, sections: list[dict]) -> None:
         for section in sections:
@@ -226,6 +262,8 @@ def ficha_from_data(template_id: str, content: str) -> str:
         sheet.cards(data["cards"])
     elif template_id == "sopa_letras":
         sheet.word_search(data["words"], seed)
+    elif template_id == "crucigrama":
+        sheet.crossword(data["words"], language)
     else:
         preface = [f"*{sheet.t['text']}*", ""]
         sheet.reading(data["sections"])

@@ -153,6 +153,16 @@ casillas legibles con desplazamiento en pantallas pequeñas y estilos de impresi
 se realiza desde el HTML abierto en el navegador; no se genera un PDF de la actividad interactiva.
 No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con profesorado/Aules real.
 
+## Crucigrama en papel (2026-12-25)
+
+«Convertir en ficha» admite también el crucigrama. `services/puzzles.py` calcula la misma cuadrícula que `pasatiempos.js` (una
+prueba compara los dos); solo cambia si la de pantalla no cabe a lo ancho del A4 con casillas de 8,5 mm: entonces elige otra o la
+gira. La ficha lleva la cuadrícula numerada vacía y las pistas (horizontales y verticales); el solucionario, las respuestas y la
+cuadrícula resuelta. Si alguna palabra no se cruza con las demás, se avisa en la propia ficha.
+
+En `ficha.md` la cuadrícula es una tabla normal: `■` marca las casillas que no se usan. La maqueta (PDF, HTML y vista previa) y el
+filtro de DOCX dibujan solo las casillas con letra. En DOCX los números de las casillas son pequeños, pero editables.
+
 ## Operaciones en columna, llevadas y resto (2026-12-25)
 
 La ficha de cálculo admite tres opciones más en el encargo, todas opcionales. Sin ellas, la misma semilla da exactamente la

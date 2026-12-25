@@ -11,8 +11,8 @@ describe('convertToFicha', () => {
     expect(request).toHaveBeenCalledWith('/api/projects/p/convert/ficha', { method: 'POST', headers: { 'X-CSRF-Token': 'token' } })
   })
 
-  it('offers word searches but not crosswords, whose grid only the activity engine builds', () => {
-    expect(CONVERTIBLE_TO_FICHA).toContain('sopa_letras')
-    expect(CONVERTIBLE_TO_FICHA).not.toContain('crucigrama')
+  it('offers both word puzzles but no documents', () => {
+    expect(CONVERTIBLE_TO_FICHA).toEqual(expect.arrayContaining(['sopa_letras', 'crucigrama']))
+    expect(CONVERTIBLE_TO_FICHA).not.toContain('ficha')
   })
 })

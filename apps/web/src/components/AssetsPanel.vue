@@ -179,7 +179,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
               <strong>{{ item.title }}</strong>
               <p class="hint">{{ item.keywords.join(' · ') }}</p>
               <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ providerName(item) }}</a></p>
-              <button type="button" :disabled="bankBusy || isImported(item)" @click="addFromBank(item)">{{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
+              <button type="button" :disabled="bankBusy" :aria-disabled="isImported(item)" @click="isImported(item) || addFromBank(item)">{{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
             </div>
           </li>
         </ul>

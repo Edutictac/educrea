@@ -140,7 +140,7 @@ onMounted(loadAssets)
           <strong>{{ item.title }}</strong>
           <p class="hint">{{ item.keywords.join(' · ') }}</p>
           <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ bankName(item.provider) }}</a></p>
-          <button type="button" class="secondary" :disabled="importing !== null || disabled || isImported(item)" @click="add(item)">
+          <button type="button" class="secondary" :disabled="importing !== null || disabled" :aria-disabled="isImported(item)" @click="isImported(item) || add(item)">
             {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
         </div>
       </li>
@@ -165,7 +165,7 @@ onMounted(loadAssets)
           <div>
             <strong>{{ item.title }}</strong>
             <p class="hint">{{ item.license }}</p>
-            <button type="button" class="secondary" :disabled="importing !== null || disabled || isImported(item)" @click="add(item)">
+            <button type="button" class="secondary" :disabled="importing !== null || disabled" :aria-disabled="isImported(item)" @click="isImported(item) || add(item)">
               {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
           </div>
         </li>

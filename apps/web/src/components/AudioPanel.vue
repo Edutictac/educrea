@@ -14,6 +14,7 @@ const description = ref(''), transcript = ref(''), credit = ref('')
 const rights = ref(false), busy = ref(false), error = ref(''), success = ref('')
 async function load() { audios.value = await listAudios(props.projectId) }
 onMounted(() => void load().catch(cause => { error.value = String(cause) }))
+const FORM = '.audio-panel input[type=checkbox]'  // next to the upload button, which is disabled once the form is empty
 async function upload() {
   const restoreFocus = keepFocus()
   if (!file.value) return
@@ -26,7 +27,7 @@ async function upload() {
     description.value = ''; transcript.value = ''; credit.value = ''; rights.value = false
     await load(); emit('changed'); success.value = t('audioSaved')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false; await restoreFocus() }
+  finally { busy.value = false; await restoreFocus(FORM) }
 }
 async function save(audio: ProjectAudio) {
   const restoreFocus = keepFocus()
@@ -41,12 +42,12 @@ async function remove(audio: ProjectAudio) {
   busy.value = true; error.value = ''; success.value = ''
   try { await deleteAudio(props.projectId, audio.id, auth.csrf); await load(); emit('changed') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false; await restoreFocus('#pane-tools h2 + .hint + form input', '#tab-tools') }
+  finally { busy.value = false; await restoreFocus(FORM) }
 }
 </script>
 
 <template>
-  <section class="card">
+  <section class="card audio-panel">
     <h2>{{ t('projectAudio') }}</h2><p class="hint">{{ t('audioIntro') }}</p>
     <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ success }}</p>
     <form class="form-grid" @submit.prevent="upload">

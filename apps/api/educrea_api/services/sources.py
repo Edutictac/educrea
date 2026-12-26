@@ -74,7 +74,8 @@ SLOT_SECONDS = 10
 def _limited(command: list[str]) -> list[str]:
     if command[0] == "pandoc":
         return ["prlimit", f"--fsize={MAX_TOOL_FILE}", "pandoc", *PANDOC_HEAP, *command[1:]]
-    return ["prlimit", f"--fsize={MAX_TOOL_FILE}", f"--as={MAX_TOOL_MEMORY}", *command]
+    # One thread: with a busy processor Tesseract's threads wait for each other and a page takes minutes, not seconds.
+    return ["env", "OMP_THREAD_LIMIT=1", "prlimit", f"--fsize={MAX_TOOL_FILE}", f"--as={MAX_TOOL_MEMORY}", *command]
 
 
 def _run(workdir: Path, command: list[str], timeout: int) -> None:

@@ -24,6 +24,7 @@ a { color: var(--c-brand-600); text-underline-offset: 2px; }
 .icon { display: inline-flex; flex: none; }
 .icon svg { display: block; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+a.sr-only:focus { z-index: 40; top: .5rem; left: .5rem; width: auto; height: auto; clip: auto; padding: .6rem 1rem; background: var(--c-surface); border-radius: var(--radius-sm); }
 
 /* Controls */
 button, input, textarea, select { font: inherit; color: inherit; }

@@ -55,7 +55,11 @@ const tabs = computed(() => [
 // On a phone the tabs do not all fit: keep the open one in sight.
 watch([tab, loaded], async ([next]) => {
   await nextTick()
-  document.getElementById(`tab-${next}`)?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  const open = document.getElementById(`tab-${next}`), list = open?.parentElement
+  if (!open || !list) return
+  // Not scrollIntoView: the browser would start the Tab order there, after the skip link and the menu.
+  const box = open.getBoundingClientRect(), frame = list.getBoundingClientRect()
+  list.scrollLeft += box.left + box.width / 2 - (frame.left + frame.width / 2)
 }, { immediate: true })
 async function openTab(next: TabId) {
   if (next !== tab.value) await router.push({ path: '/projects', query: QUERIES[next] })

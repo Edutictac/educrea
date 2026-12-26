@@ -136,7 +136,8 @@ onMounted(() => void refresh())
         <AppIcon name="refresh-cw" :size="18" /><span class="sr-only">{{ t('viewerRefresh') }}</span></button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
-    <div class="viewer-stage" :class="{ 'diff-stage': diffMode }">
+    <div class="viewer-stage" :class="{ 'diff-stage': diffMode }" :tabindex="diffMode ? 0 : undefined"
+      :role="diffMode ? 'group' : undefined" :aria-label="diffMode ? t('viewerDiff') : undefined">
       <DiffView v-if="diffMode" :path="selected" :before="diffBefore" :after="diffAfter" :from-version="diffFrom"
         :to-version="diffTo" :new-file="diffNew" :loading="diffLoading" :error="diffError" />
       <div v-else-if="pending && !showSample" class="empty-state"><AppIcon name="sparkles" :size="48" /><p><strong>{{ t('viewerPending') }}</strong></p>

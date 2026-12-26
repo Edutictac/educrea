@@ -50,14 +50,14 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
         </select></label>
         <template v-if="selected">
           <p class="hint">{{ selected.description }} · {{ selected.source === 'builtin' ? t('capabilityBuiltin') : selected.source }}</p>
-          <details><summary>{{ t('capabilitySchema') }}</summary><pre>{{ JSON.stringify(selected.input_schema, null, 2) }}</pre></details>
+          <details><summary>{{ t('capabilitySchema') }}</summary><pre tabindex="0" role="group" :aria-label="t('capabilitySchema')">{{ JSON.stringify(selected.input_schema, null, 2) }}</pre></details>
           <label>{{ t('capabilityArgs') }}<textarea v-model="argsText" rows="3" spellcheck="false" /></label>
           <label v-if="selected.mutates" class="check"><input v-model="approved" type="checkbox" />{{ t('capabilityApprove') }}</label>
         </template>
         <div class="actions"><button type="submit" :disabled="busy || !selected || (selected.mutates && !approved)">{{ t('capabilityRun') }}</button></div>
       </form>
       <p v-if="error" role="alert">{{ error }}</p>
-      <template v-if="output"><p class="hint">{{ t('capabilityUntrusted') }}</p><pre class="stream-output">{{ output }}</pre></template>
+      <template v-if="output"><p class="hint">{{ t('capabilityUntrusted') }}</p><pre class="stream-output" tabindex="0" role="group" :aria-label="name">{{ output }}</pre></template>
       <details v-if="audit.length"><summary>{{ t('capabilityAudit') }} ({{ audit.length }})</summary>
         <table><thead><tr><th>{{ t('capability') }}</th><th>{{ t('capabilityStatus') }}</th><th>ms</th><th>{{ t('capabilityWhen') }}</th></tr></thead>
           <tbody><tr v-for="(row, index) in audit" :key="index"><td>{{ row.capability }}</td>

@@ -84,8 +84,8 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
       <ul class="history-list"><li v-for="source in sources" :key="source.id"><strong>{{ source.title }}</strong> ·
         {{ source.kind.toUpperCase() }}{{ source.pages ? ` · ${source.pages} ${t('pages')}` : '' }} · {{ source.chunk_count }} {{ t('fragments') }}
         <a v-if="source.url" :href="source.url" target="_blank" rel="noopener noreferrer" class="hint">{{ t('sourceFromUrl') }}</a>
-        <button v-if="source.url" type="button" class="secondary" :disabled="busy" @click="refresh(source)">{{ t('refreshSource') }}</button>
-        <button type="button" class="danger" @click="remove(source)">{{ t('delete') }}</button></li></ul>
+        <button v-if="source.url" type="button" class="secondary" :disabled="busy" @click="refresh(source)">{{ t('refreshSource') }}<span class="sr-only">: {{ source.title }}</span></button>
+        <button type="button" class="danger" @click="remove(source)">{{ t('delete') }}<span class="sr-only">: {{ source.title }}</span></button></li></ul>
       <p v-if="!sources.length">{{ t('noSources') }}</p>
       <label class="check"><input v-model="rights" type="checkbox" />{{ t('sourceRights') }}</label>
       <label>{{ t('sourceTitle') }}<input v-model="title" maxlength="200" :placeholder="t('sourceTitlePlaceholder')" /></label>
@@ -100,7 +100,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
         <label>{{ t('probeQuery') }}<input v-model="probe" minlength="2" maxlength="300" required /></label>
         <button type="submit" class="secondary">{{ t('probe') }}</button></form>
       <details v-for="passage in passages" :key="passage.label"><summary>{{ passage.label }}{{ passage.page ? ` · ${t('page')} ${passage.page}` : '' }} · {{ passage.heading }}</summary>
-        <pre class="history-view">{{ passage.text }}</pre></details>
+        <pre class="history-view" tabindex="0" role="group" :aria-label="passage.label">{{ passage.text }}</pre></details>
       <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
     </div>
   </section>

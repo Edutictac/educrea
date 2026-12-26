@@ -89,10 +89,11 @@ def test_repeated_steps_are_right_in_either_place():
       ;['a', 'x', 'b', 'x'].forEach(function (wanted, place) {
         var at = rows().findIndex(function (li, i) { return i >= place && name(li) === wanted });
         for (; at > place; at--) rows()[at].querySelector('button').click() });
-      // Swap both «x»: the pupil sees the same list.
+      document.querySelector('.principal').click(); out.first = out.score;
+      // Swap both «x»: the pupil sees the same list, whichever came first in the shuffle.
       function up(i) { rows()[i].querySelector('button').click() }
-      up(3); up(2); up(3); document.querySelector('.principal').click(); out.first = out.score; out.list = rows().map(name).join('')""")
-    assert out["list"] == "axbx" and out["first"] == "4/4"
+      up(3); up(2); up(3); document.querySelector('.principal').click(); out.list = rows().map(name).join('')""")
+    assert out == {"score": "4/4", "first": "4/4", "list": "axbx"}
 
 
 @browser

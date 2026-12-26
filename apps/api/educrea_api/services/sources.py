@@ -62,9 +62,24 @@ def tokens(text: str) -> list[str]:
 
 # ---------------------------------------------------------------- extraction
 
+# A small file can unpack into gigabytes: memory (bytes) and written files are capped for every tool. Pandoc's runtime
+# reserves far more address space than it uses, so its limit is the one of its own heap.
+MAX_TOOL_MEMORY = 1024**3
+MAX_TOOL_FILE = 64 * 1024 * 1024
+PANDOC_HEAP = ["+RTS", "-M1g", "-RTS"]
+_slots = threading.BoundedSemaphore(2)
+SLOT_SECONDS = 10
+
+
+def _limited(command: list[str]) -> list[str]:
+    if command[0] == "pandoc":
+        return ["prlimit", f"--fsize={MAX_TOOL_FILE}", "pandoc", *PANDOC_HEAP, *command[1:]]
+    return ["prlimit", f"--fsize={MAX_TOOL_FILE}", f"--as={MAX_TOOL_MEMORY}", *command]
+
+
 def _run(workdir: Path, command: list[str], timeout: int) -> None:
     try:
-        done = subprocess.run(_sandbox(workdir, command), capture_output=True, timeout=timeout, check=False)
+        done = subprocess.run(_sandbox(workdir, _limited(command)), capture_output=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         raise HTTPException(504, "La extracción del texto ha tardado demasiado") from exc
     if done.returncode != 0:
@@ -83,6 +98,21 @@ def extract(filename: str, data: bytes) -> list[tuple[int | None, str]]:
     needed = "pdftotext" if ext == ".pdf" else "pandoc"
     if not (shutil.which(needed) and shutil.which("bwrap")):
         raise HTTPException(503, "El conversor de documentos no está disponible en este servidor")
+    if not _slots.acquire(timeout=SLOT_SECONDS):
+        raise HTTPException(429, "Hay demasiadas conversiones en curso. Inténtalo de nuevo en unos segundos")
+    try:
+        text = _converted_text(ext, data)
+    finally:
+        _slots.release()
+    if ext == ".pdf":
+        pages = [(number, page) for number, page in enumerate(text.split("\f"), 1) if page.strip()]
+        if not pages or sum(len(p) for _, p in pages) / max(len(text.split("\f")), 1) < 100:
+            return ocr_pdf(data)
+        return pages
+    return [(None, text)]
+
+
+def _converted_text(ext: str, data: bytes) -> str:
     with tempfile.TemporaryDirectory(prefix="educrea-source-") as tmp:
         workdir = Path(tmp)
         (workdir / f"input{ext}").write_bytes(data)
@@ -94,13 +124,7 @@ def extract(filename: str, data: bytes) -> list[tuple[int | None, str]]:
         output = workdir / "output.txt"
         if not output.is_file() or output.stat().st_size > MAX_TEXT_CHARS * 4:
             raise HTTPException(413, "El documento contiene demasiado texto")
-        text = output.read_text(encoding="utf-8", errors="replace")
-    if ext == ".pdf":
-        pages = [(number, page) for number, page in enumerate(text.split("\f"), 1) if page.strip()]
-        if not pages or sum(len(p) for _, p in pages) / max(len(text.split("\f")), 1) < 100:
-            return ocr_pdf(data)
-        return pages
-    return [(None, text)]
+        return output.read_text(encoding="utf-8", errors="replace")
 
 
 OCR_MAX_PAGES = 40

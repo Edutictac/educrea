@@ -50,23 +50,23 @@ def manifest(identifier: str, title: str, paths: list[str]) -> str:
 """
 
 
-def with_bridge(html: str, scored: bool) -> str:
-    """Loads scorm.js in <head>; activities without a score are marked as completed when opened."""
+def with_bridge(html: str, reports: bool) -> str:
+    """Loads scorm.js in <head>; activities that do not report a result are marked as completed when opened."""
     tag = f'<script src="{BRIDGE}"></script>'
-    if not scored:
+    if not reports:
         tag += "<script>window.addEventListener('load', function () { if (window.EduScorm) window.EduScorm.complete() })</script>"
     if re.search(r"</head\s*>", html, re.I):
         return re.sub(r"</head\s*>", tag + "\n</head>", html, count=1, flags=re.I)
     return tag + "\n" + html
 
 
-def package(slug: str, title: str, files: list[tuple[str, str]], assets: list, scored: bool, audios: list | None = None) -> bytes:
+def package(slug: str, title: str, files: list[tuple[str, str]], assets: list, reports: bool, audios: list | None = None) -> bytes:
     contents = dict(files)
     if ENTRY not in contents:
         raise HTTPException(409, "El paquete SCORM necesita una actividad con index.html")
     if BRIDGE in contents:
         raise HTTPException(409, "El proyecto ya tiene un archivo scorm.js; cámbiale el nombre para exportar")
-    contents[ENTRY] = with_bridge(contents[ENTRY], scored)
+    contents[ENTRY] = with_bridge(contents[ENTRY], reports)
     contents.pop("activity.json", None)  # the teacher's brief is not part of the student activity
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:

@@ -84,6 +84,21 @@ def test_catalan_uses_its_own_labels():
         assert f'<html lang="{tag}">' in page and "Retalla" in page
 
 
+@pytest.mark.parametrize("language", ["es", "va", "ca", "en"])
+def test_printed_reading_omits_interactive_navigation(language):
+    content = sample("lectura", language)
+    sheet = to_ficha.ficha_from_data("lectura", content)
+    assert templates.parse_data(content)["instructions"] not in sheet
+    assert to_ficha.TEXT[language]["text"] in sheet
+
+
 def test_word_search_uses_valencian_demonstrative():
     assert "Busca estes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras"))
     assert "Busca aquestes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras", "ca"))
+
+
+def test_printed_reading_keeps_custom_instructions_without_the_button():
+    data = templates.parse_data(sample("lectura"))
+    data["instructions"] = "Subratlla els verbs. Prem Continuar."
+    sheet = to_ficha.ficha_from_data("lectura", templates.data_js(data))
+    assert "Subratlla els verbs." in sheet and "Prem Continuar" not in sheet

@@ -268,4 +268,10 @@ def ficha_from_data(template_id: str, content: str) -> str:
     else:
         preface = [f"*{sheet.t['text']}*", ""]
         sheet.reading(data["sections"])
-    return sheet.markdown(data["title"], data.get("instructions", ""), preface)
+    intro = data.get("instructions", "")
+    if template_id == "lectura":
+        # Keep the reading task, dropping only the instruction to advance on screen.
+        intro = re.sub(r'\b(?:(?:i|y|and)\s+)?(?:prem|pulsa|press)\s+[«“"]?continu(?:ar|e)\b[»”"]?'
+                       r'(?:\s+(?:per a seguir|para seguir|to go on))?', '', intro, flags=re.I).strip()
+        intro = intro.replace(" .", ".").lstrip(". ")
+    return sheet.markdown(data["title"], intro, preface)

@@ -14,6 +14,7 @@ export function infographicTemplate(title: string, language: Locale = locale.val
 <head>
 ${LUCIDE_NOTICE}
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safe}</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; background: #fff; color: #1a1a1a; }

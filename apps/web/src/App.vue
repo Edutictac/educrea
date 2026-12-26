@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { START_LOCATION, useRoute, useRouter } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import AppFooter from './components/AppFooter.vue'
 import EduTicTacAccount from './components/EduTicTacAccount.vue'
 import { locale, t } from './i18n'
 import { guideText, guideUi } from './i18n/guideUi'
 import { bancExamplesUrl } from './services/bancExamples'
+import { pageName, pageTitle } from './services/pageTitle'
 import { includedStatus } from './services/ai'
 import { startAiChoice, clearAiChoice } from './services/aiChoice'
 import { accountReturnPath, centralTeacherSession, claimAccountConnection, clearAccountConnection, isCentralTeacher, type CentralSession } from './services/account'
@@ -20,6 +21,17 @@ watch(() => [auth.user?.id, auth.user?.included_ai_authorized] as const, ([id, a
 const router = useRouter()
 const route = useRoute()
 const menuOpen = ref(false)
+watchEffect(() => { document.title = pageTitle(route.path) })
+// A new page inside the application: the browser neither moves the focus nor says where we are.
+const moved = ref(false)
+const stopFollowing = router.afterEach(async (to, from, failure) => {
+  if (failure || from === START_LOCATION || to.path === from.path) return
+  moved.value = true
+  await nextTick()
+  const main = document.getElementById('contenido')
+  if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true })
+})
+onBeforeUnmount(stopFollowing)
 function closeOnLink(event: MouseEvent) { if ((event.target as HTMLElement).closest('a')) menuOpen.value = false }
 const error = ref('')
 const accountReady = ref(false)
@@ -102,6 +114,7 @@ async function logout() {
 <template>
   <div class="shell" :class="{ 'home-shell': route.meta.home }">
     <a class="sr-only" href="#contenido">{{ t('skipToContent') }}</a>
+    <p class="sr-only" role="status">{{ moved ? pageName(route.path) : '' }}</p>
     <header class="topbar">
       <RouterLink to="/" class="brand" @click="menuOpen = false">
         <span class="brand-mark"><AppIcon name="sparkles" :size="20" /></span><span>EduCrea</span>

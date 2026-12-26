@@ -18,6 +18,7 @@ import ProjectViewer from '../components/ProjectViewer.vue'
 import { CONVERTIBLE_TO_FICHA, templateStatus } from '../services/templates'
 import { useWorkspaceRefresh } from '../services/workspaceRefresh'
 import { PROMPT_APP_URL } from '../services/promptBridge'
+import { projectTitle } from '../services/pageTitle'
 import AppIcon from '../components/AppIcon.vue'
 import AiPicker from '../components/AiPicker.vue'
 import { t } from '../i18n'
@@ -100,7 +101,7 @@ async function loadDetails() {
   await checked(response)
   const project = await response.json() as { title: string; description: string }
   title.value = project.title; description.value = project.description
-  savedDetails.value = JSON.stringify([title.value, description.value])
+  savedDetails.value = JSON.stringify([title.value, description.value]); projectTitle.value = title.value
 }
 // Saving the brief, the AI or a restored version may have changed the name.
 function refreshDetails() { if (!detailsDirty.value) void loadDetails().catch(() => undefined) }
@@ -112,7 +113,7 @@ onMounted(async () => {
   try { await loadDetails(); loaded.value = true }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 })
-onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); media?.removeEventListener('change', onMedia) })
+onBeforeUnmount(() => { projectTitle.value = ''; window.removeEventListener('beforeunload', beforeUnload); media?.removeEventListener('change', onMedia) })
 onBeforeRouteLeave(() => !hasUnsavedChanges() || confirm(t('discardChanges')))
 
 function switchMode(next: 'teacher' | 'advanced') {
@@ -145,6 +146,7 @@ async function saveProject() {
   try { const updated = await projects.update(id, { title: title.value, description: description.value })
     title.value = updated.title; description.value = updated.description
     savedDetails.value = JSON.stringify([title.value, description.value]); status.value = t('saved')
+    projectTitle.value = title.value
     if (updated.title !== before) {
       if (workspace.value?.renamed) await workspace.value.renamed()
       else if (!workspace.value?.hasUnsavedChanges()) refreshWorkspace()

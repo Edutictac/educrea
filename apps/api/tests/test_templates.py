@@ -623,3 +623,12 @@ def test_a_string_left_open_by_the_model_is_closed():
         assert broken != good and service.validate_data("clasificar", broken)
         assert service.parse_data(service.repair_strings(broken)) == data
     assert service.repair_strings("window.EDUCREA_DATA = {nada};") == "window.EDUCREA_DATA = {nada};"
+
+
+def test_scorm_filename_keeps_letters_with_diacritics(client: TestClient):
+    headers, _ = setup_user(client)
+    project = client.post("/api/projects", headers=headers, json={"title": "Qüestionari"}).json()
+    base = f"/api/projects/{project['id']}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario"})
+    response = client.get(f"{base}/export.scorm.zip")
+    assert 'filename="questionari-scorm.zip"' in response.headers["content-disposition"]

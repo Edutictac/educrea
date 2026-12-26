@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from typing import Literal
 from uuid import UUID
 
@@ -181,7 +182,10 @@ def export_scorm(project_id: UUID, user: User = Depends(current_user), db: Sessi
     title = str(brief.get("title") or project.title) if isinstance(brief, dict) else project.title
     data = scorm.package(project.slug, title, [(row.path, row.content) for row in rows],
                          assets.assets_for(db, project_id), reports, audios.audios_for(db, project_id))
-    return attachment(data, "application/zip", download_name(f"{project.slug}-scorm", ".zip"))
+    # Older slugs split words at accents (Qüestionari → q-estionari). Keep the manifest identifier stable.
+    ascii_title = unicodedata.normalize("NFKD", project.title).encode("ascii", "ignore").decode()
+    name = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")[:60] or project.slug
+    return attachment(data, "application/zip", download_name(name, "-scorm.zip"))
 
 
 def pairs_activity(db: Session, project_id: UUID, user: User, supported: tuple[str, ...], message: str) -> tuple[Project, dict, str]:

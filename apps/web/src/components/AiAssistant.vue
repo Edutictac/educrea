@@ -17,7 +17,7 @@ import { AiError, budgetStatus, changeProposal, estimatePaid, includedStatus, pr
   type AgentStep, type BudgetStatus, type IncludedStatus, type PaidEstimate, type ProviderStatuses, type ProviderName, type QuotaStatus, type Proposal } from '../services/ai'
 
 const props = defineProps<{ projectId: string; canGenerate: () => boolean; automatic?: boolean; sourcesVersion?: number; proposalsVersion?: number; initialInstruction?: string }>()
-const emit = defineEmits<{ projectChanged: [] }>()
+const emit = defineEmits<{ projectChanged: []; decided: [proposalId: string] }>()
 const auth = useAuthStore()
 const statuses = ref<ProviderStatuses | null>(null)
 const quota = ref<QuotaStatus | null>(null)
@@ -235,6 +235,7 @@ async function change(action: 'apply' | 'reject' | 'restore') {
   try {
     const updated = await changeProposal(props.projectId, proposal.id, action, auth.csrf)
     proposals.value = proposals.value.map(item => item.id === updated.id ? updated : item)
+    emit('decided', updated.id)
     message.value = action === 'apply' ? t('proposalApplied')
       : action === 'restore' ? t('proposalRestored') : t('proposalRejected')
     if (action !== 'reject') emit('projectChanged')

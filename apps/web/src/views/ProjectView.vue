@@ -26,7 +26,7 @@ import { useFilesStore } from '../stores/files'
 
 // Layout: on desktop (≥1100 px) the work tabs are on the left and the viewer stays fixed on the right.
 // On smaller screens the viewer becomes the «Vista previa» tab. Tabs use v-show so unsaved edits survive switching.
-type Workspace = { hasUnsavedChanges: () => boolean; renamed?: () => Promise<void> }
+type Workspace = { hasUnsavedChanges: () => boolean; renamed?: () => Promise<void>; proposalDecided?: (id: string) => void }
 type Tab = 'work' | 'assistant' | 'export' | 'tools' | 'preview'
 type Tool = 'sources' | 'images' | 'audio' | 'dua' | 'history' | 'capabilities' | 'prompt' | 'settings'
 const route = useRoute()
@@ -192,7 +192,7 @@ async function remove() {
             <AdvancedWorkspace v-else :key="workspaceKey" ref="workspace" :project-id="id" />
           </div>
           <div v-show="tab === 'assistant'" id="pane-assistant" role="tabpanel" aria-labelledby="tab-assistant">
-            <AiAssistant :project-id="id" :initial-instruction="adapt" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :proposals-version="proposalsVersion" :can-generate="canGenerate" @project-changed="firstVersionReady = false; generated()" />
+            <AiAssistant :project-id="id" :initial-instruction="adapt" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :proposals-version="proposalsVersion" :can-generate="canGenerate" @decided="workspace?.proposalDecided?.($event)" @project-changed="firstVersionReady = false; generated()" />
           </div>
           <div v-show="tab === 'export'" id="pane-export" role="tabpanel" aria-labelledby="tab-export" class="card">
             <h2>{{ t('tabExport') }}</h2>

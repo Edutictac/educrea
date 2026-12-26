@@ -119,7 +119,7 @@ async function renamed() {
   activity.value.title = title
   baseline.value = JSON.stringify({ ...JSON.parse(baseline.value) as Activity, title })
 }
-defineExpose({ hasUnsavedChanges: () => dirty.value, renamed })
+defineExpose({ hasUnsavedChanges: () => dirty.value, renamed, proposalDecided })
 
 onMounted(async () => {
   try {
@@ -214,6 +214,11 @@ function showProposal(proposal: Proposal): boolean {
   generated.value = applied
   emit('proposalsChanged')
   return applied
+}
+// Applied, rejected or undone in the assistant: the notice here must not offer to apply it any more.
+function proposalDecided(id: string) {
+  if (lastProposal.value?.id !== id) return
+  lastProposal.value = null; keptAfterCancel.value = false; missingSections.value = []; problems.value = []; unsupported.value = false
 }
 async function applyAnyway() {
   if (!lastProposal.value) return

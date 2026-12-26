@@ -682,7 +682,7 @@ const CATALAN_REPLACEMENTS: [RegExp, string][] = [
   [/\bmentres\b/g, 'mentre'], [/\bconéixer\b/g, 'conèixer'], [/\btindre\b/g, 'tenir'], [/\bvindre\b/g, 'venir'],
   [/\bservici\b/g, 'servei'], [/\bservicis\b/g, 'serveis'], [/\bxicotet\b/g, 'petit'], [/\bxicoteta\b/g, 'petita'],
   [/\bcreïlles\b/g, 'patates'], [/\bObri\b/g, 'Obre'], [/\bobri\b/g, 'obre'], [/\bDescobrix\b/g, 'Descobreix'],
-  [/\bdescobrix\b/g, 'descobreix'], [/\bcontindre\b/g, 'contenir'], [/\barrere\b/g, 'enrere'],
+  [/\bdescobrix\b/g, 'descobreix'], [/\bservix\b/g, 'serveix'], [/\bcontindre\b/g, 'contenir'], [/\barrere\b/g, 'enrere'],
   [/\bConta\b/g, 'Explica'], [/\bconta\b/g, 'explica'], [/\bcompartisques\b/g, 'comparteixis'],
   [/\bcompartisca\b/g, 'comparteixi'], [/\bcomproves\b/g, 'comprovis'],
   [/\bhaja\b/g, 'hagi'], [/\bHaja\b/g, 'Hagi'], [/\bhagen\b/g, 'hagin'],

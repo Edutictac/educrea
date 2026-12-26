@@ -43,7 +43,7 @@ describe('translation coverage', () => {
     expect(catalanise('Ací, ací i d’ací. Açò i açò.')).toBe('Aquí, aquí i d’aquí. Això i això.')
     expect(catalanise('este este (este)')).toBe('aquest aquest (aquest)')
     expect(catalanise('sesteïar, estes_x i haçaña')).toBe('sesteïar, estes_x i haçaña')
-    for (const text of Object.values(messages.ca)) expect(text).not.toMatch(/(^|[^\p{L}])(ací|açò|anglés)(?!\p{L})/iu)
+    for (const text of Object.values(messages.ca)) expect(text).not.toMatch(/(^|[^\p{L}])(ací|açò|anglés|servix)(?!\p{L})/iu)
   })
   it('translates known API messages without changing unknown provider diagnostics', () => {
     locale.value = 'en'

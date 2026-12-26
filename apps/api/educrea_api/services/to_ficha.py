@@ -213,7 +213,8 @@ class _Sheet:
 
     def reading(self, sections: list[dict]) -> None:
         for section in sections:
-            self.lines += [f"**{_clean(section['heading'])}**", "", _clean(section["text"]), ""]
+            # A heading closes the box of the previous question; bold text would stay inside it.
+            self.lines += [f"### {_clean(section['heading'])}", ""] + _image(section, "") + [_clean(section["text"]), ""]
             if section.get("question"):
                 self.questions([section["question"]])
 

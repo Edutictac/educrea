@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ...models import ProjectFile, Source
 from .. import assets as asset_service
 from .. import sources as source_service
+from ..project_files import MAX_FILES
 from ..projects import project_for_owner
 from . import engine, included
 from . import proofread as proofreader
@@ -50,6 +51,8 @@ class SituationWriter:
         self.fallback = Fallback(db, user_id)
         files = db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id))
         self.snapshot = {row.path: {"content": row.content, "version": row.version} for row in files}
+        if engine.SITUATION_PATH not in self.snapshot and len(self.snapshot) >= MAX_FILES:
+            raise HTTPException(409, "La propuesta supera el límite de archivos")
         self.images = asset_service.for_prompt(asset_service.metadata_for(db, project_id))
         self.source_ids = list(db.scalars(select(Source.id).where(Source.project_id == project_id).order_by(Source.created_at)))
         self.language = self.brief.get("language") if self.brief.get("language") in ("es", "ca", "va", "en") else "es"

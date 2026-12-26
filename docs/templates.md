@@ -262,6 +262,10 @@ la segunda lectura se corta, el borrador queda como propuesta pendiente en el as
 situación de aprendizaje: las secciones ya escritas, que ya han gastado créditos, se guardan como propuesta pendiente.
 Las dos llamadas cuentan como una petición en los límites por persona, pero cada una consume sus créditos.
 
+Antes de redactar por secciones, EduCrea comprueba si hay espacio para crear `situacion.md`. Si el proyecto ya tiene
+30 archivos y falta ese documento, la petición se rechaza sin reservar créditos ni llamar a la IA. Si el documento ya
+existe, se puede actualizar incluso con los 30 archivos.
+
 En una comparación sobre los mismos 20 materiales, los errores señalados por el revisor automático bajaron de 22 a 12. No
 los elimina: el docente debe revisar el material antes de usarlo. No se releen las páginas HTML libres, los cambios por chat
 ni la adaptación DUA.

@@ -292,7 +292,9 @@ def reingest(db: Session, source: Source) -> Source:
     """Re-downloads a URL source and replaces its text, keeping the same id and title."""
     from . import fetch_url  # local import: avoids a cycle at module import time
 
-    final_url, extension, data = fetch_url.fetch(source.url or "")
+    url = source.url or ""
+    db.rollback()  # the connection goes back while the other server answers
+    final_url, extension, data = fetch_url.fetch(url)
     pages = extract(fetch_url.filename(final_url, extension), data)
     total = checked_size(pages)
     chunks = chunk_pages(pages)

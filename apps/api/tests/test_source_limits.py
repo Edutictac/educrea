@@ -118,3 +118,38 @@ def test_refreshing_a_source_has_the_same_limit_as_adding_it(client, monkeypatch
     source = client.post(f"{base}/sources/url", headers=headers, json={"url": "https://example.org/a.txt"}).json()
     assert client.post(f"{base}/sources/{source['id']}/refresh", headers=headers).status_code == 413
     assert client.get(f"{base}/sources").json()[0]["chars"] == source["chars"]
+
+
+def test_no_database_connection_is_held_while_another_server_answers(client, monkeypatch):
+    sessions = []
+
+    def watched():
+        with Session(engine) as session:
+            sessions.append(session)
+            yield session
+    headers, base, _ = project(client)
+    app.dependency_overrides[get_db] = watched
+    asked = []
+
+    def outside(result):
+        def answer(*_args, **_kwargs):
+            asked.append(sessions[-1].in_transaction())
+            return result
+        return answer
+    monkeypatch.setattr(fetch_url, "fetch", outside(("https://example.org/a.txt", ".txt", b"Contenido con texto suficiente.")))
+    monkeypatch.setattr(image_banks, "search", outside({"items": []}))
+    monkeypatch.setattr(image_banks, "image", outside((PNG, "image/png")))
+    monkeypatch.setattr(image_banks, "import_asset", outside((PNG, "a", "Autoría")))
+    monkeypatch.setattr(inspire, "catalogue", outside([]))
+    monkeypatch.setattr(inspire, "base_url", lambda: "https://example.org")
+    monkeypatch.setattr(inspire, "thumbnail", outside((PNG, "image/png")))
+    monkeypatch.setattr(inspire, "version", outside(("Título", "Origen", {"ficha.md": "# Título\n"}, [])))
+    source = client.post(f"{base}/sources/url", headers=headers, json={"url": "https://example.org/a.txt"})
+    responses = [source, client.post(f"{base}/sources/{source.json()['id']}/refresh", headers=headers),
+                 client.get("/api/image-banks/arasaac/search", params={"q": "sol"}),
+                 client.get("/api/image-banks/arasaac/1/thumbnail"), client.get("/api/image-banks/arasaac/1/content"),
+                 client.post(f"{base}/assets/from-bank", headers=headers, json={"provider": "arasaac", "id": 1, "alt": "Sol"}),
+                 client.get("/api/inspire"), client.get("/api/inspire/a/thumbnail"),
+                 client.post("/api/inspire/a/version", headers=headers)]
+    assert [response.status_code for response in responses] == [201, 200, 200, 200, 200, 201, 200, 200, 201]
+    assert len(asked) == len(responses) and not any(asked)

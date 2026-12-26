@@ -69,6 +69,12 @@ def current_user(session: SessionToken = Depends(current_session)) -> User:
     return session.user
 
 
+def user_without_connection(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
+    """For the routes that ask another server: the database connection goes back while they wait for the answer."""
+    db.rollback()
+    return user
+
+
 def require_csrf(request: Request, session: SessionToken = Depends(current_session)) -> User:
     supplied = request.headers.get("X-CSRF-Token", "")
     if not supplied or not hmac.compare_digest(digest(supplied), session.csrf_hash):

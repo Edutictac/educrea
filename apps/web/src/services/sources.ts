@@ -11,6 +11,10 @@ export interface Grounding { mode: 'sources_only' | 'template'; kind?: 'activida
   citations: Citation[]; verified: number; unverified: number; not_covered: string[]; sections_missing?: string[];
   supported: boolean }
 
+// Template checks also travel as grounding: the citation count only makes sense when material was involved.
+export const usesSources = (grounding: Grounding): boolean =>
+  grounding.sources.length + grounding.citations.length + grounding.not_covered.length > 0
+
 export async function listSources(projectId: string): Promise<Source[]> {
   return await (await checked(await fetch(`/api/projects/${projectId}/sources`, { credentials: 'same-origin' }))).json() as Source[]
 }

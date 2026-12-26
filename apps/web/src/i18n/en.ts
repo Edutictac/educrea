@@ -146,7 +146,7 @@ export const en = {
   verifiedModels: 'Verified free models', geminiKey: 'Gemini API key', saveKey: 'Save key',
   revokeKey: 'Revoke key', confirmRevoke: 'Revoke your key for this provider?', keySaved: 'Key saved',
   keyRevoked: 'Key revoked', keyPrivacy: 'The key is encrypted on the server. Do not include personal data about students in the instructions.',
-  aiAssistant: 'AI assistant', aiReviewIntro: 'Describe the change. The instruction, the project title and the selected files will be sent to the chosen provider. You will review the proposal before applying it.',
+  aiAssistant: 'AI assistant', aiReviewIntro: 'Describe the change. The instruction, the project title and the selected files will be sent to the chosen provider. You will review the proposal before applying it.', aiAutoIntro: 'Describe the change in your own words. The AI applies it to the project; check the result in the preview.',
   aiInstruction: 'What do you want to create or change?', aiPlaceholder: 'Create an activity about fractions for Year 4 of Primary',
   aiModel: 'Model', freeOnly: 'Only models verified as free are allowed. Paid models are not enabled.',
   configureGemini: 'Set up a provider and a verified free model to generate proposals. The 3-step guide helps you.',

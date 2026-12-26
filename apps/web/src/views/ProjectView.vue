@@ -20,6 +20,7 @@ import { useWorkspaceRefresh } from '../services/workspaceRefresh'
 import { PROMPT_APP_URL } from '../services/promptBridge'
 import { projectTitle } from '../services/pageTitle'
 import { keepFocus } from '../services/keepFocus'
+import { tabFromKey } from '../services/tabKeys'
 import AppIcon from '../components/AppIcon.vue'
 import AiPicker from '../components/AiPicker.vue'
 import { t } from '../i18n'
@@ -145,9 +146,9 @@ async function showPreview() {
 }
 function selectTab(next: Tab) { tab.value = next; if (!wide.value) window.scrollTo({ top: 0 }) }
 function onTabKey(event: KeyboardEvent, index: number) {
-  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-  if (!step) return
-  const next = tabs.value[(index + step + tabs.value.length) % tabs.value.length]
+  const target = tabFromKey(event, index, tabs.value.length)
+  if (target === null) return
+  const next = tabs.value[target]
   tab.value = next.id
   document.getElementById(`tab-${next.id}`)?.focus()
 }
@@ -232,6 +233,7 @@ async function remove() {
             <MaterialsPanel :project-id="id" :refresh-key="contentKey" embedded />
           </div>
           <div v-show="tab === 'tools'" id="pane-tools" role="tabpanel" aria-labelledby="tab-tools" class="card">
+            <h2 class="sr-only">{{ t('moreTools') }}</h2>
             <div class="tool-nav" role="group" :aria-label="t('moreTools')">
               <button v-for="item in tools" :key="item.id" type="button" :aria-pressed="tool === item.id" @click="tool = item.id">
                 <AppIcon :name="item.icon" :size="16" />{{ item.label }}</button>
@@ -257,7 +259,7 @@ async function remove() {
             </form>
           </div>
         </div>
-        <div v-show="wide || tab === 'preview'" id="pane-preview" :role="wide ? undefined : 'tabpanel'" class="viewer-column">
+        <div v-show="wide || tab === 'preview'" id="pane-preview" :role="wide ? undefined : 'tabpanel'" :aria-labelledby="wide ? undefined : 'tab-preview'" class="viewer-column">
           <ProjectViewer ref="viewer" :project-id="id" :refresh-key="contentKey" />
         </div>
       </div>

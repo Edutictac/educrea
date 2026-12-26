@@ -12,6 +12,7 @@ import BetaInvite from '../components/BetaInvite.vue'
 import InspirePanel from '../components/InspirePanel.vue'
 import ProjectLibrary from '../components/ProjectLibrary.vue'
 import IncludedAiQuota from '../components/IncludedAiQuota.vue'
+import { tabFromKey } from '../services/tabKeys'
 import { fillInstructions, parseBridgeQuery, takePendingPrompt } from '../services/promptBridge'
 
 // Open the selected draft directly; the brief is completed only in the editor.
@@ -65,10 +66,10 @@ async function openTab(next: TabId) {
   if (next !== tab.value) await router.push({ path: '/projects', query: QUERIES[next] })
 }
 async function onTabKey(event: KeyboardEvent) {
-  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-  if (!step) return
   const usable = tabs.value.filter(item => !item.disabled)
-  const next = usable[(usable.findIndex(item => item.id === tab.value) + step + usable.length) % usable.length]!.id
+  const target = tabFromKey(event, usable.findIndex(item => item.id === tab.value), usable.length)
+  if (target === null) return
+  const next = usable[target]!.id
   await openTab(next); await nextTick()
   document.getElementById(`tab-${next}`)?.focus()
 }
@@ -170,7 +171,7 @@ async function create() {
     <section v-else id="pane-new" class="card create-card" role="tabpanel" aria-labelledby="tab-new">
       <h2>{{ t('createGuided') }}</h2>
       <ol class="stepper" :aria-label="t('steps')">
-        <li class="step current"><span class="num">1</span>{{ t('stepChoose') }}</li>
+        <li class="step current" aria-current="step"><span class="num">1</span>{{ t('stepChoose') }}</li>
         <li aria-hidden="true"><AppIcon name="chevron-right" :size="16" /></li>
         <li class="step"><span class="num">2</span>{{ t('stepDetails') }}</li>
         <li aria-hidden="true"><AppIcon name="chevron-right" :size="16" /></li>

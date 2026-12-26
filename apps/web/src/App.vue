@@ -32,6 +32,15 @@ const stopFollowing = router.afterEach(async (to, from, failure) => {
   if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true })
 })
 onBeforeUnmount(stopFollowing)
+// The menu comes before its button in the page: without this, Tab would skip what has just been opened.
+const menuToggle = ref<HTMLButtonElement | null>(null)
+async function toggleMenu() {
+  menuOpen.value = !menuOpen.value
+  if (!menuOpen.value) return
+  await nextTick()
+  document.querySelector<HTMLElement>('#menu-principal a')?.focus()
+}
+function closeMenu() { if (menuOpen.value) { menuOpen.value = false; menuToggle.value?.focus() } }
 function closeOnLink(event: MouseEvent) { if ((event.target as HTMLElement).closest('a')) menuOpen.value = false }
 const error = ref('')
 const accountReady = ref(false)
@@ -120,7 +129,7 @@ async function logout() {
         <span class="brand-mark"><AppIcon name="sparkles" :size="20" /></span><span>EduCrea</span>
       </RouterLink>
       <div class="topbar-end">
-      <nav id="menu-principal" :class="{ open: menuOpen }" :aria-label="t('mainMenu')" @click="closeOnLink">
+      <nav id="menu-principal" :class="{ open: menuOpen }" :aria-label="t('mainMenu')" @click="closeOnLink" @keydown.esc="closeMenu">
         <RouterLink v-if="auth.user || route.meta.public" to="/projects"><AppIcon name="folder" :size="18" />{{ t('projects') }}</RouterLink>
         <RouterLink to="/guia"><AppIcon name="circle-help" :size="18" />{{ guideText(guideUi.nav, locale) }}</RouterLink>
         <a :href="bancExamplesUrl(locale)" target="_blank" rel="noopener"><AppIcon name="book-open" :size="18" />{{ t('examples') }}</a>
@@ -131,8 +140,8 @@ async function logout() {
         <button v-if="accountFallback && auth.user && !auth.user.is_guest" type="button" class="text-button" @click="logout"><AppIcon name="log-out" :size="18" />{{ t('logout') }}</button>
       </nav>
       <EduTicTacAccount @state="accountState" />
-      <button type="button" class="ghost icon-only menu-toggle" :aria-expanded="menuOpen" aria-controls="menu-principal"
-        :aria-label="menuOpen ? t('closeMenu') : t('openMenu')" @click="menuOpen = !menuOpen"><AppIcon :name="menuOpen ? 'x' : 'menu'" :size="22" /></button>
+      <button ref="menuToggle" type="button" class="ghost icon-only menu-toggle" :aria-expanded="menuOpen" aria-controls="menu-principal" @keydown.esc="closeMenu"
+        :aria-label="menuOpen ? t('closeMenu') : t('openMenu')" @click="toggleMenu"><AppIcon :name="menuOpen ? 'x' : 'menu'" :size="22" /></button>
       </div>
     </header>
     <p v-if="auth.user?.is_guest && !route.meta.home" class="workspace-notice hint"><AppIcon name="lightbulb" :size="17" /><span>{{ t('openWorkspaceNotice') }}</span></p>

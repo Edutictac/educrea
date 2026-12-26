@@ -12,7 +12,7 @@ from ..security import current_user, require_csrf
 from ..services.project_files import MAX_FILES, file_for_owner, validate_content, validate_path
 from ..services.project_info import BRIEF_PATH, brief_data
 from ..services.projects import project_for_owner
-from ..services.templates import is_sample
+from ..services.templates import DATA_PATH, TEMPLATES, controls, is_sample, with_controls
 
 router = APIRouter(prefix="/projects/{project_id}/files", tags=["files"])
 
@@ -57,6 +57,29 @@ def get_file(project_id: UUID, file_id: UUID, user: User = Depends(current_user)
     return file_for_owner(db, project_id, file_id, user.id)
 
 
+def update_controls(db: Session, project_id: UUID, before: dict, brief: dict) -> None:
+    template = brief.get("template")
+    if not isinstance(template, str) or template not in TEMPLATES or TEMPLATES[template].kind != "interactiva":
+        return
+    old, new = controls(template, before), controls(template, brief)
+    if old == new:
+        return
+    rows = db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id,
+                                               ProjectFile.path.in_((DATA_PATH, "index.html"))))
+    for row in rows:
+        if row.path == DATA_PATH:
+            content = with_controls(row.content, new)
+        else:
+            # Only replace the template's language tag, never rebuild a customised page.
+            old_lang = "ca-ES-valencia" if old["language"] == "va" else old["language"]
+            new_lang = "ca-ES-valencia" if new["language"] == "va" else new["language"]
+            content = row.content.replace(f'<html lang="{old_lang}">', f'<html lang="{new_lang}">', 1)
+        if content != row.content:
+            validate_content(content)
+            row.content = content
+            row.version += 1
+
+
 @router.put("/{file_id}", response_model=FileOut)
 def update_file(project_id: UUID, file_id: UUID, data: FileUpdate,
                 user: User = Depends(require_csrf), db: Session = Depends(get_db)) -> ProjectFile:
@@ -67,6 +90,8 @@ def update_file(project_id: UUID, file_id: UUID, data: FileUpdate,
     file = file_for_owner(db, project_id, file_id, user.id)
     if file.version != data.expected_version:
         raise HTTPException(409, "El archivo ha cambiado. Recarga antes de guardar")
+    if file.path == BRIEF_PATH:
+        update_controls(db, project_id, brief_data(file.content), brief_data(data.content))
     file.content = data.content
     file.version += 1
     project.updated_at = utcnow()

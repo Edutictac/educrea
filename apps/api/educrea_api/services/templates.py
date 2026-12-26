@@ -779,12 +779,41 @@ def is_sample(brief: dict, path: str, version: int, content: str) -> bool:
     return any(data == sample_content(template, brief, language) for language in SAMPLES[template])
 
 
+def controls(template_id: str, brief: dict) -> dict:
+    language = brief.get("language")
+    if not isinstance(language, str) or language not in LABELS:
+        language = "es"
+    access = brief.get("accessibility") if isinstance(brief.get("accessibility"), dict) else {}
+    labels = LABELS[language]
+    if template_id in ("sopa_letras", "crucigrama"):
+        labels = {**labels, **PUZZLE_LABELS[language]}
+    return {"language": language, "labels": labels,
+            "accessibility": {"large_text": access.get("large_text") is True,
+                              "high_contrast": access.get("high_contrast") is True,
+                              **({"early": True} if brief.get("level") == "infantil" else {})}}
+
+
+def with_controls(content: str, options: dict) -> str:
+    """Keep authored exercises and extensions. Leave non-standard scripts for the advanced editor."""
+    try:
+        data = parse_data(content)
+    except (ValueError, RecursionError):
+        return content
+    updated = {**data, **options}
+    for key in ("accessibility", "labels"):
+        if isinstance(data.get(key), dict):
+            updated[key] = {**data[key], **options[key]}
+    if "early" not in options["accessibility"]:
+        updated["accessibility"].pop("early", None)
+    return content if updated == data else data_js(updated)
+
+
 def initial_files(template_id: str, brief: dict) -> dict[str, str]:
     """Files a new project gets from the template (the brief comes from activity.json)."""
     template = get(template_id)
-    language = brief.get("language") if brief.get("language") in LABELS else "es"
+    options = controls(template_id, brief)
+    language = options["language"]
     title = str(brief.get("title") or template.names[language]).strip()[:160]
-    accessibility = brief.get("accessibility") if isinstance(brief.get("accessibility"), dict) else {}
     if template_id == "calculo":
         return {"ficha.md": calc.worksheet({**brief, "title": title, "language": language})}
     if template.kind == "ficha":
@@ -795,15 +824,9 @@ def initial_files(template_id: str, brief: dict) -> dict[str, str]:
     safe_title = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     index = (TEMPLATE_DIR / "index.html").read_text(encoding="utf-8")
     index = index.replace("{LANG}", "ca-ES-valencia" if language == "va" else language).replace("{TITLE}", safe_title)
-    common = {"title": title, "language": language,
-              "accessibility": {"large_text": accessibility.get("large_text") is True,
-                                "high_contrast": accessibility.get("high_contrast") is True,
-                                **({"early": True} if brief.get("level") == "infantil" else {})},
-              "labels": LABELS[language]}
-    data = {**common, **sample_content(template_id, brief, language)}
+    data = {"title": title, **options, **sample_content(template_id, brief, language)}
     script = (TEMPLATE_DIR / f"{template_id}.js").read_text(encoding="utf-8")
     if template_id in ("sopa_letras", "crucigrama"):
-        data["labels"] = {**LABELS[language], **PUZZLE_LABELS[language]}
         script = (TEMPLATE_DIR / "pasatiempos.js").read_text(encoding="utf-8") + "\n" + script
     return {"index.html": index,
             "style.css": (TEMPLATE_DIR / "style.css").read_text(encoding="utf-8"),

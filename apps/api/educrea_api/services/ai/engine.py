@@ -517,14 +517,16 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
             dua_target: str | None = None, agent_trace: list[dict] | None = None) -> AiProposal:
     project_for_owner(db, project_id, user_id)
     draft = parse_draft(text, provider)
-    template = brief_template(read_brief(db, project_id))
+    brief = read_brief(db, project_id)
+    template = brief_template(brief)
     for change in draft.changes:
         if template and change.path == template_service.DATA_PATH:
             change.content = template_service.balance_answers(template_service.repair_strings(change.content))
+            if template_service.TEMPLATES[template].kind == "interactiva":
+                options = template_service.controls(template, brief)
+                change.content = template_service.with_controls(change.content, options)
     changes = check_draft(draft, snapshot, selected)
-    brief = read_brief(db, project_id)
     kind = brief_kind(brief)
-    template = brief_template(brief)
     if dua_target:
         grounding = dua_grounding(draft, dua_target)
     elif source_ids or kind == "situacion":

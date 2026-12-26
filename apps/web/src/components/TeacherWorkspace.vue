@@ -195,6 +195,7 @@ async function save() {
     baseline.value = JSON.stringify(activity.value)
     generated.value = false; needsProvider.value = false
     if (calcChanged) await newOperations(false)
+    if (template.value?.kind === 'interactiva') emit('resourceChanged')
     success.value = t('saved')
     emit('saved')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }

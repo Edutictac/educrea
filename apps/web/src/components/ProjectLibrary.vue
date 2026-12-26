@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { locale, t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { allTags, emptyFilter, filterProjects, FREE_KIND, isFiltering, kindOf, MAX_TAG_CHARS, MAX_TAGS, parseTags, sameTag } from '../services/projectFilter'
 import { useProjectsStore, type Project } from '../stores/projects'
 import AppIcon from './AppIcon.vue'
@@ -23,7 +24,11 @@ const isActive = (tag: string) => filter.value.tags.some(active => sameTag(activ
 function toggleTag(tag: string) {
   projects.filter.tags = isActive(tag) ? filter.value.tags.filter(active => !sameTag(active, tag)) : [...filter.value.tags, tag]
 }
-function clearFilters() { projects.filter = { ...emptyFilter(), sort: filter.value.sort, dateField: filter.value.dateField } }
+async function clearFilters() {
+  const restoreFocus = keepFocus()
+  projects.filter = { ...emptyFilter(), sort: filter.value.sort, dateField: filter.value.dateField }
+  await restoreFocus('.library-filter input')
+}
 
 const day = computed(() => new Intl.DateTimeFormat(locale.value === 'va' ? 'ca' : locale.value, { day: 'numeric', month: 'short', year: 'numeric' }))
 const when = (value: string) => day.value.format(new Date(value))
@@ -60,12 +65,14 @@ async function duplicate(id: string) {
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 async function removeProject(id: string, name: string) {
+  const restoreFocus = keepFocus()
   // Irreversible: files, history, images, videos and sources go with it.
   if (!confirm(`${t('confirmDeleteProject')}\n\n«${name}»`)) return
   error.value = ''; deleting.value = id
+  const place = Math.max(1, Math.min(shown.value.findIndex(project => project.id === id) + 1, shown.value.length - 1))
   try { await projects.remove(id) }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { deleting.value = null }
+  finally { deleting.value = null; await restoreFocus(`.project-list li:nth-child(${place}) a`, '#tab-new') }
 }
 </script>
 

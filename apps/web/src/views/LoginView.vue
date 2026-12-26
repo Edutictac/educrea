@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { accountReturnPath, centralLoginUrl, localLoginUrl } from '../services/account'
 import { useAuthStore } from '../stores/auth'
 
@@ -27,10 +28,11 @@ const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 async function submit(kind: 'login' | 'register') {
+  const restoreFocus = keepFocus()
   pending.value = true; error.value = ''
   try { await auth.authenticate(kind, email.value, password.value); router.push(nextPath()) }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { pending.value = false }
+  finally { pending.value = false; await restoreFocus() }
 }
 </script>
 

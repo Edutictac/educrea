@@ -34,9 +34,9 @@ button, a.button {
   padding: .55rem 1rem; font-weight: 600; cursor: pointer; text-decoration: none; line-height: 1.2;
   transition: background .15s, border-color .15s, box-shadow .15s, transform .05s;
 }
-button:hover:not(:disabled), a.button:hover { background: var(--c-brand-600); }
-button:active:not(:disabled) { transform: translateY(1px); }
-button:disabled { opacity: .5; cursor: not-allowed; }
+button:hover:not(:disabled, [aria-disabled=true]), a.button:hover { background: var(--c-brand-600); }
+button:active:not(:disabled, [aria-disabled=true]) { transform: translateY(1px); }
+button:disabled, button[aria-disabled=true] { opacity: .5; cursor: not-allowed; }  /* aria-disabled: keeps the focus */
 button.secondary, a.button.secondary, a.button { background: var(--c-surface); color: var(--c-brand-700); border-color: var(--c-line-2); }
 button.secondary:hover:not(:disabled), a.button:hover { background: var(--c-brand-50); border-color: var(--c-brand-100); }
 button.danger { background: var(--c-danger); }

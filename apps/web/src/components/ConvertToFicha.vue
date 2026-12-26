@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { convertToFicha } from '../services/templates'
 import { useAuthStore } from '../stores/auth'
 
@@ -12,12 +13,13 @@ const error = ref('')
 const done = ref(false)
 
 async function convert() {
+  const restoreFocus = keepFocus()
   if (busy.value) return
   if (props.exists && !window.confirm(t('convertFichaReplace'))) return
   busy.value = true; error.value = ''; done.value = false
   try { await convertToFicha(props.projectId, auth.csrf); done.value = true; emit('converted') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus() }
 }
 </script>
 

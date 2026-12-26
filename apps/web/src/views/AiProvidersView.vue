@@ -6,6 +6,7 @@ import IncludedAiQuota from '../components/IncludedAiQuota.vue'
 import ProviderGuide from '../components/ProviderGuide.vue'
 import { providerGuides, suggestedProvider } from '../services/providerGuide'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { useAuthStore } from '../stores/auth'
 import { budgetStatus, confirmProviderModel, disableProviderModel, providersStatus, revokeProviderKey, saveProviderKey, updateBudget,
   type BudgetStatus, type ProviderName, type ProviderStatuses } from '../services/ai'
@@ -60,39 +61,44 @@ async function loadBudget() {
 }
 async function refresh() { statuses.value = await providersStatus(); providerLoadState.value = 'ready'; providerLoadError.value = '' }
 async function save() {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; message.value = ''
   try { await saveProviderKey(provider.value, key.value, auth.csrf); key.value = ''; await refresh(); message.value = t(auth.user?.is_guest ? 'temporaryKeyReady' : 'keySaved') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('.guide input[type=password]') }
 }
 async function revoke() {
+  const restoreFocus = keepFocus()
   if (!confirm(t('confirmRevoke'))) return
   busy.value = true; error.value = ''; message.value = ''
   try { await revokeProviderKey(provider.value, auth.csrf); await refresh(); message.value = t('keyRevoked') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('.guide input[type=password]') }
 }
 async function confirmModel(model: string) {
+  const restoreFocus = keepFocus()
   if (!checkedFree.value) return
   busy.value = true; error.value = ''; message.value = ''
   try { await confirmProviderModel(provider.value, model, auth.csrf); checkedFree.value = false
     await refresh(); message.value = t('modelConfirmed') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('.guide input[type=password]') }
 }
 async function disableModel(model: string) {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; message.value = ''
   try { await disableProviderModel(provider.value, model, auth.csrf); await refresh(); message.value = t('modelDisabled') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('.guide input[type=password]') }
 }
 async function saveBudget() {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; message.value = ''
   try {
     budget.value = await updateBudget(Math.round(Number(monthlyDollars.value) * 1000000), auth.csrf)
     message.value = t('budgetSaved')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus() }
 }
 </script>
 

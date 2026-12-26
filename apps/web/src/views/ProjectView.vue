@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { checked } from '../services/http'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import TeacherWorkspace from '../components/TeacherWorkspace.vue'
 import AdvancedWorkspace from '../components/AdvancedWorkspace.vue'
@@ -19,6 +19,7 @@ import { CONVERTIBLE_TO_FICHA, templateStatus } from '../services/templates'
 import { useWorkspaceRefresh } from '../services/workspaceRefresh'
 import { PROMPT_APP_URL } from '../services/promptBridge'
 import { projectTitle } from '../services/pageTitle'
+import { keepFocus } from '../services/keepFocus'
 import AppIcon from '../components/AppIcon.vue'
 import AiPicker from '../components/AiPicker.vue'
 import { t } from '../i18n'
@@ -130,8 +131,17 @@ function reloadWorkspace() {
   reload()
 }
 // After the AI writes something, show it: on small screens jump to the preview tab.
-function generated() { refreshWorkspace(); if (!wide.value) tab.value = 'preview' }
-async function openDocument() { await viewer.value?.show(); if (!wide.value) tab.value = 'preview' }
+function generated() { refreshWorkspace(); void showPreview() }
+async function openDocument() { await viewer.value?.show(); await showPreview() }
+async function showPreview() {
+  if (wide.value) return
+  const restoreFocus = keepFocus()
+  tab.value = 'preview'
+  await nextTick()
+  // The button that was pressed is in the section that has just been hidden.
+  if (document.activeElement?.closest('#pane-work, #pane-assistant, #pane-tools')) (document.activeElement as HTMLElement).blur()
+  await restoreFocus('#tab-preview')
+}
 function selectTab(next: Tab) { tab.value = next; if (!wide.value) window.scrollTo({ top: 0 }) }
 function onTabKey(event: KeyboardEvent, index: number) {
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0

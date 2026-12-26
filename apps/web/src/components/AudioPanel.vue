@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { useAuthStore } from '../stores/auth'
 import { AUDIO_ACCEPT, MAX_AUDIO_BYTES, audioUrl, deleteAudio, listAudios, updateAudio, uploadAudio, type ProjectAudio } from '../services/audios'
 const props = defineProps<{ projectId: string }>()
@@ -14,6 +15,7 @@ const rights = ref(false), busy = ref(false), error = ref(''), success = ref('')
 async function load() { audios.value = await listAudios(props.projectId) }
 onMounted(() => void load().catch(cause => { error.value = String(cause) }))
 async function upload() {
+  const restoreFocus = keepFocus()
   if (!file.value) return
   error.value = ''; success.value = ''
   if (file.value.size > MAX_AUDIO_BYTES) { error.value = t('audioTooLarge'); return }
@@ -24,20 +26,22 @@ async function upload() {
     description.value = ''; transcript.value = ''; credit.value = ''; rights.value = false
     await load(); emit('changed'); success.value = t('audioSaved')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus() }
 }
 async function save(audio: ProjectAudio) {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; success.value = ''
   try { await updateAudio(props.projectId, audio, auth.csrf); emit('changed'); success.value = t('audioSaved') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus() }
 }
 async function remove(audio: ProjectAudio) {
+  const restoreFocus = keepFocus()
   if (!confirm(t('audioDeleteConfirm'))) return
   busy.value = true; error.value = ''; success.value = ''
   try { await deleteAudio(props.projectId, audio.id, auth.csrf); await load(); emit('changed') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('#pane-tools h2 + .hint + form input', '#tab-tools') }
 }
 </script>
 

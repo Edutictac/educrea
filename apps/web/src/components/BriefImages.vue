@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { assetUrl, listAssets, updateAsset, type Asset } from '../services/assets'
 import { IMAGE_BANKS, bankName, bankNoticeKey, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
 import { briefQueries, importedBankKeys, suggestImages } from '../services/imageSuggestions'
@@ -58,6 +59,7 @@ function onToggle(event: Event) {
   if ((event.target as HTMLDetailsElement).open && !loaded.value) void loadAssets()
 }
 async function suggest() {
+  const restoreFocus = keepFocus()
   const terms = briefQueries(props.brief)
   suggestError.value = ''; status.value = ''
   if (!terms.length) { suggestError.value = t('briefImagesNoQueries'); return }
@@ -70,18 +72,20 @@ async function suggest() {
     if (result.failed.length) suggestError.value = `${t('briefImagesPartial')}: ${result.failed.join(', ')}`
   } catch (cause) {
     if ((cause as Error)?.name !== 'AbortError') suggestError.value = cause instanceof Error ? cause.message : t('error')
-  } finally { suggesting.value = false }
+  } finally { suggesting.value = false; await restoreFocus() }
 }
 async function search() {
+  const restoreFocus = keepFocus()
   const term = query.value.trim()
   manualError.value = ''; status.value = ''
   if (!term) { manualError.value = t('imageBankNoQuery'); return }
   manualBusy.value = true
   try { manual.value = (await searchImageBank(provider.value, term, language.value)).items }
   catch (cause) { manualError.value = cause instanceof Error ? cause.message : t('error') }
-  finally { manualBusy.value = false }
+  finally { manualBusy.value = false; await restoreFocus() }
 }
 async function add(item: BankItem) {
+  const restoreFocus = keepFocus()
   error.value = ''; status.value = ''; importing.value = item.id
   try {
     const asset = await importBankItem(props.projectId, item, item.title, auth.csrf)
@@ -89,9 +93,10 @@ async function add(item: BankItem) {
     status.value = `${t('imageBankAdded')}: ${asset.path}`
     emit('changed')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { importing.value = null }
+  finally { importing.value = null; await restoreFocus('.brief-images > summary') }
 }
 async function saveAlt(asset: Asset) {
+  const restoreFocus = keepFocus()
   const value = asset.alt.trim()
   if (!value) { error.value = t('imageAltRequired'); return }
   error.value = ''; saving.value = asset.id
@@ -101,7 +106,7 @@ async function saveAlt(asset: Asset) {
     status.value = t('briefImagesAltSaved')
     emit('changed')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { saving.value = '' }
+  finally { saving.value = ''; await restoreFocus() }
 }
 onMounted(loadAssets)
 </script>

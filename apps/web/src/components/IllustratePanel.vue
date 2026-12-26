@@ -4,6 +4,7 @@
 // last option and warns about the quota first. The chosen images are placed by one proposal, with history and undo.
 import { computed, onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { choiceBody } from '../services/aiChoice'
 import { includedStatus, type IncludedStatus } from '../services/ai'
 import type { GeneratedImage } from '../services/images'
@@ -53,6 +54,7 @@ async function refresh() { quota.value = await includedStatus().catch(() => null
 onMounted(refresh)
 
 async function propose() {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; success.value = ''; progress.value = t('illustrationsWriting')
   try {
     const prompts = await illustrationPrompts(props.projectId, count.value, style, auth.csrf, true)
@@ -61,10 +63,11 @@ async function propose() {
     ideas.value = prompts.map((item, index) => ({ alt: item.alt, prompt: item.prompt, word: '', source: 'arasaac' as SourceId,
       ...found[index], arrows: false, searched: true, generated: null, saved: '', error: '' }))
   } catch (cause) { error.value = message(cause) }
-  finally { busy.value = false; progress.value = ''; await refresh() }
+  finally { busy.value = false; progress.value = ''; await refresh(); await restoreFocus() }
 }
 
 async function search(idea: Idea) {
+  const restoreFocus = keepFocus()
   if (!idea.word.trim()) return
   busy.value = true; idea.error = ''
   try {
@@ -72,23 +75,25 @@ async function search(idea: Idea) {
     // What is already picked stays visible, so a strip can mix words from several searches.
     idea.options = [...idea.picked, ...found.filter(item => !idea.picked.some(known => known.key === item.key))].slice(0, 16)
     idea.searched = true
-  } catch (cause) { idea.error = message(cause) } finally { busy.value = false }
+  } catch (cause) { idea.error = message(cause) } finally { busy.value = false; await restoreFocus() }
 }
 
 function toggle(idea: Idea, item: HubItem) { idea.picked = togglePick(idea.picked, item); idea.generated = null; idea.saved = '' }
 function clear(idea: Idea) { idea.picked = []; idea.generated = null; idea.saved = '' }
 
 async function generate(idea: Idea) {
+  const restoreFocus = keepFocus()
   if (!images.value || !rightsOk.value) return
   busy.value = true; idea.error = ''; progress.value = t('illustrateGenerating')
   try {
     idea.generated = await generateForIdea(props.projectId, idea.prompt, images.value.model, auth.csrf)
     idea.picked = []; idea.saved = ''
   } catch (cause) { idea.error = message(cause) }
-  finally { busy.value = false; progress.value = ''; await refresh() }
+  finally { busy.value = false; progress.value = ''; await refresh(); await restoreFocus() }
 }
 
 async function place() {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; success.value = ''; progress.value = t('illustrationsPlacing')
   try {
     for (const [index, idea] of ideas.value.entries()) {
@@ -108,6 +113,7 @@ async function place() {
     busy.value = false; placing.value = false; progress.value = ''; controller = null
     await files.load(props.projectId).catch(() => undefined)
     await refresh()
+    await restoreFocus('.illustrate > summary')
   }
 }
 </script>

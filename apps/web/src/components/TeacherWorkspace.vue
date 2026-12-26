@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { locale, t } from '../i18n'
 import { apiMessage } from '../i18n/apiErrors'
+import { keepFocus } from '../services/keepFocus'
 import { CALC_CARRIES, CALC_FORMATS, CALC_OPS, EXERCISE_TYPES, PRINT_FONTS, activityFrom, briefToStore, calcKey, isCalcBrief, parseBrief,
   type Activity, type StoredBrief } from '../services/brief'
 import { LEVELS, courseExample } from '../services/levels'
@@ -49,9 +50,10 @@ const calcBusy = ref(false)
 async function newOperations(fresh: boolean) {
   if (calcBusy.value) return
   calcBusy.value = true; error.value = ''
+  const restoreFocus = keepFocus()
   try { await regenerateCalc(props.projectId, auth.csrf, fresh); success.value = t('calcUpdated'); emit('generated') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { calcBusy.value = false }
+  finally { calcBusy.value = false; await restoreFocus(RESULT) }
 }
 const documentKind = computed(() => activity.value.kind === 'situacion' || activity.value.kind === 'ficha')
 // «Desarrollar por secciones»: canonical (API) names with the title in the document language.
@@ -97,7 +99,10 @@ async function renamed() {
 }
 defineExpose({ hasUnsavedChanges: () => dirty.value, renamed, proposalDecided })
 
+// The workspace is built again after generating: whoever pressed the button continues from the new one.
+const RESULT = '#pane-work .first-version button'
 onMounted(async () => {
+  const restoreFocus = keepFocus()
   try {
     await files.load(props.projectId)
     templates.value = await listTemplates().catch(() => [])
@@ -112,7 +117,7 @@ onMounted(async () => {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('error')
     blocked.value = true
-  } finally { loading.value = false }
+  } finally { loading.value = false; if (generated.value) await restoreFocus(RESULT) }
 })
 
 async function save() {
@@ -151,11 +156,12 @@ function proposalDecided(id: string) {
 async function applyAnyway() {
   if (!lastProposal.value) return
   error.value = ''; generating.value = true
+  const restoreFocus = keepFocus()
   try {
     const applied = showProposal(await changeProposal(props.projectId, lastProposal.value.id, 'apply', auth.csrf))
     if (applied) { emit('generated'); emit('openMaterials') }
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { generating.value = false }
+  finally { generating.value = false; await restoreFocus(RESULT) }
 }
 const task = computed(() => creationTask({ kind: activity.value.kind, template: original.value.template }, sectionRequest.value.sections ?? []))
 const wait = computed(() => estimateWait(task.value))
@@ -163,6 +169,7 @@ const running = ref<ReturnType<typeof estimateWait>>(null)  // fixed at the star
 async function generateFirstVersion() {
   if (dirty.value) { error.value = t('saveBeforeGenerating'); return }
   error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true; keptAfterCancel.value = false
+  const restoreFocus = keepFocus()
   let known: Set<string> | null = null
   try {
     resetProgress(); controller = new AbortController(); running.value = wait.value
@@ -180,7 +187,7 @@ async function generateFirstVersion() {
     const text = describeAiError(cause)
     needsProvider.value = /proveedor|modelo/i.test(text) && !(cause instanceof AiError)
     error.value = text
-  } finally { generating.value = false; controller = null; sectionRequest.value = {} }
+  } finally { generating.value = false; controller = null; sectionRequest.value = {}; await restoreFocus(RESULT) }
 }
 async function recoverCancelled(known: Set<string> | null) {
   cancelling.value = true
@@ -224,7 +231,7 @@ async function recoverCancelled(known: Set<string> | null) {
         <button type="button" class="ghost" @click="chosenSections = chosenSections.length === SECTIONS.length ? [] : [...SECTIONS]">{{ t('selectAll') }}</button></div>
     </details>
     <AudioPanel v-if="template?.id === 'escucha'" :project-id="projectId" @changed="generated = false; emit('resourceChanged')" />
-    <form v-if="!loading && !blocked" class="form-grid" @submit.prevent="save">
+    <form v-if="!loading && !blocked" class="form-grid" @submit.prevent="(dirty || !file) && save()">
       <p v-if="template" class="full notice ok"><strong>{{ t('templateLabel') }}: {{ template.names[locale] }}</strong> · {{ template.descriptions[locale] }}</p>
       <template v-else>
         <label class="full">{{ t('productionKind') }}<select v-model="activity.kind" :disabled="!!file">
@@ -303,7 +310,7 @@ async function recoverCancelled(known: Set<string> | null) {
           </select>
           <span class="hint">{{ t('printFontHint') }}</span></label>
       </details>
-      <div class="full actions"><button type="submit" :disabled="!dirty && !!file">{{ t('saveActivity') }}</button>
+      <div class="full actions"><button type="submit" :aria-disabled="!dirty && !!file">{{ t('saveActivity') }}</button>
         <span v-if="dirty">{{ t('unsaved') }}</span><span v-else-if="file" role="status">{{ t('saved') }}</span></div>
     </form>
     <BriefImages v-if="!loading && !blocked && file" :project-id="projectId" :brief="activity" :disabled="generating"

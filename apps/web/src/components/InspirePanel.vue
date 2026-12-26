@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { locale, t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { createVersion, filterItems, listInspire, noFilter, subjectName, valuesOf, type InspireItem } from '../services/inspire'
 import { useAuthStore } from '../stores/auth'
 import AppIcon from './AppIcon.vue'
@@ -37,6 +38,11 @@ async function load() {
   try { const found = await listInspire(); items.value = found.items; bank.value = found.bank_url; loaded.value = true }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
+async function clearFilter() {
+  const restoreFocus = keepFocus()
+  filter.value = noFilter()
+  await restoreFocus('.inspire-filter input')
+}
 async function start(id: string) {
   open.value = id; changes.value = ''; error.value = ''
   await nextTick(); document.getElementById(`changes-${id}`)?.focus()
@@ -46,6 +52,7 @@ async function close(id: string) {
   await nextTick(); document.getElementById(`adapt-${id}`)?.focus()
 }
 async function create(id: string) {
+  const restoreFocus = keepFocus()
   if (creating.value) return
   creating.value = true; error.value = ''
   try {
@@ -54,7 +61,7 @@ async function create(id: string) {
     // The request is only written in the assistant: the teacher reviews it and decides whether to spend AI on it.
     await router.push({ path: `/projects/${project.id}`, state: wanted ? { adapt: `${t('inspireAsk')} ${wanted}` } : {} })
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { creating.value = false }
+  finally { creating.value = false; await restoreFocus() }
 }
 </script>
 
@@ -73,7 +80,7 @@ async function create(id: string) {
         </template>
       </form>
       <p class="result" role="status">{{ shown.length }} {{ t('filterOf') }} {{ items.length }} {{ t('inspireCount') }}
-        <button v-if="filtering" type="button" class="text-button" @click="filter = noFilter()"><AppIcon name="x" :size="16" />{{ t('filterClear') }}</button></p>
+        <button v-if="filtering" type="button" class="text-button" @click="clearFilter"><AppIcon name="x" :size="16" />{{ t('filterClear') }}</button></p>
       <p v-if="!shown.length" class="empty-state">{{ filtering ? t('inspireNothing') : t('inspireEmpty') }}</p>
       <ul class="inspire-list">
         <li v-for="item in shown" :key="item.id" class="card">

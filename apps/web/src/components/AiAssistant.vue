@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { apiMessage } from '../i18n/apiErrors'
+import { keepFocus } from '../services/keepFocus'
 import { listSources, type Source } from '../services/sources'
 import { invokeCapability, parseArguments } from '../services/capabilities'
 import { aiChoice, includedOffered, PROVIDER_NAMES } from '../services/aiChoice'
@@ -152,6 +153,7 @@ async function generate() {
   const finished = timeOperation('assistant')
   busy.value = true; generatingAi.value = true
   controller = new AbortController()
+  const restoreFocus = keepFocus()
   let known: Set<string> | null = null
   try {
     known = await knownProposals(props.projectId)
@@ -193,7 +195,8 @@ async function generate() {
     if (auth.user?.included_ai_authorized === true) {
       included.value = await includedStatus().catch(() => included.value)
     }
-    estimate.value = null; paidConfirmed.value = false }
+    estimate.value = null; paidConfirmed.value = false
+    await restoreFocus('#pane-assistant textarea') }
 }
 async function recoverCancelled(known: Set<string> | null) {
   if (unmounted) return
@@ -232,6 +235,7 @@ async function change(action: 'apply' | 'reject' | 'restore') {
   const proposal = selected.value
   if (!proposal) return
   error.value = ''; message.value = ''; busy.value = true
+  const restoreFocus = keepFocus()
   try {
     const updated = await changeProposal(props.projectId, proposal.id, action, auth.csrf)
     proposals.value = proposals.value.map(item => item.id === updated.id ? updated : item)
@@ -241,7 +245,7 @@ async function change(action: 'apply' | 'reject' | 'restore') {
     if (action !== 'reject') emit('projectChanged')
     if (action !== 'reject') filePaths.value = await listContextFiles(props.projectId)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('.proposal-review > .actions button', '#ai-proposal') }
 }
 
 const approvedSteps = ref<Record<string, string>>({})
@@ -335,7 +339,7 @@ function stateLabel(value: Proposal['status']) {
     </details>
     <template v-if="proposals.length">
       <h3>{{ t('proposals') }}</h3>
-      <label>{{ t('selectProposal') }}<select v-model="selectedId"><option v-for="item in proposals" :key="item.id" :value="item.id">
+      <label>{{ t('selectProposal') }}<select id="ai-proposal" v-model="selectedId"><option v-for="item in proposals" :key="item.id" :value="item.id">
         {{ item.summary }} · {{ stateLabel(item.status) }}</option></select></label>
       <div v-if="selected" class="proposal-review">
         <p><strong>{{ selected.summary }}</strong> · {{ stateLabel(selected.status) }} · <span v-if="selected.provider === 'educrea'">{{ t('includedTitle') }}</span><span v-else>{{ selected.provider }} / {{ selected.model }}</span></p>

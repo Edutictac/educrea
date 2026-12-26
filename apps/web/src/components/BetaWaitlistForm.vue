@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { useAuthStore } from '../stores/auth'
 import { betaWaitlistStatus, joinBetaWaitlist, type BetaWaitlistStatus } from '../services/ai'
 
@@ -26,10 +27,11 @@ function checkStatus() {
   void load()
 }
 async function submit() {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''
   try { status.value = await joinBetaWaitlist(teachingContext.value, intendedUse.value, auth.csrf) }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('main button') }
 }
 </script>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { changeProposal, streamTeacherAction, type Proposal } from '../services/ai'
 import type { DuaPrinciple } from '../services/sources'
 import { useAuthStore } from '../stores/auth'
@@ -35,6 +36,7 @@ watch(() => props.refreshKey, () => { if (open.value) void load() })
 async function toggle() { open.value = !open.value; if (open.value) await load() }
 
 async function adapt() {
+  const restoreFocus = keepFocus()
   if (!props.canGenerate()) { error.value = t('saveBeforeAi'); return }
   error.value = ''; busy.value = true; result.value = null
   try {
@@ -45,14 +47,15 @@ async function adapt() {
     finished()
     if (result.value.status === 'applied') emit('changed')
   } catch (cause) { error.value = describeAiError(cause) }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus() }
 }
 async function change(action: 'apply' | 'restore') {
+  const restoreFocus = keepFocus()
   if (!result.value) return
   error.value = ''; busy.value = true
   try { result.value = await changeProposal(props.projectId, result.value.id, action, auth.csrf); emit('changed') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('#pane-tools form button') }
 }
 onMounted(() => { if (props.embedded && !open.value) void toggle() })
 </script>

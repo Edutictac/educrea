@@ -4,6 +4,7 @@
 import { onMounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { deleteSource, listSources, MATERIAL_ACCEPT as ACCEPT, uploadSource, type Source } from '../services/sources'
 import { useAuthStore } from '../stores/auth'
 
@@ -19,6 +20,7 @@ const input = ref<HTMLInputElement | null>(null)
 
 onMounted(async () => { try { items.value = await listSources(props.projectId) } catch { /* the list is optional */ } })
 async function upload(event: Event) {
+  const restoreFocus = keepFocus()
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
   if (!rights.value) { error.value = t('materialRightsFirst'); if (input.value) input.value.value = ''; return }
@@ -29,12 +31,14 @@ async function upload(event: Event) {
     status.value = `${t('materialAdded')}: ${source.title}`
     emit('changed')
   } catch (cause) { status.value = ''; error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false; if (input.value) input.value.value = '' }
+  finally { busy.value = false; if (input.value) input.value.value = ''; await restoreFocus() }
 }
 async function remove(source: Source) {
   if (!confirm(`${t('confirmDeleteSource')} (${source.title})`)) return
+  const restoreFocus = keepFocus()
   try { await deleteSource(props.projectId, source.id, auth.csrf); items.value = items.value.filter(item => item.id !== source.id); emit('changed') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+  await restoreFocus('.material > summary')
 }
 </script>
 

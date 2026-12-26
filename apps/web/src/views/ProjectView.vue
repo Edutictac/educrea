@@ -49,6 +49,7 @@ const { contentKey, workspaceKey, pending: reloadPending, refresh, reload } =
 const firstVersionReady = ref(false)
 const verifiedQuotes = ref(0)
 const sourcesVersion = ref(0)
+const proposalsVersion = ref(0)
 // «Inspírate» → what the teacher wants to change, already written in the assistant. Used once: not again on reload.
 const adapt = typeof window !== 'undefined' && typeof window.history.state?.adapt === 'string' ? window.history.state.adapt as string : ''
 if (adapt) window.history.replaceState({ ...window.history.state, adapt: undefined }, '')
@@ -185,11 +186,11 @@ async function remove() {
           <div v-show="tab === 'work'" id="pane-work" role="tabpanel" aria-labelledby="tab-work">
             <p v-if="reloadPending" class="notice" role="status">{{ t('projectUpdatedKeepingEdits') }}
               <button type="button" class="secondary" @click="reloadWorkspace">{{ t('loadNewVersion') }}</button></p>
-            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" v-model:ready="firstVersionReady" v-model:verified="verifiedQuotes" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" />
+            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" v-model:ready="firstVersionReady" v-model:verified="verifiedQuotes" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" @proposals-changed="proposalsVersion += 1" />
             <AdvancedWorkspace v-else :key="workspaceKey" ref="workspace" :project-id="id" />
           </div>
           <div v-show="tab === 'assistant'" id="pane-assistant" role="tabpanel" aria-labelledby="tab-assistant">
-            <AiAssistant :project-id="id" :initial-instruction="adapt" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :can-generate="canGenerate" @project-changed="firstVersionReady = false; generated()" />
+            <AiAssistant :project-id="id" :initial-instruction="adapt" :automatic="mode === 'teacher'" :sources-version="sourcesVersion" :proposals-version="proposalsVersion" :can-generate="canGenerate" @project-changed="firstVersionReady = false; generated()" />
           </div>
           <div v-show="tab === 'export'" id="pane-export" role="tabpanel" aria-labelledby="tab-export" class="card">
             <h2>{{ t('tabExport') }}</h2>

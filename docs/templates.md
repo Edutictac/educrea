@@ -134,6 +134,8 @@ Se admiten entre 2 y 14 letras por respuesta al omitir tildes, espacios, guiones
 y puntos. Se conservan `Ñ` y `Ç`; `l·l` ocupa dos casillas. Se rechazan duplicados tras esta
 normalización y símbolos ajenos al alfabeto admitido. Las palabras y pistas visibles conservan
 la escritura original. El tablero, la ayuda y los ejemplos están en castellano, catalán, valenciano e inglés.
+Las casillas libres de la sopa se rellenan con el alfabeto del idioma (`Ñ` en castellano, `Ç` en catalán y valenciano)
+y con cualquier otra letra que lleven las palabras, para que ninguna se delate por ser la única.
 
 - **Sopa de letras:** horizontal, vertical y diagonal en ambos sentidos. Se seleccionan la primera
 y la última letra con dos pulsaciones, sin arrastrar. Las flechas mueven el foco; Intro/Espacio

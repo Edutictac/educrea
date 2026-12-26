@@ -168,10 +168,10 @@ class _Sheet:
         for card in cards:
             self.exercise(card["front"], _image(card) + ["   ____", "", "   ____"], _clean(card["back"]))
 
-    def word_search(self, entries: list[dict], seed: str) -> None:
+    def word_search(self, entries: list[dict], seed: str, language: str) -> None:
         from . import puzzles
         t, words = self.t, [entry["word"] for entry in entries]
-        grid, placements = puzzles.word_search(words, seed)
+        grid, placements = puzzles.word_search(words, seed, language)
         arrows = {(0, 1): "→", (1, 0): "↓", (1, 1): "↘", (-1, 1): "↗"}
 
         listed = sorted(_clean(word).upper() for word in words)
@@ -288,7 +288,7 @@ def ficha_from_data(template_id: str, content: str) -> str:
     elif template_id == "tarjetas":
         sheet.cards(data["cards"])
     elif template_id == "sopa_letras":
-        sheet.word_search(data["words"], seed)
+        sheet.word_search(data["words"], seed, language)
     elif template_id == "crucigrama":
         sheet.crossword(data["words"], language)
     else:

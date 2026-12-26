@@ -2,7 +2,7 @@
 (function () {
   'use strict'
   var E = window.EDU, h = E.h, P = E.puzzles, entries = E.D.words || []
-  var board = P.searchGrid(entries.map(function (entry) { return P.normalize(entry.word) }))
+  var board = P.searchGrid(entries.map(function (entry) { return P.normalize(entry.word) }), E.D.language)
   var found = new Set(), colored = new Set(), start = null, active = [0, 0], buttons = [], marks = []
   var result = h('p', { class: 'resultado' })
   function coordinate(r, c) { return E.label('row', 'Fila') + ' ' + (r + 1) + ', ' + E.label('column', 'Columna') + ' ' + (c + 1) }

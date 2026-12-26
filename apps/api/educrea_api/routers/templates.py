@@ -1,5 +1,4 @@
 import json
-import secrets
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,17 +11,12 @@ from ..models import ProjectFile, User
 from ..models.entities import utcnow
 from ..security import current_user, require_csrf
 from ..services import calc, templates as service, to_ficha
+from ..services.brief import new_brief
 from ..services.project_files import MAX_FILES, validate_content
 from ..services.project_info import brief_of
 from ..services.projects import project_for_owner
 
 router = APIRouter(tags=["templates"])
-CALC_FIELDS = ("calc_ops", "calc_digits", "calc_count", "calc_seed", "calc_problems", "calc_format", "calc_carry",
-               "calc_remainder", "calc_multiplier")
-
-BRIEF_FIELDS = ("title", "instructions", "language", "level", "accessibility", "area", "course", "illustrations",
-                "gap_mode", "mix", "answer_key", "exercise_types", "exercise_count", "levels", "reading",
-                *CALC_FIELDS)
 
 
 class ApplyTemplate(BaseModel):
@@ -43,49 +37,7 @@ def apply_template(project_id: UUID, data: ApplyTemplate, user: User = Depends(r
     template = service.get(data.template)
     if db.scalar(select(func.count(ProjectFile.id)).where(ProjectFile.project_id == project_id)):
         raise HTTPException(409, "Las plantillas solo se aplican a proyectos vacíos")
-    brief = {key: data.brief[key] for key in BRIEF_FIELDS if key in data.brief}
-    if template.id == "huecos":
-        brief["gap_mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
-    if template.id == "bateria":
-        mix = brief.get("mix") if isinstance(brief.get("mix"), list) else []
-        chosen = [kind for kind in ("choice", "true_false", "gap") if kind in mix]
-        brief["mix"] = chosen or ["choice", "true_false", "gap"]
-        brief["gap_mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
-    if template.kind == "ficha":
-        brief["answer_key"] = brief.get("answer_key") is not False  # new worksheets include it unless unticked
-        types, count = service.exercise_settings(brief)
-        brief["exercise_types"] = types
-        if count:
-            brief["exercise_count"] = count
-        else:
-            brief.pop("exercise_count", None)
-        if service.multilevel(brief):
-            brief["levels"] = 3
-        else:
-            brief.pop("levels", None)
-        if service.reading(brief):
-            brief["reading"] = True
-        else:
-            brief.pop("reading", None)
-    else:
-        for key in ("answer_key", "exercise_types", "exercise_count", "levels", "reading"):
-            brief.pop(key, None)
-    if template.id == "calculo":
-        if not isinstance(brief.get("calc_seed"), int):  # each new sheet gets its own operations
-            brief["calc_seed"] = secrets.randbelow(10**9)
-        brief.update(calc.settings(brief), calc_problems=service.calc_problems(brief), answer_key=True)
-        brief.pop("exercise_types", None)
-        brief.pop("exercise_count", None)
-        brief.pop("levels", None)
-        brief.pop("reading", None)
-    else:
-        for key in CALC_FIELDS:
-            brief.pop(key, None)
-    if "illustrations" in brief:
-        brief["illustrations"] = brief["illustrations"] is True  # only a flag: never text for the prompt
-    brief["title"] = str(brief.get("title") or project.title)[:160]
-    brief["language"] = brief.get("language") if brief.get("language") in ("es", "ca", "va", "en") else "es"
-    brief.update(kind="ficha" if template.kind == "ficha" else "actividad", template=template.id)
+    brief = new_brief(template, data.brief, project.title)
     files = {"activity.json": json.dumps(brief, ensure_ascii=False, indent=2) + "\n",
              **service.initial_files(template.id, brief)}
     for content in files.values():

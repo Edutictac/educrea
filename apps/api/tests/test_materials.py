@@ -233,3 +233,12 @@ def test_the_pdf_shows_the_emojis(tmp_path):
     (tmp_path / "a.pdf").write_bytes(converter.convert(source, "T", "pdf"))
     listed = subprocess.run(["pdfimages", "-list", tmp_path / "a.pdf"], capture_output=True, text=True).stdout
     assert len(re.findall(r"^\s+\d+\s+\d+\s+image", listed, re.MULTILINE)) >= 4
+
+
+def test_render_says_the_language_of_the_document(client: TestClient):
+    headers, base, file = setup(client)
+    assert client.get(f"{base}/files/{file['id']}/render").json()["language"] == "es"
+    client.post(f"{base}/files", headers=headers, json={"path": "activity.json", "content": '{"language": "va"}'})
+    note = client.post(f"{base}/files", headers=headers, json={"path": "nota.md", "content": "Hola"}).json()
+    for item in (file, note):
+        assert client.get(f"{base}/files/{item['id']}/render").json()["language"] == "ca-ES-valencia"

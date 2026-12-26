@@ -69,9 +69,10 @@ def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_us
     title = document_title(db, project_id, file)
     if is_worksheet(file):
         html = worksheet.worksheet_body(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title)
-        return {"html": html, "title": materials.title_of(file.path, file.content, title), "version": file.version, "style": worksheet.style(project_font(db, project_id))}
+        return {"html": html, "title": materials.title_of(file.path, file.content, title), "version": file.version,
+                "language": project_language(db, project_id), "style": worksheet.style(project_font(db, project_id))}
     return {"html": materials.render_markdown(file.content, assets.assets_for(db, project_id)), "title": materials.title_of(file.path, file.content, title),
-            "version": file.version}
+            "version": file.version, "language": project_language(db, project_id)}
 
 
 def worksheet_name(answers: bool) -> str:

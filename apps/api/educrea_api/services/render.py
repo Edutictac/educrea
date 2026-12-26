@@ -42,8 +42,9 @@ def static_document(entry: str, files: dict[str, str]) -> str:
     document = re.sub(r"\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", document, flags=re.I)
     document = re.sub(r"<(iframe|object|embed|base|meta\s+http-equiv)\b[^>]*>", "", document, flags=re.I)
     meta = f'<meta http-equiv="Content-Security-Policy" content="{STATIC_CSP}">'
-    head = re.search(r"<head[^>]*>", document, re.I)
-    return document[:head.end()] + meta + document[head.end():] if head else meta + document
+    doctype = re.match(r"\s*<!doctype[^>]*>", document, re.I)  # nothing of the page before the policy
+    start = doctype.end() if doctype else 0
+    return document[:start] + meta + document[start:]
 
 
 def render_png(entry: str, files: dict[str, str], width: int, height: int, assets: list | None = None) -> bytes:

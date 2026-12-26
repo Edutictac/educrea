@@ -745,3 +745,37 @@ def test_restoring_the_brief_restores_its_options(client: TestClient):
     assert client.post(f"{base}/history/{first['id']}/restore", headers=headers).status_code == 200
     data = service.parse_data(project_file(client, base, "datos.js")["content"])
     assert data["language"] == "va" and "early" not in data["accessibility"]
+
+
+def generated(client: TestClient, base: str, headers: dict, *changes: tuple[str, str]) -> dict:
+    app.dependency_overrides[get_gemini_provider] = lambda: StubGemini(json.dumps({
+        "summary": "Prova", "changes": [{"path": path, "content": content} for path, content in changes]}))
+    proposal = client.post(f"{base}/ai/from-brief", headers=headers).json()
+    assert proposal["status"] == "applied", proposal
+    return proposal
+
+
+def test_undo_still_works_after_changing_an_option(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    sample = service.parse_data(project_file(client, base, "datos.js")["content"])
+    new = {**sample, "instructions": "Llig i tria."}
+    undo = f"{base}/ai/proposals/{generated(client, base, headers, ('datos.js', service.data_js(new)))['id']}/restore"
+    save_brief(client, base, headers, accessibility={"large_text": True})
+    assert client.post(undo, headers=headers).status_code == 200
+    data = service.parse_data(project_file(client, base, "datos.js")["content"])
+    assert data["instructions"] == sample["instructions"] and data["accessibility"]["large_text"] is True
+
+
+def test_undo_never_discards_exercises_edited_after_the_proposal(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    new = {**service.parse_data(project_file(client, base, "datos.js")["content"]), "instructions": "Llig i tria."}
+    undo = f"{base}/ai/proposals/{generated(client, base, headers, ('datos.js', service.data_js(new)))['id']}/restore"
+    file = project_file(client, base, "datos.js")
+    client.put(f"{base}/files/{file['id']}", headers=headers, json={
+        "content": service.data_js({**new, "instructions": "La meua consigna."}), "expected_version": file["version"]})
+    save_brief(client, base, headers, accessibility={"large_text": True})
+    assert client.post(undo, headers=headers).status_code == 409

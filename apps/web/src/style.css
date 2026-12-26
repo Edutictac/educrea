@@ -189,6 +189,12 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
   .viewer { height: 100%; }
   .viewer-frame { min-height: 0; }
 }
+/* The four project tabs have to fit in the narrow work column without scrolling */
+@media (min-width: 1100px) and (max-width: 1365px) { .work-column .tabbar button { padding-inline: .55rem; } }
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .work-column .tabbar button { padding-inline: .4rem; }
+  .work-column .tabbar button svg { display: none; }
+}
 
 /* Legacy panel classes kept for the components */
 .teacher-panel, .advanced-panel { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow-sm); }

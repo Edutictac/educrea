@@ -263,11 +263,16 @@ def chunk_pages(pages: list[tuple[int | None, str]]) -> list[dict]:
     return chunks
 
 
-def ingest(db: Session, project_id: UUID, title: str, filename: str, pages: list[tuple[int | None, str]],
-           url: str | None = None) -> Source:
+def checked_size(pages: list[tuple[int | None, str]]) -> int:
     total = sum(len(text) for _, text in pages)
     if total > MAX_TEXT_CHARS:
         raise HTTPException(413, "El documento contiene demasiado texto (máximo unos 3 millones de caracteres)")
+    return total
+
+
+def ingest(db: Session, project_id: UUID, title: str, filename: str, pages: list[tuple[int | None, str]],
+           url: str | None = None) -> Source:
+    total = checked_size(pages)
     chunks = chunk_pages(pages)
     if not chunks:
         raise HTTPException(422, "El documento no contiene texto utilizable")
@@ -289,7 +294,7 @@ def reingest(db: Session, source: Source) -> Source:
 
     final_url, extension, data = fetch_url.fetch(source.url or "")
     pages = extract(fetch_url.filename(final_url, extension), data)
-    total = sum(len(text) for _, text in pages)
+    total = checked_size(pages)
     chunks = chunk_pages(pages)
     if not chunks:
         raise HTTPException(422, "La URL no contiene texto utilizable")

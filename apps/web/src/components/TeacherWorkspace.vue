@@ -4,6 +4,8 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { locale, t } from '../i18n'
 import { apiMessage } from '../i18n/apiErrors'
+import { CALC_CARRIES, CALC_FORMATS, CALC_OPS, EXERCISE_TYPES, PRINT_FONTS, activityFrom, briefToStore, calcKey, isCalcBrief, parseBrief,
+  type Activity, type StoredBrief } from '../services/brief'
 import { LEVELS, courseExample } from '../services/levels'
 import { changeProposal, type Proposal, AiError, streamTeacherAction } from '../services/ai'
 import { useAuthStore } from '../stores/auth'
@@ -31,21 +33,9 @@ const missingSections = ref<string[]>([])
 const cancelling = ref(false)  // cancelled, looking for what the server kept
 const keptAfterCancel = ref(false)
 const files = useFilesStore()
-type Activity = { kind: 'actividad' | 'situacion' | 'ficha'; title: string; instructions: string; language: string; level: string;
-  activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean; font: PrintFont }; answer_key: boolean
-  exercise_types: ExerciseType[]; exercise_count: number | null; levels: 1 | 3; reading: boolean
-  calc_ops: CalcOp[]; calc_digits: number; calc_count: number; calc_problems: number
-  calc_format: CalcFormat; calc_carry: CalcCarry; calc_remainder: boolean; calc_multiplier: 1 | 2
-  area: string; course: string; sessions: number; context: string; challenge: string; final_product: string;
-  evaluation: string; diversity: string }
-const defaults: Activity = { kind: 'actividad', title: '', instructions: '', language: 'es', level: 'primaria',
-  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false, font: 'normal' }, answer_key: false, exercise_types: [], exercise_count: null, levels: 1, reading: false,
-  calc_ops: ['add', 'sub'], calc_digits: 2, calc_count: 12, calc_problems: 3,
-  calc_format: 'line', calc_carry: 'any', calc_remainder: false, calc_multiplier: 1,
-  area: '', course: '', sessions: 4, context: '', challenge: '', final_product: '', evaluation: '', diversity: '' }
-const activity = ref<Activity>(structuredClone(defaults))
-const baseline = ref(JSON.stringify(defaults))
-const original = ref<Record<string, unknown>>({})
+const activity = ref<Activity>(activityFrom({}))
+const baseline = ref(JSON.stringify(activity.value))
+const original = ref<StoredBrief>({})
 const file = ref<ProjectFile | null>(null)
 const error = ref('')
 const success = ref('')
@@ -54,21 +44,7 @@ const loading = ref(true)
 const dirty = computed(() => JSON.stringify(activity.value) !== baseline.value)
 const templates = ref<TemplateInfo[]>([])
 const template = computed(() => templates.value.find(item => item.id === original.value.template) ?? null)
-// Exercise types of a printable worksheet (same ids as the API's FICHA_EXERCISES).
-const PRINT_FONTS = ['normal', 'cursive', 'dyslexia'] as const
-type PrintFont = typeof PRINT_FONTS[number]
-const EXERCISE_TYPES = ['choice', 'true_false', 'gap', 'order', 'match', 'classify', 'open', 'calc'] as const
-type ExerciseType = typeof EXERCISE_TYPES[number]
-// Calculation worksheet («calculo» template): the API generates the operations from these settings.
-const CALC_OPS = ['add', 'sub', 'mul', 'div', 'mixed'] as const
-type CalcOp = typeof CALC_OPS[number]
-const CALC_FORMATS = ['line', 'column'] as const
-type CalcFormat = typeof CALC_FORMATS[number]
-const CALC_CARRIES = ['any', 'with', 'without'] as const
-type CalcCarry = typeof CALC_CARRIES[number]
-const isCalc = computed(() => original.value.template === 'calculo')
-const calcKey = (value: Activity) => JSON.stringify([value.calc_ops, value.calc_digits, value.calc_count,
-  value.calc_format, value.calc_carry, value.calc_remainder, value.calc_multiplier])
+const isCalc = computed(() => isCalcBrief(original.value))
 const calcBusy = ref(false)
 async function newOperations(fresh: boolean) {
   if (calcBusy.value) return
@@ -129,45 +105,8 @@ onMounted(async () => {
     const summary = files.items.find(item => item.path === 'activity.json')
     if (summary) {
       file.value = await files.get(props.projectId, summary.id)
-      const parsed: unknown = file.value.content.trim() ? JSON.parse(file.value.content) : {}
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error(t('invalidActivity'))
-      original.value = parsed as Record<string, unknown>
-      const source = original.value
-      const accessibility = typeof source.accessibility === 'object' && source.accessibility !== null
-        ? source.accessibility as Record<string, unknown> : {}
-      activity.value = {
-        kind: source.kind === 'situacion' || source.kind === 'ficha' ? source.kind : 'actividad',
-        title: typeof source.title === 'string' ? source.title : '',
-        instructions: typeof source.instructions === 'string' ? source.instructions : '',
-        language: typeof source.language === 'string' ? source.language : 'es',
-        level: typeof source.level === 'string' ? source.level : 'primaria',
-        activity_type: typeof source.activity_type === 'string' ? source.activity_type : 'cuestionario',
-        accessibility: { large_text: accessibility.large_text === true, high_contrast: accessibility.high_contrast === true,
-          font: PRINT_FONTS.includes(accessibility.font as PrintFont) ? accessibility.font as PrintFont : 'normal' },
-        answer_key: source.answer_key === true,
-        exercise_types: Array.isArray(source.exercise_types)
-          ? source.exercise_types.filter((kind): kind is ExerciseType => (EXERCISE_TYPES as readonly unknown[]).includes(kind)) : [],
-        exercise_count: typeof source.exercise_count === 'number' ? source.exercise_count : null,
-        levels: source.levels === 3 ? 3 : 1,
-        reading: source.reading === true,
-        calc_ops: Array.isArray(source.calc_ops) && source.calc_ops.some(op => (CALC_OPS as readonly unknown[]).includes(op))
-          ? source.calc_ops.filter((op): op is CalcOp => (CALC_OPS as readonly unknown[]).includes(op)) : ['add', 'sub'],
-        calc_digits: typeof source.calc_digits === 'number' ? source.calc_digits : 2,
-        calc_count: typeof source.calc_count === 'number' ? source.calc_count : 12,
-        calc_problems: typeof source.calc_problems === 'number' ? source.calc_problems : 3,
-        calc_format: source.calc_format === 'column' ? 'column' : 'line',
-        calc_carry: CALC_CARRIES.includes(source.calc_carry as CalcCarry) ? source.calc_carry as CalcCarry : 'any',
-        calc_remainder: source.calc_remainder === true,
-        calc_multiplier: source.calc_multiplier === 2 ? 2 : 1,
-        area: typeof source.area === 'string' ? source.area : '',
-        course: typeof source.course === 'string' ? source.course : '',
-        sessions: typeof source.sessions === 'number' ? source.sessions : 4,
-        context: typeof source.context === 'string' ? source.context : '',
-        challenge: typeof source.challenge === 'string' ? source.challenge : '',
-        final_product: typeof source.final_product === 'string' ? source.final_product : '',
-        evaluation: typeof source.evaluation === 'string' ? source.evaluation : '',
-        diversity: typeof source.diversity === 'string' ? source.diversity : '',
-      }
+      original.value = parseBrief(file.value.content)
+      activity.value = activityFrom(original.value)
       baseline.value = JSON.stringify(activity.value)
     }
   } catch (cause) {
@@ -178,24 +117,13 @@ onMounted(async () => {
 
 async function save() {
   error.value = ''; success.value = ''
-  const saved: Record<string, unknown> = { ...original.value, ...activity.value,
-    accessibility: { ...(typeof original.value.accessibility === 'object' && original.value.accessibility !== null
-      ? original.value.accessibility as Record<string, unknown> : {}), ...activity.value.accessibility },
-    // An emptied number input gives '': store «let the AI decide» as null.
-    exercise_count: Number.isInteger(activity.value.exercise_count) ? activity.value.exercise_count : null,
-  }
-  // Calculation settings only belong to calculation worksheets; the worksheet fields not to interactive activities.
-  if (!isCalc.value) for (const key of ['calc_ops', 'calc_digits', 'calc_count', 'calc_problems', 'calc_format', 'calc_carry', 'calc_remainder', 'calc_multiplier']) delete saved[key]
-  if (activity.value.kind !== 'ficha') for (const key of ['answer_key', 'exercise_types', 'exercise_count']) delete saved[key]
-  if (activity.value.kind !== 'ficha' || isCalc.value || activity.value.levels !== 3) delete saved.levels
-  if (activity.value.kind !== 'ficha' || isCalc.value || !activity.value.reading) delete saved.reading
-  const content = JSON.stringify(saved, null, 2) + '\n'
+  const content = JSON.stringify(briefToStore(original.value, activity.value), null, 2) + '\n'
   try {
     file.value = file.value
       ? await files.save(props.projectId, file.value, content)
       : await files.create(props.projectId, 'activity.json', content)
     const calcChanged = isCalc.value && calcKey(JSON.parse(baseline.value) as Activity) !== calcKey(activity.value)
-    original.value = JSON.parse(content) as Record<string, unknown>
+    original.value = JSON.parse(content) as StoredBrief
     baseline.value = JSON.stringify(activity.value)
     generated.value = false; needsProvider.value = false
     if (calcChanged) await newOperations(false)

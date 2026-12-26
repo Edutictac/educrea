@@ -97,6 +97,16 @@ def test_repeated_steps_are_right_in_either_place():
 
 
 @browser
+@pytest.mark.parametrize("steps", ["ab", "axx", "xax"])
+@pytest.mark.parametrize("draw", ["0", "0.999", "0.5"])
+def test_ordering_never_starts_solved(steps, draw):
+    out = run(activity("ordenar", {"items": [{"text": t} for t in steps]}),
+              "out.list = Array.from(document.querySelectorAll('.lista strong')).map(function (s) { return s.textContent.replace(/^\\d+\\. /, '') }).join('')",
+              f"<script>Math.random = function () {{ return {draw} }}</script>")
+    assert out["list"] != steps and sorted(out["list"]) == sorted(steps)
+
+
+@browser
 @pytest.mark.parametrize("template_id,data", [
     ("huecos", {"mode": "text", "items": [{"text": "Bec ___.", "answers": ["l'aigua"]}]}),
     ("bateria", {"blocks": [{"type": "gap", "mode": "text", "items": [{"text": "Bec ___.", "answers": ["l'aigua"]}]}]})])

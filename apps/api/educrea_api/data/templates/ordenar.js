@@ -3,12 +3,18 @@
   'use strict'
   var E = window.EDU, h = E.h, items = E.D.items || []
   var order = E.shuffle(items.map(function (_, i) { return i }))
-  if (items.length > 1 && order.every(function (v, i) { return v === i })) order.reverse()
   var list = h('ol', { class: 'lista' })
   var result = h('p', { class: 'resultado' })
   function text(i) { return typeof items[i] === 'string' ? items[i] : items[i].text }
   // Two steps with the same text and picture cannot be told apart, so either of them is right.
   function same(a, b) { return a === b || (text(a) === text(b) && (items[a].image || '') === (items[b].image || '')) }
+  // Never start already solved, also when repeated steps make another order look right.
+  function solved() { return order.every(function (item, position) { return same(item, position) }) }
+  if (solved()) order.reverse()
+  if (solved()) {
+    var swap = order.findIndex(function (_, i) { return i + 1 < order.length && !same(i, i + 1) })
+    if (swap >= 0) { var moved = order[swap]; order[swap] = order[swap + 1]; order[swap + 1] = moved }
+  }
   function render(focus, solved) {
     list.textContent = ''
     order.forEach(function (item, position) {

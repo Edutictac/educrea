@@ -96,6 +96,7 @@ def restore_version(project_id: UUID, version_id: UUID, user: User = Depends(req
     project.updated_at = utcnow()
     db.commit()
     db.info.pop("version_source", None)
-    row = db.scalar(select(FileVersion).where(FileVersion.project_id == project_id, FileVersion.path == old.path,
-                                              FileVersion.version == file.version))
+    # The latest one: saving the same text raises the version of the file without leaving a new row here.
+    row = db.scalar(select(FileVersion).where(FileVersion.project_id == project_id, FileVersion.path == old.path)
+                    .order_by(FileVersion.version.desc()).limit(1))
     return summary(row)

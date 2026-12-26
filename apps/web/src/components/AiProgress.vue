@@ -23,9 +23,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warn)
   // Whoever went to another tab meanwhile sees in its title that this one has finished.
   if (!document.hidden) return
-  const title = document.title
-  document.title = `● ${title}`
-  document.addEventListener('visibilitychange', () => { document.title = title }, { once: true })
+  document.title = `● ${document.title}`
+  document.addEventListener('visibilitychange', () => { document.title = document.title.replace(/^● /, '') }, { once: true })
 })
 const seconds = computed(() => Math.floor((now.value - started) / 1000))
 const elapsed = computed(() => `${Math.floor(seconds.value / 60)}:${String(seconds.value % 60).padStart(2, '0')}`)
@@ -52,7 +51,7 @@ function announce() {
   if (props.wait !== undefined && !said) announcement.value = `${announcement.value.replace(/[.…]+$/, '')}. ${waitText(props.wait)}`
   said = true
 }
-watch(() => [props.stage, props.retry, props.section?.index], announce)
+watch(() => [props.stage, props.retry, props.section?.index], () => { if (said) announce() })  // not before the first one, which would be read twice
 // Screen readers read what changes in a status region, not the text it is born with.
 let first: ReturnType<typeof setTimeout> | undefined
 onMounted(() => { first = setTimeout(announce, 100) })

@@ -327,8 +327,8 @@ async function generateFirstVersion() {
         <p class="hint">{{ t('calcHint') }}</p>
         <div class="actions"><button type="button" class="secondary" :disabled="dirty || calcBusy" @click="newOperations(true)">{{ t('calcNew') }}</button></div>
       </fieldset>
-      <label v-if="activity.kind === 'ficha' && !isCalc" class="full check"><input v-model="activity.answer_key" type="checkbox" />{{ t('answerKey') }}
-        <span class="hint">{{ t('answerKeyHint') }}</span></label>
+      <label v-if="activity.kind === 'ficha' && !isCalc" class="full check"><input v-model="activity.answer_key" type="checkbox" />
+        <span>{{ t('answerKey') }}<span class="hint check-hint">{{ t('answerKeyHint') }}</span></span></label>
       <fieldset v-if="activity.kind === 'ficha' && !isCalc" class="full exercise-types">
         <legend>{{ t('exerciseTypes') }} <span v-if="!activity.reading" class="hint">({{ t('exerciseTypesHint') }})</span></legend>
         <label class="check"><input v-model="activity.reading" type="checkbox" />{{ t('readingOption') }}</label>

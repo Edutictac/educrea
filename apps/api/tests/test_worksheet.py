@@ -1,7 +1,9 @@
 import json
 import re
+import shutil
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from educrea_api.services import materials, worksheet
@@ -151,3 +153,45 @@ def test_credits_follow_the_document_language_but_bank_credits_are_untouched():
     assert "Pictogrames 1, 2 combinats. Autoria: Sergio Palao" in shown and "Llicència: CC BY-NC-SA" in shown
     assert "Licencia: de otro autor" in shown
     assert "Créditos de las imágenes" in materials.credits_html([own])
+
+
+def test_compact_layout_is_used_only_when_it_saves_a_page(monkeypatch):
+    from fastapi import HTTPException
+
+    from educrea_api.services import render
+
+    def pdf(pages: int) -> bytes:
+        return b"<< /Type /Pages >>" + b"<< /Type /Page /Parent 1 0 R >>" * pages
+
+    def fitting(usual: int, compact: int | None) -> int:
+        def fake(document: str) -> bytes:
+            if "COMPACT" not in document:
+                return pdf(usual)
+            if compact is None:
+                raise HTTPException(429, "ocupado")
+            return pdf(compact)
+        monkeypatch.setattr(render, "render_pdf", fake)
+        return render.pdf_pages(render.render_fitting_pdf("<style>a{}</style><p>x</p>", "COMPACT"))
+
+    assert render.pdf_pages(pdf(3)) == 3
+    assert fitting(2, 1) == 1
+    assert fitting(2, 2) == 2
+    assert fitting(1, 1) == 1
+    assert fitting(2, None) == 2  # a busy server keeps the first PDF
+
+
+@pytest.mark.skipif(not (shutil.which("chromium") and shutil.which("bwrap")), reason="chromium/bwrap not installed")
+def test_a_short_worksheet_fits_on_one_page():
+    from educrea_api.services import render
+
+    options = "\n".join(f"   - ☐ {letter}) Opción {letter}" for letter in "abc")
+    table = "   | Afirmación | V | F |\n   |---|---|---|\n" + "\n".join(f"   | {letter}) La nieve es agua. |  |  |" for letter in "abc")
+    gaps = "\n\n".join(f"   {letter}) El Sol calienta el ____." for letter in "abc")
+    source = ("# El agua\n\n## Objetivo\n\nReconocer los cambios de estado.\n\n## Recuerda\n\n- El Sol calienta el agua.\n"
+              "- El vapor se enfría.\n- El agua vuelve.\n\n## Actividades\n\n"
+              f"1. **Elige.**\n\n{options}\n\n2. **Marca.**\n\n{table}\n\n3. **Completa.**\n\n{gaps}\n\n4. **Elige.**\n\n{options}\n\n"
+              "## Para terminar\n\n- Sé explicar qué es la evaporación.\n- Puedo ordenar las fases del ciclo del agua.\n"
+              "- Sé decir tres formas de precipitación.\n")
+    document = worksheet.worksheet_document("ficha.md", source, answers=False)
+    assert render.pdf_pages(render.render_pdf(document)) == 2
+    assert render.pdf_pages(render.render_fitting_pdf(document, worksheet.COMPACT)) == 1

@@ -125,7 +125,7 @@ def export_versions(project_id: UUID, file_id: UUID, fmt: str, count: int = Quer
     name = download_name(f"{worksheet_name(answers)}-versiones", f".{fmt}")
     if fmt == "html":
         return attachment(document, "text/html; charset=utf-8", name)
-    return attachment(render.render_pdf(document), "application/pdf", name)
+    return attachment(render.render_fitting_pdf(document, worksheet.COMPACT), "application/pdf", name)
 
 
 @router.get("/files/{file_id}/export.{fmt}")
@@ -138,7 +138,7 @@ def export_file_converted(project_id: UUID, file_id: UUID, fmt: str, answers: bo
     if fmt == "pdf" and is_worksheet(file):
         document = worksheet.worksheet_document(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title, answers,
                                                 project_font(db, project_id))
-        return attachment(render.render_pdf(document), "application/pdf", download_name(worksheet_name(answers), ".pdf"))
+        return attachment(render.render_fitting_pdf(document, worksheet.COMPACT), "application/pdf", download_name(worksheet_name(answers), ".pdf"))
     content, name = file.content, file.path.rsplit(".", 1)[0]
     if is_worksheet(file) and not answers:
         content, name = worksheet.strip_answer_key(content), worksheet_name(False)

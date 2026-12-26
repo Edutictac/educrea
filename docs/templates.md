@@ -205,6 +205,7 @@ En `ficha.md` la cuadrícula es una tabla normal: `■` marca las casillas que n
 filtro de DOCX dibujan solo las casillas con letra. En PDF, si la cuadrícula es estrecha, las
 pistas van a su lado; si no, debajo en dos columnas. Las casillas se reducen hasta 6,5 mm para que quepa todo en una página. Cuando
 no cabe, la cuadrícula se queda en la primera y el bloque de pistas pasa entero a la siguiente. En DOCX los números de las casillas son pequeños, pero editables.
+En pantallas estrechas las casillas se encogen hasta caber y las pistas van debajo; el papel no cambia.
 
 ## Operaciones en columna, llevadas y resto (2026-12-25)
 

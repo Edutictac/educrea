@@ -2,6 +2,7 @@
 import json
 import threading
 from datetime import timedelta
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -83,6 +84,16 @@ def test_sources_are_searched_outside_the_event_loop(client: TestClient, monkeyp
         "source_ids": [source["id"]]})
     assert {"search", "loop"} <= used.keys(), response.text
     assert used["search"] != used["loop"]
+
+
+def test_an_answer_without_quotes_does_not_read_the_sources_again(client: TestClient, statements):
+    headers, project_id = setup_user(client)
+    source = upload_source(client, headers, f"/api/projects/{project_id}", "curriculo.md", CURRICULUM.encode()).json()
+    statements.clear()
+    with Session(engine) as db:
+        ids = UUID(project_id), [UUID(source["id"])]
+        assert sources.verify_quotes(db, *ids, []) == [] and not statements
+        assert [row["verified"] for row in sources.verify_quotes(db, *ids, ["esto no aparece en el currículo"])] == [False]
 
 
 def test_budgets_are_added_up_by_the_database(client: TestClient):

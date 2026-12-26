@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from educrea_api.services import fonts, puzzles, templates, to_ficha, worksheet
@@ -22,6 +23,18 @@ def test_word_search_places_every_word_forward_and_is_deterministic():
     assert all(cell in puzzles.ALPHABET for row in grid for cell in row)
     assert puzzles.word_search(WORDS, "seed") == (grid, placements)
     assert puzzles.word_search(WORDS, "other")[0] != grid
+
+
+@pytest.mark.parametrize("language,words,expected", [
+    ("es", ["sol", "luna"], {"Ñ"}), ("va", ["sol", "lluna"], {"Ç"}), ("ca", ["sol", "lluna"], {"Ç"}), ("en", ["sun", "moon"], set()),
+    ("va", ["plaça", "El Niño"], {"Ñ", "Ç"}), ("en", ["façade", "moon"], {"Ç"})])
+def test_the_filling_has_the_special_letters_of_the_language_and_of_the_words(language, words, expected):
+    filled = set()
+    for seed in range(12):  # about 150 letters each time: enough for every one to come up
+        grid, placements = puzzles.word_search(words, str(seed), language)
+        taken = set().union(*(puzzles.cells(p) for p in placements))
+        filled |= {letter for r, row in enumerate(grid) for c, letter in enumerate(row) if (r, c) not in taken}
+    assert filled == set("ABCDEFGHIJKLMNOPQRSTUVWXYZ") | expected
 
 
 def test_word_search_becomes_a_printable_worksheet():

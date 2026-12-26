@@ -2,10 +2,12 @@
 (function () {
   'use strict'
   var E = window.EDU, h = E.h, blocks = E.D.blocks || [], rows = []
-  var form = h('form', { novalidate: true })
+  var form = h('form', { novalidate: true,
+    onsubmit: function (event) { event.preventDefault() } }) // Enter in a single text gap would reload the page
 
+  // Phones type a curly apostrophe: «l’aigua» and «l'aigua» are the same answer.
   function normalize(value) {
-    return value.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase(E.D.language === 'va' ? 'ca-ES-valencia' : E.D.language === 'ca' ? 'ca' : E.D.language === 'en' ? 'en' : 'es')
+    return value.normalize('NFC').replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ').toLocaleLowerCase(E.D.language === 'va' ? 'ca-ES-valencia' : E.D.language === 'ca' ? 'ca' : E.D.language === 'en' ? 'en' : 'es')
   }
   function heading(block, key, fallback) { return block.heading || E.label(key, fallback) }
 
@@ -71,7 +73,7 @@
     }
   })
 
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     rows.forEach(function (row) {

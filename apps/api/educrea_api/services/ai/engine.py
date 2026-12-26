@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ...models import AiProposal, Project, ProjectFile, Source
 from ...models.entities import utcnow
 from ..project_files import MAX_FILES, validate_content, validate_path
+from ..project_info import BRIEF_PATH, brief_data
 from ..projects import project_for_owner
 from .providers.gemini import free_models
 from .providers.registry import authorize, authorize_paid, free_models as provider_free_models
@@ -517,14 +518,18 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
             dua_target: str | None = None, agent_trace: list[dict] | None = None) -> AiProposal:
     project_for_owner(db, project_id, user_id)
     draft = parse_draft(text, provider)
-    template = brief_template(read_brief(db, project_id))
+    brief = read_brief(db, project_id)
+    template = brief_template(brief)
+    # A proposal that also changes the brief (another language, for instance) brings its own options.
+    new_brief = next((brief_data(change.content) for change in draft.changes if change.path == BRIEF_PATH), None)
     for change in draft.changes:
         if template and change.path == template_service.DATA_PATH:
             change.content = template_service.balance_answers(template_service.repair_strings(change.content))
+            if template_service.TEMPLATES[template].kind == "interactiva":
+                options = template_service.controls(template, new_brief or brief)
+                change.content = template_service.with_controls(change.content, options)
     changes = check_draft(draft, snapshot, selected)
-    brief = read_brief(db, project_id)
     kind = brief_kind(brief)
-    template = brief_template(brief)
     if dua_target:
         grounding = dua_grounding(draft, dua_target)
     elif source_ids or kind == "situacion":
@@ -714,6 +719,17 @@ def reject(db: Session, project_id: UUID, proposal_id: UUID, user_id: UUID) -> A
     return proposal
 
 
+def only_controls_changed(change: dict, file: ProjectFile, options: dict | None) -> bool:
+    """Saving the options of the brief rewrites the controls of datos.js, but the exercises are still the AI's."""
+    if options is None or change["path"] != template_service.DATA_PATH:
+        return False
+    try:
+        return template_service.parse_data(file.content) == template_service.parse_data(
+            template_service.with_controls(change["after_content"], options))
+    except (ValueError, RecursionError):
+        return False
+
+
 def restore(db: Session, project_id: UUID, proposal_id: UUID, user_id: UUID) -> AiProposal:
     project = db.scalar(select(Project).where(Project.id == project_id, Project.owner_id == user_id).with_for_update())
     if project is None:
@@ -724,17 +740,26 @@ def restore(db: Session, project_id: UUID, proposal_id: UUID, user_id: UUID) -> 
     db.info["version_source"] = "restore"
     current = {file.path: file for file in db.scalars(
         select(ProjectFile).where(ProjectFile.project_id == project_id))}
+    brief = read_brief(db, project_id)
+    template = brief_template(brief)
+    options = (template_service.controls(template, brief)
+               if template and template_service.TEMPLATES[template].kind == "interactiva" else None)
+    before = {}
     for change in proposal.changes:
         file = current.get(change["path"])
+        before[change["path"]] = change["before_content"]
         # Proposals applied before the version was saved always got the next one.
-        if file is None or file.version != change.get("applied_version", change["base_version"] + 1):
+        if file is not None and file.version == change.get("applied_version", change["base_version"] + 1):
+            continue
+        if file is None or change["base_version"] == 0 or not only_controls_changed(change, file, options):
             raise HTTPException(409, "El proyecto cambió desde la aplicación")
+        before[change["path"]] = template_service.with_controls(change["before_content"], options)
     for change in proposal.changes:
         file = current[change["path"]]
         if change["base_version"] == 0:
             db.delete(file)
         else:
-            file.content = change["before_content"]
+            file.content = before[change["path"]]
             file.version += 1
     proposal.status = "restored"
     project.updated_at = utcnow()

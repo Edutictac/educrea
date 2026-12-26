@@ -67,6 +67,7 @@ const valencian: Record<string, string> = {
   'El filtro de contenido ha rechazado este encargo. Reformúlalo y vuelve a intentarlo, o utiliza tu propia API.': 'El filtre de contingut ha rebutjat este encàrrec. Reformula’l i torna-ho a provar, o utilitza la teua pròpia API.',
   'El contenido supera el límite por petición de IA EduCrea.': 'El contingut supera el límit per petició d’IA EduCrea.',
   'El contexto supera el límite de IA EduCrea.': 'El context supera el límit d’IA EduCrea.',
+  'La propuesta supera el límite de archivos': 'La proposta supera el límit de fitxers',
   'Configura un proveedor gratuito y confirma un modelo antes de generar': 'Configura un proveïdor gratuït i confirma un model abans de generar',
   'Configura una IA gratuita para que pueda describir las ilustraciones': 'Configura una IA gratuïta perquè puga descriure les il·lustracions',
   'Ninguna IA gratuita ha podido describir las ilustraciones ahora. Vuelve a intentarlo en unos minutos.': 'Cap IA gratuïta ha pogut descriure les il·lustracions ara. Torna-ho a provar d’ací a uns minuts.',
@@ -102,6 +103,14 @@ const WITH_VALUES: [RegExp, string, string][] = [
   [/^Hay un texto demasiado largo para este juego \(máximo (\d+) caracteres\): («.*»)$/s,
     'Hi ha un text massa llarg per a este joc (màxim $1 caràcters): $2',
     'One text is too long for this game (maximum $1 characters): $2'],
+  // Notes of a learning situation that was not finished.
+  [/^la redacción se ha detenido: se ha cancelado o se ha cortado la conexión$/,
+    'la redacció s’ha aturat: s’ha cancel·lat o s’ha tallat la connexió', 'the writing stopped: it was cancelled or the connection was cut'],
+  [/^no se han podido redactar: (.+) \(se conserva el texto anterior\)$/s,
+    'no s’han pogut redactar: $1 (es conserva el text anterior)', 'these could not be written: $1 (the previous text is kept)'],
+  [/^no se han podido redactar los anexos: (.+)$/, 'no s’han pogut redactar els annexos: $1', 'these annexes could not be written: $1'],
+  [/^respuesta cortada en: (.+) \(revisa su final\)$/s,
+    'resposta tallada en: $1 (revisa’n el final)', 'answer cut in: $1 (check how it ends)'],
 ]
 export function apiMessage(detail: unknown): string {
   if (typeof detail !== 'string' || !detail) return t('error')

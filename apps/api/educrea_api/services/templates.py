@@ -295,17 +295,17 @@ class ReadingData(Base):
 
 LABELS = {
     "es": {"check": "Comprobar", "retry": "Volver a empezar", "correct": "¡Correcto!", "incorrect": "No es correcto.",
-           "unanswered": "Sin responder.", "score": "{n} de {total}", "listen": "Escuchar", "choose": "Elige…", "up": "Subir", "down": "Bajar",
+           "unanswered": "Sin responder.", "score": "{n} de {total}", "readAloud": "Escuchar", "choose": "Elige…", "up": "Subir", "down": "Bajar",
            "position": "posición", "allRight": "¡Todo en orden!", "inPlace": "en su sitio.",
            "flip": "Pulsa para girar", "groups": "Grupos", "next": "Continuar", "more": "Saber más",
            "listen": "Escucha el audio", "transcript": "Transcripción o descripción del audio", "audioMissing": "Añade un audio al proyecto antes de generar la actividad.", "audioError": "No se puede reproducir el audio. Consulta la transcripción o revisa el archivo.", "true": "Verdadero", "false": "Falso", "gap": "Hueco", "wordBank": "Banco de palabras", "done": "¡Has terminado!", "blockChoice": "Elige la respuesta", "blockTrueFalse": "Verdadero o falso", "blockGap": "Completa la frase"},
     "va": {"check": "Comprovar", "retry": "Tornar a començar", "correct": "Correcte!", "incorrect": "No és correcte.",
-           "unanswered": "Sense respondre.", "score": "{n} de {total}", "listen": "Escolta", "choose": "Tria…", "up": "Pujar", "down": "Baixar",
+           "unanswered": "Sense respondre.", "score": "{n} de {total}", "readAloud": "Escolta", "choose": "Tria…", "up": "Pujar", "down": "Baixar",
            "position": "posició", "allRight": "Tot en ordre!", "inPlace": "al seu lloc.",
            "flip": "Prem per a girar", "groups": "Grups", "next": "Continuar", "more": "Saber-ne més",
            "listen": "Escolta l’àudio", "transcript": "Transcripció o descripció de l’àudio", "audioMissing": "Afig un àudio al projecte abans de generar l’activitat.", "audioError": "No es pot reproduir l’àudio. Consulta la transcripció o revisa el fitxer.", "true": "Vertader", "false": "Fals", "gap": "Buit", "wordBank": "Banc de paraules", "done": "Has acabat!", "blockChoice": "Tria la resposta", "blockTrueFalse": "Vertader o fals", "blockGap": "Completa la frase"},
     "en": {"check": "Check", "retry": "Start again", "correct": "Correct!", "incorrect": "Not correct.",
-           "unanswered": "Unanswered.", "score": "{n} of {total}", "listen": "Listen", "choose": "Choose…", "up": "Move up", "down": "Move down",
+           "unanswered": "Unanswered.", "score": "{n} of {total}", "readAloud": "Listen", "choose": "Choose…", "up": "Move up", "down": "Move down",
            "position": "position", "allRight": "All in order!", "inPlace": "in place.",
            "flip": "Tap to flip", "groups": "Groups", "next": "Continue", "more": "Learn more",
            "listen": "Listen to the audio", "transcript": "Transcript or description of the audio", "audioMissing": "Add an audio to the project before generating the activity.", "audioError": "The audio cannot be played. Check the transcript or the file.", "true": "True", "false": "False", "gap": "Gap", "wordBank": "Word bank", "done": "You have finished!", "blockChoice": "Choose the answer", "blockTrueFalse": "True or false", "blockGap": "Complete the sentence"},
@@ -739,27 +739,7 @@ def validate_data(template_id: str, content: str) -> list[str]:
     return []
 
 
-def initial_files(template_id: str, brief: dict) -> dict[str, str]:
-    """Files a new project gets from the template (the brief comes from activity.json)."""
-    template = get(template_id)
-    language = brief.get("language") if brief.get("language") in LABELS else "es"
-    title = str(brief.get("title") or template.names[language]).strip()[:160]
-    accessibility = brief.get("accessibility") if isinstance(brief.get("accessibility"), dict) else {}
-    if template_id == "calculo":
-        return {"ficha.md": calc.worksheet({**brief, "title": title, "language": language})}
-    if template.kind == "ficha":
-        sections = "\n\n".join(f"## {heading}\n\n" for heading in FICHA[language])
-        return {"ficha.md": f"# {title}\n\n{sections}".rstrip() + "\n"}
-    if template.kind != "interactiva":
-        return {}  # the infographic is created by the web client from its own template
-    safe_title = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    index = (TEMPLATE_DIR / "index.html").read_text(encoding="utf-8")
-    index = index.replace("{LANG}", "ca-ES-valencia" if language == "va" else language).replace("{TITLE}", safe_title)
-    common = {"title": title, "language": language,
-              "accessibility": {"large_text": accessibility.get("large_text") is True,
-                                "high_contrast": accessibility.get("high_contrast") is True,
-                                **({"early": True} if brief.get("level") == "infantil" else {})},
-              "labels": LABELS[language]}
+def sample_content(template_id: str, brief: dict, language: str) -> dict:
     if template_id == "bateria":
         mix = brief.get("mix") if isinstance(brief.get("mix"), list) else []
         chosen = [kind for kind in ("choice", "true_false", "gap") if kind in mix] or ["choice", "true_false", "gap"]
@@ -772,14 +752,91 @@ def initial_files(template_id: str, brief: dict) -> dict[str, str]:
             if block["type"] == "gap":
                 block["mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
             blocks.append(block)
-        data = {**common, "instructions": sample["instructions"], "blocks": blocks}
+        data = {"instructions": sample["instructions"], "blocks": blocks}
     else:
-        data = {**common, **SAMPLES[template_id][language]}
+        data = dict(SAMPLES[template_id][language])
         if template_id == "huecos":
             data["mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
+    return data
+
+
+def is_sample(brief: dict, path: str, version: int, content: str) -> bool:
+    """A calculation or converted sheet already has content in its first version."""
+    template = brief.get("template")
+    if path == "ficha.md":
+        return template == "ficha" and version == 1
+    if path == "infografia.html":
+        return template == "infografia" and version == 1
+    if path != DATA_PATH or not isinstance(template, str) or template not in SAMPLES:
+        return False
+    # Saving controls can change the version and language without replacing the exercises.
+    try:
+        data = parse_data(content)
+    except (ValueError, RecursionError):
+        return False
+    for key in ("title", "language", "labels", "accessibility"):
+        data.pop(key, None)
+    return any(data == sample_content(template, brief, language) for language in SAMPLES[template])
+
+
+def controls(template_id: str, brief: dict) -> dict:
+    language = brief.get("language")
+    if not isinstance(language, str) or language not in LABELS:
+        language = "es"
+    access = brief.get("accessibility") if isinstance(brief.get("accessibility"), dict) else {}
+    labels = LABELS[language]
+    if template_id in ("sopa_letras", "crucigrama"):
+        labels = {**labels, **PUZZLE_LABELS[language]}
+    return {"language": language, "labels": labels,
+            "accessibility": {"large_text": access.get("large_text") is True,
+                              "high_contrast": access.get("high_contrast") is True,
+                              **({"early": True} if brief.get("level") == "infantil" else {})}}
+
+
+def own_label(key: str, text) -> bool:
+    """A button text written by the teacher, not one of ours in any language."""
+    return isinstance(text, str) and all(text != texts.get(key)
+                                         for texts in (*LABELS.values(), *PUZZLE_LABELS.values()))
+
+
+def with_controls(content: str, options: dict) -> str:
+    """Keep authored exercises, extensions and, in the same language, button texts. Leave non-standard scripts for the
+    advanced editor."""
+    try:
+        data = parse_data(content)
+    except (ValueError, RecursionError):
+        return content
+    updated = {**data, **options}
+    if isinstance(data.get("accessibility"), dict):
+        updated["accessibility"] = {**data["accessibility"], **options["accessibility"]}
+    if isinstance(data.get("labels"), dict):
+        same_language = data.get("language", "es") == options["language"]
+        updated["labels"] = {**data["labels"], **{key: text for key, text in options["labels"].items()
+                                                  if not (same_language and own_label(key, data["labels"].get(key)))}}
+    if "early" not in options["accessibility"]:
+        updated["accessibility"].pop("early", None)
+    return content if updated == data else data_js(updated)
+
+
+def initial_files(template_id: str, brief: dict) -> dict[str, str]:
+    """Files a new project gets from the template (the brief comes from activity.json)."""
+    template = get(template_id)
+    options = controls(template_id, brief)
+    language = options["language"]
+    title = str(brief.get("title") or template.names[language]).strip()[:160]
+    if template_id == "calculo":
+        return {"ficha.md": calc.worksheet({**brief, "title": title, "language": language})}
+    if template.kind == "ficha":
+        sections = "\n\n".join(f"## {heading}\n\n" for heading in FICHA[language])
+        return {"ficha.md": f"# {title}\n\n{sections}".rstrip() + "\n"}
+    if template.kind != "interactiva":
+        return {}  # the infographic is created by the web client from its own template
+    safe_title = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    index = (TEMPLATE_DIR / "index.html").read_text(encoding="utf-8")
+    index = index.replace("{LANG}", "ca-ES-valencia" if language == "va" else language).replace("{TITLE}", safe_title)
+    data = {"title": title, **options, **sample_content(template_id, brief, language)}
     script = (TEMPLATE_DIR / f"{template_id}.js").read_text(encoding="utf-8")
     if template_id in ("sopa_letras", "crucigrama"):
-        data["labels"] = {**LABELS[language], **PUZZLE_LABELS[language]}
         script = (TEMPLATE_DIR / "pasatiempos.js").read_text(encoding="utf-8") + "\n" + script
     return {"index.html": index,
             "style.css": (TEMPLATE_DIR / "style.css").read_text(encoding="utf-8"),

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Project, ProjectFile, User
 from ..schemas import ProjectOut
-from ..security import current_user, require_csrf
+from ..security import require_csrf, user_without_connection
 from ..services import assets, guest_workspace, inspire
 from ..services.project_info import with_kind
 from ..services.project_files import validate_content
@@ -19,12 +19,12 @@ HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "defa
 
 
 @router.get("")
-def resources(_user: User = Depends(current_user)) -> dict:
+def resources(_user: User = Depends(user_without_connection)) -> dict:
     return {"bank_url": inspire.base_url(), "items": inspire.catalogue()}
 
 
 @router.get("/{identifier}/thumbnail")
-def thumbnail(identifier: str = Path(max_length=32), _user: User = Depends(current_user)) -> Response:
+def thumbnail(identifier: str = Path(max_length=32), _user: User = Depends(user_without_connection)) -> Response:
     data, media_type = inspire.thumbnail(identifier)
     return Response(data, media_type=media_type, headers=HEADERS)
 
@@ -34,10 +34,12 @@ def create_version(identifier: str = Path(max_length=32), user: User = Depends(r
                    db: Session = Depends(get_db)) -> ProjectOut:
     """Editable project made from a published resource, with its attribution."""
     guest_workspace.check_project_limit(db, user)
+    owner_id = user.id
+    db.rollback()  # the connection goes back while the Bank answers
     title, origin, files, pictures = inspire.version(identifier)
     for content in files.values():
         validate_content(content)
-    project = Project(owner_id=user.id, slug=unique_slug(db, user.id, title), title=title,
+    project = Project(owner_id=owner_id, slug=unique_slug(db, owner_id, title), title=title,
                       description=origin)
     db.add(project)
     db.flush()

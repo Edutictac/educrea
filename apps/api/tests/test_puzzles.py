@@ -15,6 +15,28 @@ from test_templates import BROWSER, inline, run_in_browser
 PUZZLES = ['sopa_letras', 'crucigrama']
 
 
+@pytest.mark.skipif(not shutil.which('node'), reason='node not installed')
+def test_the_filling_on_screen_uses_the_special_letters_of_the_language_and_of_the_words():
+    script = r"""
+      const fs = require('fs'), vm = require('vm');
+      global.window = {EDU: {shuffle: words => words.slice()}};
+      vm.runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
+      const P = window.EDU.puzzles, found = {};
+      for (const [language, word] of [['es', 'SOL'], ['va', 'SOL'], ['ca', 'SOL'], ['en', 'SOL'], ['va', 'NIÑO'], ['en', 'PLAÇA']]) {
+        const letters = new Set();
+        for (let n = 0; n < 12; n++) {
+          const board = P.searchGrid([word, 'LUNA'], language), taken = new Set();
+          for (const p of board.placements) for (let i = 0; i < p.word.length; i++) taken.add(P.key(p.row + p.dr * i, p.col + p.dc * i));
+          board.grid.forEach((row, r) => row.forEach((letter, c) => { if (!taken.has(P.key(r, c))) letters.add(letter) }));
+        }
+        found[language + ' ' + word] = ['Ñ', 'Ç'].filter(letter => letters.has(letter)).join('') + letters.size;
+      }
+      process.stdout.write(JSON.stringify(found));
+    """
+    done = subprocess.run(['node', '-e', script, str(templates.TEMPLATE_DIR / 'pasatiempos.js')], capture_output=True, text=True, timeout=30)
+    assert json.loads(done.stdout) == {'es SOL': 'Ñ27', 'va SOL': 'Ç27', 'ca SOL': 'Ç27', 'en SOL': '26', 'va NIÑO': 'ÑÇ28', 'en PLAÇA': 'Ç27'}, done.stderr
+
+
 @pytest.mark.parametrize('template_id', PUZZLES)
 @pytest.mark.parametrize('words', [
     [{'word': 'Sol', 'clue': 'Estrella.'}],

@@ -1,5 +1,5 @@
 // EduStudio: SCORM 1.2 bridge for Aules/Moodle. It finds the LMS API in a parent window, starts the attempt and
-// reports the best score of the session (0-100) and the completion. Without an LMS it does nothing.
+// reports the best score of the attempt (0-100), also when the pupil comes back to it, and the completion. Without an LMS it does nothing.
 (function () {
   'use strict'
   function find(win) {
@@ -21,6 +21,8 @@
     if (started) {
       var status = ''
       try { status = String(api.LMSGetValue('cmi.core.lesson_status') || '') } catch (e) { status = '' }
+      // A pupil who comes back keeps the score already in the gradebook unless this session improves it.
+      try { var saved = String(api.LMSGetValue('cmi.core.score.raw') || ''); if (saved !== '' && isFinite(saved)) best = Number(saved) } catch (e) { /* no score yet */ }
       if (!status || status === 'not attempted') set('cmi.core.lesson_status', 'incomplete')
       try { api.LMSCommit('') } catch (e) { /* ignore */ }
     }

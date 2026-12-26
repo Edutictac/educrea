@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { apiMessage } from '../i18n/apiErrors'
 import { listSources, usesSources, type Source } from '../services/sources'
 import { invokeCapability, parseArguments } from '../services/capabilities'
 import { aiChoice, includedOffered, PROVIDER_NAMES } from '../services/aiChoice'
@@ -9,13 +10,14 @@ import AiProgress from './AiProgress.vue'
 import { estimateWait, timeOperation } from '../services/waitTime'
 import IncludedAiQuota from './IncludedAiQuota.vue'
 import { describeAiError, useAiProgress } from '../services/aiProgress'
+import { knownProposals, mergeProposals, savedAfterCancelling } from '../services/cancelled'
 import { useAuthStore } from '../stores/auth'
 import { AiError, budgetStatus, changeProposal, estimatePaid, includedStatus, providersStatus, quotaStatus,
   getProposal, listContextFiles, listProposals, streamProposal,
   type AgentStep, type BudgetStatus, type IncludedStatus, type PaidEstimate, type ProviderStatuses, type ProviderName, type QuotaStatus, type Proposal } from '../services/ai'
 
-const props = defineProps<{ projectId: string; canGenerate: () => boolean; automatic?: boolean; sourcesVersion?: number; initialInstruction?: string }>()
-const emit = defineEmits<{ projectChanged: [] }>()
+const props = defineProps<{ projectId: string; canGenerate: () => boolean; automatic?: boolean; sourcesVersion?: number; proposalsVersion?: number; initialInstruction?: string }>()
+const emit = defineEmits<{ projectChanged: []; decided: [proposalId: string] }>()
 const auth = useAuthStore()
 const statuses = ref<ProviderStatuses | null>(null)
 const quota = ref<QuotaStatus | null>(null)
@@ -47,6 +49,15 @@ watch(selectedId, async id => {
     proposals.value = proposals.value.map(item => item.id === id ? { ...item, changes: detail.changes } : item)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 })
+// Another panel generated, applied or cancelled something: show it here without reloading the page.
+async function refreshProposals() {
+  const fresh = await listProposals(props.projectId).catch(() => null)
+  if (!fresh) return
+  const isNew = fresh.length > 0 && !proposals.value.some(item => item.id === fresh[0].id)
+  proposals.value = mergeProposals(proposals.value, fresh)
+  if (isNew || !selected.value) selectedId.value = fresh[0]?.id ?? null
+}
+watch(() => props.proposalsVersion, refreshProposals)
 const instruction = ref(props.initialInstruction ?? '')
 const filePaths = ref<string[]>([])
 const selectedPaths = ref<string[]>([])
@@ -67,6 +78,7 @@ const stickToBottom = ref(true)
 const failedOutput = ref('')
 const failedCopied = ref(false)
 const busy = ref(false)
+const cancelling = ref(false)  // cancelled, looking for what the server kept
 const generatingAi = ref(false)  // only while a generation runs (busy is also used by apply/reject)
 const { progress, reset: resetProgress, track: trackProgress } = useAiProgress()
 const wait = ref<ReturnType<typeof estimateWait>>(null)
@@ -116,7 +128,8 @@ watch(aiChoice, applyChoice, { deep: true })
 watch(includedAvailable, available => {
   if (!available && mode.value === 'included') { mode.value = 'free'; applyChoice() }
 })
-onBeforeUnmount(() => controller?.abort())
+let unmounted = false
+onBeforeUnmount(() => { unmounted = true; controller?.abort() })
 watch([instruction, provider, model, selectedPaths, mode, useAutomatic, selectedSources], () => { estimate.value = null; paidConfirmed.value = false }, { deep: true })
 
 async function calculateEstimate() {
@@ -139,7 +152,9 @@ async function generate() {
   const finished = timeOperation('assistant')
   busy.value = true; generatingAi.value = true
   controller = new AbortController()
+  let known: Set<string> | null = null
   try {
+    known = await knownProposals(props.projectId)
     await streamProposal(props.projectId, instruction.value, mode.value === 'included' ? 'educrea' : provider.value, model.value,
       selectedPaths.value, allowFallback.value, auth.csrf,
       controller.signal, event => {
@@ -154,7 +169,7 @@ async function generate() {
       if (event.event === 'token') streaming.value = (streaming.value + event.data.text).slice(-12000)
       if (event.event === 'proposal') {
         failedOutput.value = ''
-        proposals.value.unshift(event.data)
+        proposals.value = [event.data, ...proposals.value.filter(item => item.id !== event.data.id)]
         selectedId.value = event.data.id
         streaming.value = ''
         if (event.data.status === 'applied') {
@@ -170,7 +185,7 @@ async function generate() {
   } catch (cause) {
     failedOutput.value = streaming.value
     streaming.value = ''
-    if (controller.signal.aborted) message.value = t('generationCancelled')
+    if (controller.signal.aborted) await recoverCancelled(known)
     else error.value = describeError(cause)
   } finally { busy.value = false; generatingAi.value = false; controller = null
     quota.value = await quotaStatus().catch(() => quota.value)
@@ -179,6 +194,18 @@ async function generate() {
       included.value = await includedStatus().catch(() => included.value)
     }
     estimate.value = null; paidConfirmed.value = false }
+}
+async function recoverCancelled(known: Set<string> | null) {
+  if (unmounted) return
+  cancelling.value = true; message.value = t('generationCancelling')
+  const saved = await savedAfterCancelling(props.projectId, known)
+  cancelling.value = false
+  if (!saved) { message.value = t('generationCancelled'); return }
+  failedOutput.value = ''
+  await refreshProposals()
+  selectedId.value = saved.id
+  if (saved.status === 'applied') { message.value = t('proposalAutoApplied'); emit('projectChanged') }
+  else message.value = t('generationCancelledKept')
 }
 const describeError = (cause: unknown) => describeAiError(cause, props.automatic === true)
 function cancel() { controller?.abort() }
@@ -208,6 +235,7 @@ async function change(action: 'apply' | 'reject' | 'restore') {
   try {
     const updated = await changeProposal(props.projectId, proposal.id, action, auth.csrf)
     proposals.value = proposals.value.map(item => item.id === updated.id ? updated : item)
+    emit('decided', updated.id)
     message.value = action === 'apply' ? t('proposalApplied')
       : action === 'restore' ? t('proposalRestored') : t('proposalRejected')
     if (action !== 'reject') emit('projectChanged')
@@ -267,8 +295,8 @@ function stateLabel(value: Proposal['status']) {
         <option value="code">{{ t('includedTaskCode') }}</option>
       </select></label>
       <label v-if="!automatic" class="check"><input v-model="autoChoice" type="checkbox" />{{ t('aiDecidesFiles') }}</label>
-      <p v-if="useAutomatic" class="hint">{{ automatic ? t('automaticApplyNote') : t('automaticContextNote') }}</p>
-      <fieldset v-else-if="filePaths.length" class="full"><legend>{{ t('contextFiles') }}</legend>
+      <p v-if="!automatic && useAutomatic" class="hint">{{ t('automaticContextNote') }}</p>
+      <fieldset v-if="!useAutomatic && filePaths.length" class="full"><legend>{{ t('contextFiles') }}</legend>
         <p>{{ t('contextPrivacy') }}</p>
         <label v-for="path in filePaths" :key="path" class="check"><input v-model="selectedPaths" type="checkbox" :value="path" />{{ path }}</label>
       </fieldset>
@@ -293,11 +321,11 @@ function stateLabel(value: Proposal['status']) {
         <template v-if="quota.shared.requests_used"> · {{ t('sharedServer') }}: {{ quota.shared.requests_used }}/{{ quota.shared.requests_limit }}</template></p>
       <p v-if="mode !== 'included'" class="hint">{{ t('quotaProviderNote') }}</p>
       <div class="actions"><button type="submit" :disabled="busy || !model || (mode === 'paid' && !paidConfirmed)">{{ t('proposeChanges') }}</button>
-        <button v-if="busy" type="button" class="secondary" @click="cancel">{{ t('cancel') }}</button></div>
+        <button v-if="busy && !cancelling" type="button" class="secondary" @click="cancel">{{ t('cancel') }}</button></div>
     </form>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
     <p v-if="actualProvider" role="status">{{ t('providerLabel') }}: {{ actualProvider }}</p>
-    <AiProgress v-if="generatingAi" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :wait="wait" />
+    <AiProgress v-if="generatingAi && !cancelling" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :wait="wait" />
     <pre v-if="streaming" ref="streamEl" class="stream-output" @scroll="trackStreamScroll">{{ streaming }}</pre>
     <details v-if="failedOutput" class="failed-output">
       <summary>{{ t('viewFailedOutput') }}</summary>
@@ -312,7 +340,7 @@ function stateLabel(value: Proposal['status']) {
       <div v-if="selected" class="proposal-review">
         <p><strong>{{ selected.summary }}</strong> · {{ stateLabel(selected.status) }} · <span v-if="selected.provider === 'educrea'">{{ t('includedTitle') }}</span><span v-else>{{ selected.provider }} / {{ selected.model }}</span></p>
         <div v-if="selected.grounding?.template_problems?.length" class="notice"><strong>{{ t('proposalNeedsReview') }}</strong>
-          <p>{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in selected.grounding.template_problems" :key="index">{{ item }}</li></ul></div>
+          <p>{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in selected.grounding.template_problems" :key="index">{{ apiMessage(item) }}</li></ul></div>
         <div v-if="selected.grounding?.kind === 'dua'" class="notice" :class="{ ok: selected.grounding.supported }">
           <strong>{{ t('duaTitle') }}: {{ selected.grounding.target }}</strong>
           <p v-if="selected.grounding.principles_missing?.length">{{ t('duaPrinciplesMissing') }}: {{ selected.grounding.principles_missing.join(', ') }}</p>

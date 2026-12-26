@@ -125,6 +125,9 @@ table.crossword td.off{border:0}table.crossword td.start{vertical-align:top;text
  @page{margin:14mm 15mm}}
 @media (max-width:215mm){.sheet{width:auto;margin:0;padding:6mm}.credits{padding:0 6mm}}
 @media print{.sheet:has(.crossword-set){padding-bottom:0}}
+@media screen and (max-width:215mm){.block.activities ol>li:has(table.crossword){padding-left:4mm}.block.activities ol>li:has(table.crossword)>p:first-child{margin-left:10mm;min-height:7mm}
+ table.crossword{--fit:min(var(--square),calc((100vw - 23mm)/var(--columns)))}table.crossword td{width:var(--fit);height:var(--fit);min-width:0;font-size:min(12pt,calc(var(--fit)*.62))}table.crossword td.start{font-size:min(7pt,calc(var(--fit)*.6))}}
+@media screen and (max-width:150mm){.crossword-set.beside{display:block}.block .beside>table{margin:2mm auto 4mm}.crossword-set>.clues{columns:auto}}
 """
 
 
@@ -340,12 +343,12 @@ def _crossword(table: str) -> str:
         return f'<td class="start">{text}</td>' if text.isdigit() else f"<td>{text}</td>"
 
     columns = len(LETTER_CELL.findall(table.partition("</tr>")[0])) or 1
-    return (f'<table class="crossword" style="--square:{min(LARGE_SQUARE, PAPER_WIDTH / columns):.2f}mm">'
+    return (f'<table class="crossword" style="--columns:{columns};--square:{min(LARGE_SQUARE, PAPER_WIDTH / columns):.2f}mm">'
             f"{LETTER_CELL.sub(square, table)}</table>")
 
 
 # The grid, a possible note about separate groups and the clues, across and down.
-CROSSWORD_SET = re.compile(r'(<table class="crossword" style="--square:)[\d.]+(mm">.*?</table>)\s*((?:<p><em>[^<]*</em></p>\s*)?)'
+CROSSWORD_SET = re.compile(r'(<table class="crossword" style="--columns:\d+;--square:)[\d.]+(mm">.*?</table>)\s*((?:<p><em>[^<]*</em></p>\s*)?)'
                            r"((?:<p><strong>[^<]*</strong></p>\s*<ul>.*?</ul>\s*){1,2})", re.DOTALL)
 # mm: room for the grid with the self-assessment on the same page, room up to the end of the page, a line of a clue.
 GRID_HEIGHT, SET_HEIGHT, CLUE_LINE = 98, 125, 5

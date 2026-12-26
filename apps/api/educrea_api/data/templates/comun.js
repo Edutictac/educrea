@@ -21,6 +21,7 @@
     if (!item || typeof item.image !== 'string' || !item.image) return null
     return h('img', { class: 'imagen', src: item.image, alt: item.alt || '' })
   }
+  // The only live region for results: a second one would make screen readers say the score twice.
   function say(text) { var status = document.getElementById('estado'); if (status) { status.textContent = ''; status.textContent = text } }
   function shuffle(list) {
     var copy = list.slice()
@@ -46,7 +47,7 @@
     var code = D.language === 'va' ? 'ca' : D.language || 'es'
     var voice = speech.getVoices().filter(function (v) { return v.localService && v.lang.toLowerCase().indexOf(code) === 0 })[0]
     if (!voice) return
-    var play = button('🔊 ' + label('listen', 'Escuchar'), function () {
+    var play = button('🔊 ' + label('readAloud', label('listen', 'Escuchar')), function () {
       var words = new SpeechSynthesisUtterance(D.instructions)
       words.voice = voice; words.lang = voice.lang; words.rate = 0.85
       speech.cancel(); speech.speak(words)
@@ -69,7 +70,7 @@
     }
     select.hidden = true
     select.repaint = paint
-    var group = h('div', { class: 'opciones-grandes', role: 'group', 'aria-label': name }, select)
+    var group = h('div', { class: 'opciones-grandes', role: 'group', 'aria-label': name, 'aria-describedby': select.getAttribute('aria-describedby') }, select)
     buttons.forEach(function (b) { group.append(b) })
     return group
   }

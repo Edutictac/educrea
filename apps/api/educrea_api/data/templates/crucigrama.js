@@ -9,6 +9,7 @@
     for (var i = 0; i < p.word.length; i++) solutions[P.key(p.row + p.dr * i, p.col + p.dc * i)] = p.word[i]
   })
   var table = h('table', { class: 'crucigrama-tablero', 'aria-hidden': 'true' })
+  table.style.setProperty('--columnas', layout.cols)
   for (var r = 0; r < layout.rows; r++) {
     var tr = h('tr')
     for (var c = 0; c < layout.cols; c++) {
@@ -50,7 +51,7 @@
     inputs[p.index] = input; marks[p.index] = mark
     list.append(h('li', { class: 'bloque' }, h('label', { for: id, text: detail }), input, mark))
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     entries.forEach(function (entry, index) {

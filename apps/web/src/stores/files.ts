@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useAuthStore } from './auth'
 
-export interface FileSummary { id: string; path: string; version: number; updated_at: string }
+export interface FileSummary { id: string; path: string; version: number; updated_at: string; is_sample?: boolean }
 export interface ProjectFile extends FileSummary { project_id: string; content: string }
 
 export const useFilesStore = defineStore('files', () => {

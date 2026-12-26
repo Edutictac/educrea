@@ -20,5 +20,6 @@ describe('infographicTemplate', () => {
     expect(html).toContain('More information')
     expect(html).not.toMatch(/Primer paso|Segundo paso|Más información|Bombilla/)
     expect(infographicTemplate('Música', 'va')).toContain('Primer pas')
+    expect(infographicTemplate('Música', 'va')).toContain('<meta name="viewport" content="width=device-width') // readable on phones
   })
 })

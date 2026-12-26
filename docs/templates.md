@@ -25,6 +25,9 @@ EduCrea ofrece varias plantillas, en castellano, catalán, valenciano e inglés,
 - **Motor fijo + datos.** Cada plantilla interactiva tiene un motor revisado (`index.html`, `style.css`, `comun.js`, `script.js`, en `apps/api/educrea_api/data/templates/`) y un archivo de datos `datos.js` con la forma `window.EDUCREA_DATA = {...};`. La IA solo rellena `datos.js`: la salida es pequeña, no puede romper la accesibilidad del motor y se comprueba con un esquema.
 - **Validación.** `services/templates.py` define un esquema por plantilla: longitudes, índices de respuesta que existen, `right` distintos, grupos existentes, imágenes solo de `imagenes/` y con texto alternativo. Una propuesta que toca el motor o cuyos datos no pasan el esquema **nunca se aplica sola**: queda pendiente y el docente ve la lista de problemas.
 - **Accesibilidad.** Los motores construyen la página con `textContent` y nodos DOM, sin HTML en cadenas. Funcionan con teclado y lector de pantalla: no hay arrastrar y soltar (se usan desplegables y botones Subir/Bajar), el foco es visible, los resultados se anuncian en regiones `aria-live`, las tarjetas usan `aria-pressed` y la lectura por partes, `<details>`. Las opciones del encargo «texto grande» y «alto contraste» se aplican con las clases `grande` y `contraste`. Se respeta `prefers-reduced-motion` y hay estilos de impresión.
+- **Cambios del encargo.** Al guardar un cambio de idioma, texto grande, alto contraste o etapa de Infantil, la API actualiza los controles de `datos.js` y la etiqueta de idioma de la página de plantilla en la misma operación. También lo hace al restaurar una versión del encargo. Se conservan los ejercicios y su redacción original y, si no cambia el idioma, los textos de botones que haya personalizado el docente. Abrir proyectos anteriores no modifica sus archivos; al guardar su encargo, la actividad pasa a seguirlo. «Deshacer» sigue disponible aunque se hayan cambiado estas opciones después de aplicar la propuesta. Las propuestas de IA para `datos.js` reciben los controles del encargo antes de validarse (o los del encargo que traiga la propia propuesta). La lectura en voz alta requiere una voz local del idioma elegido.
+- **Vista previa.** La lista de archivos marca con `is_sample` los ejemplos de plantilla. El visor consulta la marca de `datos.js` para la actividad y la del documento seleccionado para la ficha. Las operaciones de cálculo y las fichas convertidas se ven desde la primera versión.
+- **Impresión desde el navegador.** Se imprime el contenido completo: todas las partes de la lectura con «Saber más» abierto, el anverso y el reverso de las tarjetas, las respuestas entre las que elegir en «Emparejar» y los tableros ajustados al ancho del papel. `tests/test_student_output.py` lo comprueba, junto con la nota SCORM, el teclado y los avisos al lector de pantalla.
 - **Idiomas.** Los textos de la interfaz de la actividad (`labels`) y los ejemplos iniciales van en castellano, catalán, valenciano o inglés según el encargo. `lang` es `es`, `ca` (catalán), `ca-ES-valencia` (valenciano) o `en`.
 - **Sin red.** Sin CDN, fuentes ni recursos externos: la actividad funciona en la vista previa aislada y descomprimida desde el ZIP. Las imágenes de la biblioteca se incrustan también cuando se citan en `datos.js` (`"image": "imagenes/…"`).
 - **Limitación conocida.** La exportación PNG elimina los scripts, así que solo es útil para la infografía y no para las plantillas interactivas.
@@ -41,12 +44,13 @@ API: `GET /api/templates` y `POST /api/projects/{id}/template` (`{template, brie
 
 ## Exportación SCORM para Aules/Moodle
 
-`GET /api/projects/{id}/export.scorm.zip` genera un paquete **SCORM 1.2** con la misma actividad sin conexión del ZIP, más `scorm.js` (puente con la API del LMS) e `imsmanifest.xml`, que declara todos los archivos. No incluye el encargo (`activity.json`).
+`GET /api/projects/{id}/export.scorm.zip` genera un paquete **SCORM 1.2** con la misma actividad sin conexión del ZIP, más `scorm.js` (puente con la API del LMS) e `imsmanifest.xml`, que declara todos los archivos. No incluye el encargo (`activity.json`) ni los documentos Markdown del proyecto (por ejemplo, `ficha.md` con su solucionario), porque en la plataforma los podría abrir el alumnado; solo viaja un `.md` si la propia actividad lo nombra. El ZIP sí lo lleva todo: es la copia de quien enseña.
 
-- Los motores avisan del resultado con `EDU.report(aciertos, total)` (cuestionario, emparejar, ordenar, clasificar, completar huecos, verdadero o falso, escuchar y responder, sopa de letras y crucigrama) y `EDU.complete()` (tarjetas, al girarlas todas; lectura, al llegar al final). Fuera de un LMS no hacen nada.
-- `scorm.js` busca la API en las ventanas padre, inicia el intento (`incomplete`), envía la **mejor puntuación de la sesión** sobre 100 (`cmi.core.score.raw`, con `lesson_status = completed`) y cierra el intento al salir.
+- Los motores avisan del resultado con `EDU.report(aciertos, total)` (cuestionario, emparejar, ordenar, clasificar, completar huecos, verdadero o falso, escuchar y responder, sopa de letras, crucigrama y batería de ejercicios) y `EDU.complete()` (tarjetas, al girarlas todas; lectura, al llegar al final). Fuera de un LMS no hacen nada.
+- `scorm.js` busca la API en las ventanas padre, inicia el intento (`incomplete`), envía la **mejor puntuación del intento** sobre 100, también si el alumnado sale y vuelve a entrar (`cmi.core.score.raw`, con `lesson_status = completed`) y cierra el intento al salir.
 - Las actividades HTML sin plantilla con puntuación se marcan como completadas al abrirse.
 - En Aules: «Añade una actividad o un recurso» › «Paquete SCORM» › subir el ZIP › en «Calificación», «Calificación más alta». La interfaz incluye estos pasos.
+- «Tarjetas» y «Lectura» se completan al terminarlas, no al abrirlas (salvo si el proyecto conserva un motor anterior al aviso).
 - Los proyectos de plantilla creados antes del 2026-11-06 deben pulsar «Actualizar la plantilla» para que el motor envíe la nota.
 - Pendiente: probarlo en un curso real de Aules (se ha probado con una API SCORM simulada en un navegador real).
 
@@ -60,7 +64,7 @@ La primera respuesta de cada frase forma el banco común, sin duplicados y desor
 permite reutilizar palabras, de modo que varias frases pueden compartir solución.
 
 En escritura libre se admiten todas las alternativas declaradas. La corrección normaliza Unicode,
-ignora mayúsculas y espacios sobrantes, y conserva tildes, `ñ` y puntuación para ejercicios de ortografía.
+ignora mayúsculas y espacios sobrantes, iguala el apóstrofo recto y el tipográfico, y conserva tildes, `ñ` y puntuación para ejercicios de ortografía.
 «Comprobar» muestra aciertos, errores, respuestas vacías y explicaciones, y comunica la puntuación al SCORM.
 «Volver a empezar» limpia las respuestas y devuelve el foco al primer hueco. Los controles tienen
 etiquetas con la frase completa, resultados asociados y navegación nativa con teclado.
@@ -130,6 +134,8 @@ Se admiten entre 2 y 14 letras por respuesta al omitir tildes, espacios, guiones
 y puntos. Se conservan `Ñ` y `Ç`; `l·l` ocupa dos casillas. Se rechazan duplicados tras esta
 normalización y símbolos ajenos al alfabeto admitido. Las palabras y pistas visibles conservan
 la escritura original. El tablero, la ayuda y los ejemplos están en castellano, catalán, valenciano e inglés.
+Las casillas libres de la sopa se rellenan con el alfabeto del idioma (`Ñ` en castellano, `Ç` en catalán y valenciano)
+y con cualquier otra letra que lleven las palabras, para que ninguna se delate por ser la única.
 
 - **Sopa de letras:** horizontal, vertical y diagonal en ambos sentidos. Se seleccionan la primera
 y la última letra con dos pulsaciones, sin arrastrar. Las flechas mueven el foco; Intro/Espacio
@@ -148,7 +154,7 @@ Si no hay un cruce válido, se crea un grupo separado y se muestra un aviso; tod
 siguen disponibles. La guía pide vocabulario que comparta letras para favorecer los cruces.
 
 Ambas actividades anuncian el resultado, permiten reintentar, funcionan sin conexión y envían
-la puntuación al SCORM. El puente conserva la mejor puntuación de la sesión. Los tableros mantienen
+la puntuación al SCORM. El puente conserva la mejor puntuación del intento. Los tableros mantienen
 casillas legibles con desplazamiento en pantallas pequeñas y estilos de impresión. La impresión
 se realiza desde el HTML abierto en el navegador; no se genera un PDF de la actividad interactiva.
 No hay dependencias nuevas ni migraciones. Pendiente desplegar y validar con profesorado/Aules real.
@@ -199,6 +205,7 @@ En `ficha.md` la cuadrícula es una tabla normal: `■` marca las casillas que n
 filtro de DOCX dibujan solo las casillas con letra. En PDF, si la cuadrícula es estrecha, las
 pistas van a su lado; si no, debajo en dos columnas. Las casillas se reducen hasta 6,5 mm para que quepa todo en una página. Cuando
 no cabe, la cuadrícula se queda en la primera y el bloque de pistas pasa entero a la siguiente. En DOCX los números de las casillas son pequeños, pero editables.
+En pantallas estrechas las casillas se encogen hasta caber y las pistas van debajo; el papel no cambia.
 
 ## Operaciones en columna, llevadas y resto (2026-12-25)
 
@@ -254,8 +261,14 @@ Con la IA incluida, cada material nuevo (plantilla, ficha o situación de aprend
 aplica solo las que aparecen una vez y las descarta todas si el archivo de datos dejara de ser válido. El resumen de la
 propuesta dice cuántas correcciones hubo. Si la revisión falla, se guarda la primera versión y esa llamada no gasta créditos.
 Una respuesta que no se puede guardar (rutas no válidas o repetidas, demasiados archivos) se rechaza antes de cobrarla, y si
-la segunda lectura se corta, el borrador queda como propuesta pendiente en el asistente.
+la segunda lectura se corta, el borrador queda como propuesta pendiente en el asistente. Lo mismo pasa si se cancela una
+situación de aprendizaje: las secciones ya escritas, que ya han gastado créditos, se guardan como propuesta pendiente.
 Las dos llamadas cuentan como una petición en los límites por persona, pero cada una consume sus créditos.
+Al cancelar, la web busca esa propuesta, la abre en el asistente sin recargar y avisa de que volver a generar gasta otra vez.
+
+Antes de redactar por secciones, EduCrea comprueba si hay espacio para crear `situacion.md`. Si el proyecto ya tiene
+30 archivos y falta ese documento, la petición se rechaza sin reservar créditos ni llamar a la IA. Si el documento ya
+existe, se puede actualizar incluso con los 30 archivos.
 
 En una comparación sobre los mismos 20 materiales, los errores señalados por el revisor automático bajaron de 22 a 12. No
 los elimina: el docente debe revisar el material antes de usarlo. No se releen las páginas HTML libres, los cambios por chat

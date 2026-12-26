@@ -61,6 +61,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--c-brand); box-sh
 /* Transparent, not «none»: high contrast modes drop the shadow and paint this outline. */
 input:focus, textarea:focus, select:focus { outline: 3px solid transparent; }
 input[type=checkbox], input[type=radio] { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--c-brand); }
+input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline-color: var(--c-accent); }  /* its border does not show the focus */
 input[type=file] { padding: .45rem; }
 textarea { resize: vertical; min-height: 84px; }
 nav select, .compact select { width: auto; margin: 0; min-height: 38px; padding: .35rem .6rem; }

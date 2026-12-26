@@ -7,6 +7,8 @@
   var list = h('ol', { class: 'lista' })
   var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
   function text(i) { return typeof items[i] === 'string' ? items[i] : items[i].text }
+  // Two steps with the same text and picture cannot be told apart, so either of them is right.
+  function same(a, b) { return a === b || (text(a) === text(b) && (items[a].image || '') === (items[b].image || '')) }
   function render(focus, solved) {
     list.textContent = ''
     order.forEach(function (item, position) {
@@ -29,7 +31,7 @@
     E.say(text(item) + ': ' + E.label('position', 'posición') + ' ' + (target + 1))
   }
   function check() {
-    var right = order.filter(function (item, position) { return item === position }).length
+    var right = order.filter(function (item, position) { return same(item, position) }).length
     result.className = 'resultado ' + (right === order.length ? 'bien' : 'mal')
     result.textContent = right === order.length ? E.label('allRight', '¡Todo en orden!') : E.score(right, order.length) + ' ' + E.label('inPlace', 'en su sitio.')
     render(null, right === order.length) // the reasons, only when they no longer give the order away

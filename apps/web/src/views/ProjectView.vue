@@ -249,10 +249,10 @@ async function remove() {
               <p>{{ t('promptBridgeText') }}</p>
               <a class="button" :href="PROMPT_APP_URL" target="_blank" rel="noopener noreferrer">{{ t('promptBridgeOpen') }}</a>
             </div>
-            <form v-else class="form-grid" @submit.prevent="saveProject">
+            <form v-else class="form-grid" @submit.prevent="detailsDirty && saveProject()">
               <label class="full">{{ t('projectTitle') }}<input v-model="title" required maxlength="160" /></label>
               <label class="full">{{ t('description') }}<textarea v-model="description" maxlength="5000" rows="3" /></label>
-              <div class="actions full"><button type="submit" :disabled="!detailsDirty">{{ t('saveProject') }}</button><span role="status">{{ status }}</span>
+              <div class="actions full"><button type="submit" :aria-disabled="!detailsDirty">{{ t('saveProject') }}</button><span role="status">{{ status }}</span>
                 <button type="button" class="secondary" @click="duplicate"><AppIcon name="copy" :size="18" />{{ t('duplicateProject') }}</button>
                 <button type="button" class="danger" @click="remove"><AppIcon name="trash-2" :size="18" />{{ t('deleteProject') }}</button></div>
               <p class="hint full">{{ t('duplicateHint') }}</p>

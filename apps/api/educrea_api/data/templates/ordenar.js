@@ -5,7 +5,7 @@
   var order = E.shuffle(items.map(function (_, i) { return i }))
   if (items.length > 1 && order.every(function (v, i) { return v === i })) order.reverse()
   var list = h('ol', { class: 'lista' })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function text(i) { return typeof items[i] === 'string' ? items[i] : items[i].text }
   // Two steps with the same text and picture cannot be told apart, so either of them is right.
   function same(a, b) { return a === b || (text(a) === text(b) && (items[a].image || '') === (items[b].image || '')) }

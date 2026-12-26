@@ -24,7 +24,7 @@
     rows.push({ control: control, mark: mark, item: item })
     list.append(h('li', { class: 'bloque' }, E.image(item), label, control, mark))
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     rows.forEach(function (row) {

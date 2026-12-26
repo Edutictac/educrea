@@ -6,16 +6,16 @@
   var marks = []
   questions.forEach(function (q, index) {
     var name = 'p' + index
-    var set = h('fieldset', { class: 'bloque' }, h('legend', { text: (index + 1) + '. ' + q.text }), E.image(q))
+    var mark = h('p', { id: name + '-resultado', 'aria-live': 'polite' })
+    var set = h('fieldset', { class: 'bloque', 'aria-describedby': mark.id }, h('legend', { text: (index + 1) + '. ' + q.text }), E.image(q))
     ;(q.options || []).forEach(function (option, value) {
-      set.append(h('label', { class: 'opcion' }, h('input', { type: 'radio', name: name, value: value }), h('span', { text: option })))
+      set.append(h('label', { class: 'opcion' }, h('input', { type: 'radio', name: name, value: value, 'aria-describedby': mark.id }), h('span', { text: option })))
     })
-    var mark = h('p', { 'aria-live': 'polite' })
     marks.push(mark)
     set.append(mark)
     form.append(set)
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     questions.forEach(function (q, index) {

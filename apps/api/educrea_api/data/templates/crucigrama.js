@@ -50,7 +50,7 @@
     inputs[p.index] = input; marks[p.index] = mark
     list.append(h('li', { class: 'bloque' }, h('label', { for: id, text: detail }), input, mark))
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     entries.forEach(function (entry, index) {

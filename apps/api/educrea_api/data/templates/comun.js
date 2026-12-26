@@ -21,6 +21,7 @@
     if (!item || typeof item.image !== 'string' || !item.image) return null
     return h('img', { class: 'imagen', src: item.image, alt: item.alt || '' })
   }
+  // The only live region for results: a second one would make screen readers say the score twice.
   function say(text) { var status = document.getElementById('estado'); if (status) { status.textContent = ''; status.textContent = text } }
   function shuffle(list) {
     var copy = list.slice()
@@ -69,7 +70,7 @@
     }
     select.hidden = true
     select.repaint = paint
-    var group = h('div', { class: 'opciones-grandes', role: 'group', 'aria-label': name }, select)
+    var group = h('div', { class: 'opciones-grandes', role: 'group', 'aria-label': name, 'aria-describedby': select.getAttribute('aria-describedby') }, select)
     buttons.forEach(function (b) { group.append(b) })
     return group
   }

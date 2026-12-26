@@ -73,7 +73,7 @@
     }
   })
 
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     rows.forEach(function (row) {

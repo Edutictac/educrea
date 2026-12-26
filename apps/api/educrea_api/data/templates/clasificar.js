@@ -8,11 +8,12 @@
     var id = 'c' + index
     var select = h('select', { id: id }, h('option', { value: '', text: E.label('choose', 'Elige…') }))
     groups.forEach(function (group, g) { select.append(h('option', { value: g, text: group })) })
-    var mark = h('span', { 'aria-live': 'polite' })
+    var mark = h('span', { id: id + '-resultado', 'aria-live': 'polite' })
+    select.setAttribute('aria-describedby', mark.id)
     rows.push({ select: select, mark: mark, item: item, why: item.feedback })
     list.append(h('li', { class: 'bloque' }, h('div', { class: 'fila' }, h('label', { for: id }, E.image(item), h('strong', { text: item.text })), E.choices(select, item.text)), mark))
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     rows.forEach(function (row) {

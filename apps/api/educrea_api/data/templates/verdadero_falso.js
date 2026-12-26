@@ -16,7 +16,7 @@
     set.append(mark); form.append(set)
     rows.push({ item: item, name: name, mark: mark, set: set })
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     rows.forEach(function (row) {

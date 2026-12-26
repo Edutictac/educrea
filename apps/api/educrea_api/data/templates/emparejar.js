@@ -11,12 +11,13 @@
     var id = 'e' + index
     var select = h('select', { id: id }, h('option', { value: '', text: E.label('choose', 'Elige…') }))
     options.forEach(function (text) { select.append(h('option', { value: text, text: text })) })
-    var mark = h('span', { 'aria-live': 'polite' })
+    var mark = h('span', { id: id + '-resultado', 'aria-live': 'polite' })
+    select.setAttribute('aria-describedby', mark.id)
     rows.push({ select: select, mark: mark, answer: pair.right, why: pair.feedback })
     list.append(h('li', { class: 'bloque' }, h('div', { class: 'fila' },
       h('label', { for: id }, E.image(pair), h('strong', { text: pair.left })), E.choices(select, pair.left)), mark))
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     rows.forEach(function (row) {

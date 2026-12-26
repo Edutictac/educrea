@@ -5,12 +5,16 @@ Protections against SSRF (the server must never be used to reach the internal ne
 - every host name is resolved and *every* address must be public (no loopback, private, link-local, reserved);
 - the connection goes to the address that was checked, so a second DNS answer cannot change the target;
 - redirects are followed manually (max 3) and each hop is validated again;
-- content type must be HTML, plain text, Markdown or PDF; size and time are capped.
+- content type must be HTML, plain text, Markdown or PDF; size and total time are capped, and only a few downloads run
+  at once: a server that sends one byte now and then must not keep the others waiting.
 """
 
 import ipaddress
 import re
 import socket
+import threading
+import time
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import httpx
@@ -21,6 +25,7 @@ from .pinned_http import pinned
 
 MAX_BYTES = 25 * 1024 * 1024
 TIMEOUT = 20
+TOTAL_SECONDS = 60
 MAX_REDIRECTS = 3
 ALLOWED_TYPES = {
     "text/html": ".html", "application/xhtml+xml": ".html", "text/plain": ".txt", "text/markdown": ".md",
@@ -30,8 +35,27 @@ USER_AGENT = "EduCrea/0.1 (reference source ingestion)"
 TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 
 
+_slots = threading.BoundedSemaphore(4)
+
+
+def too_slow() -> HTTPException:
+    return HTTPException(504, "La URL ha tardado demasiado en responder")
+
+
 def client() -> httpx.Client:  # replaced in tests
     return httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers={"User-Agent": USER_AGENT})
+
+
+@contextmanager
+def closed_after(http: httpx.Client, seconds: float):
+    """The client's timeout counts from the last byte: this one ends the whole download, headers included."""
+    timer = threading.Timer(seconds, http.close)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
 
 
 def resolve(host: str) -> list[str]:
@@ -71,10 +95,22 @@ def validate(url: str) -> tuple[str, str]:
 
 def fetch(url: str) -> tuple[str, str, bytes]:
     """Returns (final URL, extension, bytes)."""
+    if not _slots.acquire(blocking=False):
+        raise HTTPException(429, "Hay demasiadas descargas en curso. Inténtalo de nuevo en unos segundos")
+    try:
+        return _fetch(url)
+    finally:
+        _slots.release()
+
+
+def _fetch(url: str) -> tuple[str, str, bytes]:
     current, address = validate(url)
-    with client() as http:
+    deadline = time.monotonic() + TOTAL_SECONDS
+    with client() as http, closed_after(http, TOTAL_SECONDS):
         for _ in range(MAX_REDIRECTS + 1):
             try:
+                if time.monotonic() > deadline:
+                    raise too_slow()
                 with http.stream("GET", **pinned(current, address)) as response:
                     if response.status_code in (301, 302, 303, 307, 308):
                         location = response.headers.get("location")
@@ -91,14 +127,18 @@ def fetch(url: str) -> tuple[str, str, bytes]:
                         raise HTTPException(422, "La URL no es HTML, texto, Markdown ni PDF")
                     chunks, size = [], 0
                     for chunk in response.iter_bytes():
+                        if time.monotonic() > deadline:
+                            raise too_slow()
                         size += len(chunk)
                         if size > MAX_BYTES:
                             raise HTTPException(413, "El documento de la URL supera los 25 MB")
                         chunks.append(chunk)
                     return current, ALLOWED_TYPES[content_type], b"".join(chunks)
             except httpx.TimeoutException as exc:
-                raise HTTPException(504, "La URL ha tardado demasiado en responder") from exc
-            except httpx.RequestError as exc:
+                raise too_slow() from exc
+            except (httpx.RequestError, RuntimeError) as exc:  # RuntimeError: closed between two redirects
+                if time.monotonic() > deadline:
+                    raise too_slow() from exc
                 raise HTTPException(502, "No se ha podido descargar la URL") from exc
     raise HTTPException(502, "Demasiadas redirecciones")
 

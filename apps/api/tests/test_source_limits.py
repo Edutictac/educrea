@@ -1,13 +1,23 @@
 """Hostile or oversized reference documents must not take the memory, the connections or the time of everybody else."""
 import io
 import shutil
+import socket
 import threading
+import time
 import zipfile
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
+from conftest import engine
+from educrea_api.db import get_db
+from educrea_api.main import app
+from educrea_api.services import fetch_url, image_banks, inspire
 from educrea_api.services import sources as service
+from test_sources import project
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
 
 TOOLS = pytest.mark.skipif(not all(map(shutil.which, ("pandoc", "pdftoppm", "tesseract", "bwrap", "prlimit"))),
                            reason="conversion tools not installed")
@@ -59,3 +69,52 @@ def test_conversions_wait_for_a_turn(monkeypatch):
         service.extract("a.docx", b"x")
     assert caught.value.status_code == 429
     assert service.extract("a.docx", b"x") == [(None, "Texto")]  # the turn is given back
+
+
+# --- Downloads ---
+
+def slow_server(headers_end: bool) -> str:
+    """A web server on this computer that never ends its answer: one byte now and then."""
+    server = socket.create_server(("127.0.0.1", 0))
+
+    def answer():
+        connection, _ = server.accept()
+        with connection:
+            connection.recv(4096)
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n" + (b"\r\n" if headers_end else b"X-Slow: "))
+            try:
+                while True:
+                    connection.sendall(b"a")
+                    time.sleep(0.05)
+            except OSError:
+                pass
+    threading.Thread(target=answer, daemon=True).start()
+    return f"http://127.0.0.1:{server.getsockname()[1]}/a.txt"
+
+
+@pytest.mark.parametrize("headers_end", (True, False))
+def test_a_download_that_never_ends_is_cut(monkeypatch, headers_end):
+    monkeypatch.setattr(fetch_url, "validate", lambda url: (url, "127.0.0.1"))
+    monkeypatch.setattr(fetch_url, "TOTAL_SECONDS", 0.5)
+    started = time.monotonic()
+    with pytest.raises(HTTPException) as caught:
+        fetch_url.fetch(slow_server(headers_end))
+    assert caught.value.status_code == 504 and time.monotonic() - started < 5
+
+
+def test_only_a_few_downloads_at_once(monkeypatch):
+    monkeypatch.setattr(fetch_url, "_slots", threading.BoundedSemaphore(1))
+    monkeypatch.setattr(fetch_url, "_fetch", lambda url: (url, ".txt", b"Texto"))
+    with fetch_url._slots, pytest.raises(HTTPException) as caught:
+        fetch_url.fetch("https://example.org/a")
+    assert caught.value.status_code == 429
+    assert fetch_url.fetch("https://example.org/a")[2] == b"Texto"
+
+
+def test_refreshing_a_source_has_the_same_limit_as_adding_it(client, monkeypatch):
+    texts = iter([b"Contenido de partida con texto suficiente.", b"a " * (service.MAX_TEXT_CHARS // 2 + 1)])
+    monkeypatch.setattr(fetch_url, "fetch", lambda url: ("https://example.org/a.txt", ".txt", next(texts)))
+    headers, base, _ = project(client)
+    source = client.post(f"{base}/sources/url", headers=headers, json={"url": "https://example.org/a.txt"}).json()
+    assert client.post(f"{base}/sources/{source['id']}/refresh", headers=headers).status_code == 413
+    assert client.get(f"{base}/sources").json()[0]["chars"] == source["chars"]

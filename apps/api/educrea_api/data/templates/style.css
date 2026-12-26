@@ -17,6 +17,7 @@ label.opcion { display: flex; gap: .6rem; align-items: center; padding: .45rem .
 label.opcion:hover { background: rgba(18, 99, 130, .08); }
 input[type=radio], input[type=checkbox] { width: 1.3em; height: 1.3em; flex: none; }
 button, select { font: inherit; padding: .5rem .9rem; border-radius: 8px; border: 2px solid var(--marca); background: var(--fondo); color: var(--marca); cursor: pointer; }
+select { max-width: 100%; }
 button.principal { background: var(--marca); color: #fff; }
 button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 4px solid #f2a900; outline-offset: 2px; }
@@ -41,7 +42,6 @@ img { max-width: 100%; height: auto; border-radius: 8px; }
 .frase-hueco { display: block; margin-bottom: .6rem; }
 .respuesta-hueco { font: inherit; padding: .5rem; border: 2px solid var(--marca); border-radius: 8px; color: var(--texto); background: var(--fondo); width: 100%; max-width: 28rem; }
 body.contraste .respuesta-hueco { border-width: 3px; }
-.frase-hueco ~ select { max-width: 100%; }
 .banco { overflow-wrap: anywhere; }
 
 audio { display: block; width: 100%; margin: .6rem 0; }

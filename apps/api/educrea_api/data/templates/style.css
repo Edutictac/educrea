@@ -36,7 +36,8 @@ img { max-width: 100%; height: auto; border-radius: 8px; }
 .tarjeta[aria-pressed=true] { background: var(--suave); border-color: var(--marca); }
 .pista { font-size: .9em; color: var(--marca); }
 .solo-papel { display: none; }
-@media print { button, .acciones { display: none; } p.solo-papel { display: block; } section.solo-papel { display: block; }
+@media print { button, .acciones { display: none; } p.solo-papel, section.solo-papel { display: block; }
+  .aparece { animation: none !important; }
   .ficha-grande { display: inline-block; } .tarjeta [hidden] { display: block; } .tarjeta .pista { display: none; } .tarjeta { break-inside: avoid; } .bloque { break-inside: avoid; } }
 @media (prefers-reduced-motion: no-preference) { .aparece { animation: aparece .35s ease-out; } @keyframes aparece { from { opacity: 0; transform: translateY(8px); } } }
 

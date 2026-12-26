@@ -141,7 +141,7 @@ onMounted(loadAssets)
           <p class="hint">{{ item.keywords.join(' · ') }}</p>
           <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ bankName(item.provider) }}</a></p>
           <button type="button" class="secondary" :disabled="importing !== null || disabled || isImported(item)" @click="add(item)">
-            {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
+            {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
         </div>
       </li>
     </ul>
@@ -166,7 +166,7 @@ onMounted(loadAssets)
             <strong>{{ item.title }}</strong>
             <p class="hint">{{ item.license }}</p>
             <button type="button" class="secondary" :disabled="importing !== null || disabled || isImported(item)" @click="add(item)">
-              {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
+              {{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
           </div>
         </li>
       </ul>
@@ -181,9 +181,9 @@ onMounted(loadAssets)
         <li v-for="asset in assets" :key="asset.id">
           <img :src="assetUrl(projectId, asset)" :alt="asset.alt" loading="lazy" width="64" />
           <strong :title="asset.path">{{ asset.path }}</strong>
-          <label class="sr-only" :for="`alt-${asset.id}`">{{ t('imageAlt') }}</label>
+          <label class="sr-only" :for="`alt-${asset.id}`">{{ t('imageAlt') }}: {{ asset.path }}</label>
           <input :id="`alt-${asset.id}`" v-model="asset.alt" maxlength="300" />
-          <button type="button" class="secondary" :disabled="saving === asset.id" @click="saveAlt(asset)">{{ t('save') }}</button>
+          <button type="button" class="secondary" :disabled="saving === asset.id" @click="saveAlt(asset)">{{ t('save') }}<span class="sr-only">: {{ asset.path }}</span></button>
         </li>
       </ul>
     </section>

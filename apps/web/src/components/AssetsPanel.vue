@@ -144,10 +144,10 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
               <template v-else>
                 <p>{{ asset.alt }}<span v-if="asset.credit" class="hint"> — {{ asset.credit }}</span></p>
                 <div class="actions">
-                  <button type="button" class="secondary" @click="copy(htmlSnippet(asset))">{{ t('copyHtml') }}</button>
-                  <button type="button" class="secondary" @click="copy(markdownSnippet(asset))">{{ t('copyMarkdown') }}</button>
-                  <button :id="`asset-edit-${asset.id}`" type="button" class="secondary" @click="edit(asset)">{{ t('edit') }}</button>
-                  <button type="button" class="danger" @click="remove(asset)">{{ t('delete') }}</button>
+                  <button type="button" class="secondary" @click="copy(htmlSnippet(asset))">{{ t('copyHtml') }}<span class="sr-only">: {{ asset.path }}</span></button>
+                  <button type="button" class="secondary" @click="copy(markdownSnippet(asset))">{{ t('copyMarkdown') }}<span class="sr-only">: {{ asset.path }}</span></button>
+                  <button :id="`asset-edit-${asset.id}`" type="button" class="secondary" @click="edit(asset)">{{ t('edit') }}<span class="sr-only">: {{ asset.path }}</span></button>
+                  <button type="button" class="danger" @click="remove(asset)">{{ t('delete') }}<span class="sr-only">: {{ asset.path }}</span></button>
                 </div>
               </template>
             </div>
@@ -179,7 +179,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
               <strong>{{ item.title }}</strong>
               <p class="hint">{{ item.keywords.join(' · ') }}</p>
               <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ providerName(item) }}</a></p>
-              <button type="button" :disabled="bankBusy || isImported(item)" @click="addFromBank(item)">{{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
+              <button type="button" :disabled="bankBusy || isImported(item)" @click="addFromBank(item)">{{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
             </div>
           </li>
         </ul>

@@ -69,12 +69,12 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
     <div v-if="open">
       <p v-if="!documents.length">{{ t('noMaterials') }}</p>
       <ul v-else class="history-list"><li v-for="item in documents" :key="item.id"><strong>{{ item.path }}</strong>
-        <button type="button" class="secondary" @click="read(item)">{{ t('view') }}</button>
-        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf`" :aria-disabled="working" @click="pdf($event, item)">PDF</a>
-        <a v-if="item.path.toLowerCase() === 'ficha.md'" class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf?answers=false`" :aria-disabled="working" @click="pdf($event, item)">{{ t('studentPdf') }}</a>
+        <button type="button" class="secondary" @click="read(item)">{{ t('view') }}<span class="sr-only">: {{ item.path }}</span></button>
+        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf`" :aria-disabled="working" @click="pdf($event, item)">PDF<span class="sr-only">: {{ item.path }}</span></a>
+        <a v-if="item.path.toLowerCase() === 'ficha.md'" class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf?answers=false`" :aria-disabled="working" @click="pdf($event, item)">{{ t('studentPdf') }}<span class="sr-only">: {{ item.path }}</span></a>
         <button v-if="item.path.toLowerCase() === 'ficha.md'" type="button" class="secondary" :title="t('versionsHint')" :aria-disabled="working" @click="versions(item)">{{ t('versionsPdf') }}</button>
-        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.docx`">DOCX</a>
-        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.html`">HTML</a></li></ul>
+        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.docx`">DOCX<span class="sr-only">: {{ item.path }}</span></a>
+        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.html`">HTML<span class="sr-only">: {{ item.path }}</span></a></li></ul>
       <AiProgress v-if="converting" simple can-leave :label="t('pdfWorking')" :wait="converting" />
       <p role="status">{{ notice }}</p>
       <p v-if="error" role="alert">{{ error }}</p>

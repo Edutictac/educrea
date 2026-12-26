@@ -211,10 +211,13 @@ class _Sheet:
         self.exercise(t["cross"], body, ". ".join(answer))
         self.key_extra += ["", f"**{t['solved']}**", ""] + [line[3:] for line in _grid_table(solved)]
 
-    def reading(self, sections: list[dict]) -> None:
+    def reading(self, sections: list[dict], language: str) -> None:
+        more = templates.LABELS[language]["more"]
         for section in sections:
             # A heading closes the box of the previous question; bold text would stay inside it.
             self.lines += [f"### {_clean(section['heading'])}", ""] + _image(section, "") + [_clean(section["text"]), ""]
+            if (section.get("more") or "").strip():  # on screen it unfolds; it may hold what the question asks about
+                self.lines += [f"> **{more}.** {_clean(section['more'])}", ""]
             if section.get("question"):
                 self.questions([section["question"]])
 
@@ -293,7 +296,7 @@ def ficha_from_data(template_id: str, content: str) -> str:
         sheet.crossword(data["words"], language)
     else:
         preface = [f"*{sheet.t['text']}*", ""]
-        sheet.reading(data["sections"])
+        sheet.reading(data["sections"], language)
     intro = data.get("instructions", "")
     if template_id == "lectura":
         intro = paper_intro(intro)

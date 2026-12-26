@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -95,6 +97,23 @@ def test_printed_reading_omits_interactive_navigation(language):
 def test_word_search_uses_valencian_demonstrative():
     assert "Busca estes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras"))
     assert "Busca aquestes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras", "ca"))
+
+
+@pytest.mark.parametrize("language,label", [("es", "Saber más"), ("va", "Saber-ne més"), ("ca", "Saber-ne més"), ("en", "Learn more")])
+def test_printed_reading_includes_the_extra_text_of_each_part(language, label):
+    data = templates.parse_data(sample("lectura", language))
+    question = {"text": "Q?", "options": ["A", "B"], "answer": 0}
+    data["sections"] = [{"heading": "U", "text": "PRIMERA", "more": "AMPLIADA\n\n# u", "question": question},
+                        {"heading": "Dos", "text": "SEGONA", "more": " ", "question": question},
+                        {"heading": "Tres", "text": "TERCERA", "more": "FINAL"}]
+    sheet = to_ficha.ficha_from_data("lectura", templates.data_js(data))
+    assert f"> **{label}.** AMPLIADA # u" in sheet and sheet.count(f"**{label}.**") == 2
+    assert sheet.index("PRIMERA") < sheet.index("AMPLIADA") < sheet.index("1. **Q?**") < sheet.index("SEGONA")
+    assert templates.count_exercises(sheet) == 2
+    body = worksheet.worksheet_body("ficha.md", sheet, language)
+    assert body.count("<blockquote>") == 2
+    outside = re.sub(r"<ol.*?</ol>", "", body, flags=re.DOTALL)
+    assert all(text in outside for text in ("AMPLIADA", "TERCERA", "FINAL"))  # not in the box of a question
 
 
 def test_printed_reading_keeps_custom_instructions_without_the_button():

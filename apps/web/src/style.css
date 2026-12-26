@@ -14,6 +14,9 @@
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
+/* The focus must not end up behind the header or the fixed navigation of the project. */
+html:not(:has(.home-shell)) { scroll-padding: calc(var(--header-h) + .5rem) 0 .5rem; }  /* the cover has its own margins */
+html:has(.has-bottom-bar) { scroll-padding-bottom: 84px; }
 body { margin: 0; background: var(--c-bg); }
 h1, h2, h3, h4 { line-height: 1.25; color: var(--c-ink); letter-spacing: -.01em; }
 h1 { font-weight: 550; letter-spacing: -.045em; font-size: clamp(1.8rem, 1.3rem + 1.6vw, 2.7rem); margin: 0 0 .4rem; }
@@ -54,8 +57,9 @@ input, textarea, select {
   transition: border-color .15s, box-shadow .15s;
 }
 input:hover, textarea:hover, select:hover { border-color: #93a78f; }
-input:focus, textarea:focus, select:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-100); outline: none; }
-input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+input:focus, textarea:focus, select:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-100); }
+/* Transparent, not «none»: high contrast modes drop the shadow and paint this outline. */
+input:focus, textarea:focus, select:focus { outline: 3px solid transparent; }
 input[type=checkbox], input[type=radio] { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--c-brand); }
 input[type=file] { padding: .45rem; }
 textarea { resize: vertical; min-height: 84px; }
@@ -175,7 +179,7 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
 .diff-stat.add { color: var(--c-ok); }
 .diff-stat.remove { color: var(--c-danger); }
 .diff-versions { color: var(--c-muted); font-weight: 600; }
-.diff-line { display: grid; grid-template-columns: 3.2rem 3.2rem 1.4rem minmax(0, 1fr); align-items: start; line-height: 1.45; }
+.diff-line { position: relative; display: grid; grid-template-columns: 3.2rem 3.2rem 1.4rem minmax(0, 1fr); align-items: start; line-height: 1.45; }
 .diff-line .diff-num { padding: 0 .45rem; text-align: right; color: var(--c-muted); background: var(--c-surface-2); border-right: 1px solid var(--c-line); user-select: none; }
 .diff-sign { text-align: center; user-select: none; }
 .diff-code { padding: 0 .6rem; white-space: pre; }
@@ -195,7 +199,7 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
 
 /* Legacy panel classes kept for the components */
 .teacher-panel, .advanced-panel { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow-sm); }
-.teacher-panel > h2:first-child, .advanced-panel > h2:first-child { display: none; }
+.teacher-panel > h2:first-child, .advanced-panel > h2:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }  /* only for screen readers */
 .first-version { margin-top: 1rem; padding: 1rem; background: var(--c-brand-50); border: 1px solid var(--c-brand-100); border-radius: var(--radius); }
 .first-version button:first-child { min-height: 48px; padding: .7rem 1.3rem; font-size: 1.02rem; }
 .mode-switch { display: none; }
@@ -243,7 +247,6 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
 .guide .mark { width: 1.7rem; height: 1.7rem; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--c-line); font-weight: 700; }
 .guide li.done .mark { background: var(--c-ok); color: #fff; }
 .guide li.current .mark { background: var(--c-brand); color: #fff; }
-.guide li.todo { opacity: .7; }
 .new-file { margin-top: 1rem; border-top: 1px solid var(--c-line); padding-top: .5rem; }
 .new-file label { margin: .5rem 0; }
 .panel-embedded { border: 0; box-shadow: none; padding: 0; background: transparent; }
@@ -272,7 +275,6 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
   .project-bar h1 { flex-basis: 100%; order: -1; white-space: normal; }
   .viewer-stage { padding: .4rem; }
   .device-toggle { display: none; }
-  .advanced-panel > h2:first-child { display: none; }
   .viewer-frame { min-height: 70vh; }
   button, a.button { min-height: 44px; }
 }

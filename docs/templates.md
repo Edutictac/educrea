@@ -60,7 +60,7 @@ La primera respuesta de cada frase forma el banco común, sin duplicados y desor
 permite reutilizar palabras, de modo que varias frases pueden compartir solución.
 
 En escritura libre se admiten todas las alternativas declaradas. La corrección normaliza Unicode,
-ignora mayúsculas y espacios sobrantes, y conserva tildes, `ñ` y puntuación para ejercicios de ortografía.
+ignora mayúsculas y espacios sobrantes, iguala el apóstrofo recto y el tipográfico, y conserva tildes, `ñ` y puntuación para ejercicios de ortografía.
 «Comprobar» muestra aciertos, errores, respuestas vacías y explicaciones, y comunica la puntuación al SCORM.
 «Volver a empezar» limpia las respuestas y devuelve el foco al primer hueco. Los controles tienen
 etiquetas con la frase completa, resultados asociados y navegación nativa con teclado.

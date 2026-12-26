@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ...models import AiProposal, Project, ProjectFile, Source
 from ...models.entities import utcnow
 from ..project_files import MAX_FILES, validate_content, validate_path
+from ..project_info import BRIEF_PATH, brief_data
 from ..projects import project_for_owner
 from .providers.gemini import free_models
 from .providers.registry import authorize, authorize_paid, free_models as provider_free_models
@@ -519,11 +520,13 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
     draft = parse_draft(text, provider)
     brief = read_brief(db, project_id)
     template = brief_template(brief)
+    # A proposal that also changes the brief (another language, for instance) brings its own options.
+    new_brief = next((brief_data(change.content) for change in draft.changes if change.path == BRIEF_PATH), None)
     for change in draft.changes:
         if template and change.path == template_service.DATA_PATH:
             change.content = template_service.balance_answers(template_service.repair_strings(change.content))
             if template_service.TEMPLATES[template].kind == "interactiva":
-                options = template_service.controls(template, brief)
+                options = template_service.controls(template, new_brief or brief)
                 change.content = template_service.with_controls(change.content, options)
     changes = check_draft(draft, snapshot, selected)
     kind = brief_kind(brief)

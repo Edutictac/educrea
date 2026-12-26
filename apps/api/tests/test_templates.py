@@ -779,3 +779,14 @@ def test_undo_never_discards_exercises_edited_after_the_proposal(client: TestCli
         "content": service.data_js({**new, "instructions": "La meua consigna."}), "expected_version": file["version"]})
     save_brief(client, base, headers, accessibility={"large_text": True})
     assert client.post(undo, headers=headers).status_code == 409
+
+
+def test_a_proposal_that_changes_the_brief_language_changes_the_controls(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    brief = json.loads(project_file(client, base, "activity.json")["content"])
+    data = service.initial_files("cuestionario", {"language": "es"})["datos.js"]
+    generated(client, base, headers, ("activity.json", json.dumps({**brief, "language": "es"})), ("datos.js", data))
+    updated = service.parse_data(project_file(client, base, "datos.js")["content"])
+    assert updated["language"] == "es" and updated["labels"] == service.LABELS["es"]

@@ -44,7 +44,7 @@ API: `GET /api/templates` y `POST /api/projects/{id}/template` (`{template, brie
 
 ## Exportación SCORM para Aules/Moodle
 
-`GET /api/projects/{id}/export.scorm.zip` genera un paquete **SCORM 1.2** con la misma actividad sin conexión del ZIP, más `scorm.js` (puente con la API del LMS) e `imsmanifest.xml`, que declara todos los archivos. No incluye el encargo (`activity.json`).
+`GET /api/projects/{id}/export.scorm.zip` genera un paquete **SCORM 1.2** con la misma actividad sin conexión del ZIP, más `scorm.js` (puente con la API del LMS) e `imsmanifest.xml`, que declara todos los archivos. No incluye el encargo (`activity.json`) ni los documentos Markdown del proyecto (por ejemplo, `ficha.md` con su solucionario), porque en la plataforma los podría abrir el alumnado; solo viaja un `.md` si la propia actividad lo nombra. El ZIP sí lo lleva todo: es la copia de quien enseña.
 
 - Los motores avisan del resultado con `EDU.report(aciertos, total)` (cuestionario, emparejar, ordenar, clasificar, completar huecos, verdadero o falso, escuchar y responder, sopa de letras, crucigrama y batería de ejercicios) y `EDU.complete()` (tarjetas, al girarlas todas; lectura, al llegar al final). Fuera de un LMS no hacen nada.
 - `scorm.js` busca la API en las ventanas padre, inicia el intento (`incomplete`), envía la **mejor puntuación del intento** sobre 100, también si el alumnado sale y vuelve a entrar (`cmi.core.score.raw`, con `lesson_status = completed`) y cierra el intento al salir.

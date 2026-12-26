@@ -517,6 +517,24 @@ def test_scorm_package_for_aules(client: TestClient, template_id):
     assert index.index('src="scorm.js"') < index.index('src="datos.js"') and "EduScorm.complete" not in index
 
 
+def test_scorm_package_leaves_out_the_documents_of_the_teacher(client: TestClient):
+    import io
+    import zipfile
+
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {}})
+    assert client.post(f"{base}/convert/ficha", headers=headers).status_code == 200
+    for path, content in (("notas/grupo.md", "# Notas del grupo"), ("texto.md", "# Lectura"), ("extra.js", "fetch('texto.md')")):
+        assert client.post(f"{base}/files", headers=headers, json={"path": path, "content": content}).status_code == 201
+    package = zipfile.ZipFile(io.BytesIO(client.get(f"{base}/export.scorm.zip").content))
+    assert [name for name in package.namelist() if name.endswith(".md")] == ["texto.md"]  # the activity loads it
+    manifest = package.read("imsmanifest.xml").decode()
+    assert "ficha.md" not in manifest and "texto.md" in manifest
+    backup = zipfile.ZipFile(io.BytesIO(client.get(f"{base}/export.zip").content))
+    assert {"ficha.md", "notas/grupo.md", "activity.json"} <= set(backup.namelist())  # the teacher's copy is complete
+
+
 @pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
 def test_scorm_bridge_reports_best_score_to_the_lms():
     from educrea_api.services import scorm

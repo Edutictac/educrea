@@ -68,6 +68,11 @@ def package(slug: str, title: str, files: list[tuple[str, str]], assets: list, r
         raise HTTPException(409, "El proyecto ya tiene un archivo scorm.js; cámbiale el nombre para exportar")
     contents[ENTRY] = with_bridge(contents[ENTRY], reports)
     contents.pop("activity.json", None)  # the teacher's brief is not part of the student activity
+    # Nor are the documents of the project (a worksheet with its answer key, a learning situation): on the platform any
+    # pupil could open them by their address. One that the activity itself names is kept, because it may load it.
+    code = "\n".join(content for path, content in contents.items() if not path.lower().endswith(".md"))
+    for path in [path for path in contents if path.lower().endswith(".md") and path not in code]:
+        del contents[path]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         paths: list[str] = []

@@ -87,6 +87,8 @@ async function updateEngine() {
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 const verified = defineModel<number>('verified', { default: 0 })
+const outcome = defineModel<string>('outcome', { default: '' })
+const readyText = computed(() => t(activity.value.kind === 'situacion' ? 'situationReady' : activity.value.kind === 'ficha' ? 'worksheetReady' : 'firstVersionReady'))
 // The project was renamed from its settings, which also renames the brief: take the new name and file version, keep the
 // rest of the unsaved changes.
 async function renamed() {
@@ -145,6 +147,7 @@ function showProposal(proposal: Proposal): boolean {
   verified.value = proposal.grounding?.verified ?? 0
   const applied = proposal.status === 'applied'  // the model only changes when the parent renders
   generated.value = applied
+  outcome.value = applied ? readyText.value : t(keptAfterCancel.value ? 'generationCancelledKept' : 'proposalNeedsReview')
   emit('proposalsChanged')
   return applied
 }
@@ -168,7 +171,7 @@ const wait = computed(() => estimateWait(task.value))
 const running = ref<ReturnType<typeof estimateWait>>(null)  // fixed at the start: it must not change while it runs
 async function generateFirstVersion() {
   if (dirty.value) { error.value = t('saveBeforeGenerating'); return }
-  error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true; keptAfterCancel.value = false
+  error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true; keptAfterCancel.value = false; outcome.value = ''
   const restoreFocus = keepFocus()
   let known: Set<string> | null = null
   try {
@@ -194,8 +197,8 @@ async function recoverCancelled(known: Set<string> | null) {
   const saved = await savedAfterCancelling(props.projectId, known)
   cancelling.value = false
   if (!saved) { error.value = t('generationCancelled'); return }
+  keptAfterCancel.value = saved.status !== 'applied'
   if (showProposal(saved)) { emit('generated'); if (documentKind.value) emit('openMaterials') }
-  else keptAfterCancel.value = true
 }
 </script>
 
@@ -205,15 +208,14 @@ async function recoverCancelled(known: Set<string> | null) {
     <h2>{{ t('teacherMode') }}</h2>
     <p>{{ t('teacherIntro') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="success" role="status">{{ success }}</p>
-    <p v-if="cancelling" role="status">{{ t('generationCancelling') }}</p>
-    <AiProgress v-else-if="generating" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" :wait="running" />
+    <p role="status">{{ cancelling ? t('generationCancelling') : success }}</p>
+    <AiProgress v-if="generating && !cancelling" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" :wait="running" />
     <div v-if="generating && !cancelling" class="actions"><button type="button" class="secondary" @click="controller?.abort()">{{ t('cancel') }}</button></div>
-    <p v-if="generated" class="notice ok" role="status">{{ activity.kind === 'situacion' ? t('situationReady') : activity.kind === 'ficha' ? t('worksheetReady') : t('firstVersionReady') }}
+    <p v-if="generated" class="notice ok">{{ readyText }}
       <button v-if="documentKind" type="button" class="secondary" @click="emit('openMaterials')">{{ t('openMaterials') }}</button></p>
     <p v-if="generated && verified" class="hint">{{ t('basedOnMaterial') }}: {{ verified }} {{ t('citationsVerified') }}</p>
     <div v-if="!generated && (keptAfterCancel || missingSections.length || problems.length || unsupported)" class="notice">
-      <p :role="keptAfterCancel ? 'status' : undefined"><strong>{{ t(keptAfterCancel ? 'generationCancelledKept' : 'proposalNeedsReview') }}</strong></p>
+      <p><strong>{{ t(keptAfterCancel ? 'generationCancelledKept' : 'proposalNeedsReview') }}</strong></p>
       <p v-if="missingSections.length">{{ t('missingSections') }}: {{ missingSections.join(', ') }}</p>
       <p v-if="unsupported">{{ t('materialUnsupported') }}</p>
       <template v-if="problems.length"><p v-if="!keptAfterCancel">{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in problems" :key="index">{{ apiMessage(item) }}</li></ul></template>
@@ -311,7 +313,7 @@ async function recoverCancelled(known: Set<string> | null) {
           <span class="hint">{{ t('printFontHint') }}</span></label>
       </details>
       <div class="full actions"><button type="submit" :aria-disabled="!dirty && !!file">{{ t('saveActivity') }}</button>
-        <span v-if="dirty">{{ t('unsaved') }}</span><span v-else-if="file" role="status">{{ t('saved') }}</span></div>
+        <span v-if="dirty">{{ t('unsaved') }}</span><span v-else-if="file">{{ t('saved') }}</span></div>
     </form>
     <BriefImages v-if="!loading && !blocked && file" :project-id="projectId" :brief="activity" :disabled="generating"
       @changed="emit('resourceChanged')" />

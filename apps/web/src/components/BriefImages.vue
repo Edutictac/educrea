@@ -130,7 +130,7 @@ onMounted(loadAssets)
     </div>
     <p v-if="bankNoticeKey(provider) && (provider !== 'openverse' || suggesting || manualBusy)" class="hint" role="status">{{ t(bankNoticeKey(provider)!) }}</p>
     <p v-if="suggestError" role="alert">{{ suggestError }}</p>
-    <p v-if="status" role="status">{{ status }}</p>
+    <p role="status">{{ status }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="!suggesting && !suggestions.length && !suggestError" class="hint">{{ t('briefImagesHint') }}</p>
     <ul v-if="suggestions.length" class="brief-grid">

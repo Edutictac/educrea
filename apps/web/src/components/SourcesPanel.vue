@@ -94,14 +94,14 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
         <button type="submit" class="secondary" :disabled="busy || !rights || url.length < 10">{{ t('addFromUrl') }}</button></form>
       <p class="hint">{{ t('sourceUrlNote') }}</p>
       <label>{{ t('sourceFile') }}<input type="file" accept=".pdf,.docx,.odt,.epub,.html,.htm,.md,.txt,.rtf" :disabled="busy || !rights" @change="pick" /></label>
-      <p v-if="busy" role="status">{{ t('extracting') }}</p>
+      <p role="status">{{ busy ? t('extracting') : '' }}</p>
       <form v-if="sources.length" class="icon-form" @submit.prevent="test">
         <label>{{ t('probeSource') }}<select v-model="probeSource"><option v-for="source in sources" :key="source.id" :value="source.id">{{ source.title }}</option></select></label>
         <label>{{ t('probeQuery') }}<input v-model="probe" minlength="2" maxlength="300" required /></label>
         <button type="submit" class="secondary">{{ t('probe') }}</button></form>
       <details v-for="passage in passages" :key="passage.label"><summary>{{ passage.label }}{{ passage.page ? ` · ${t('page')} ${passage.page}` : '' }} · {{ passage.heading }}</summary>
         <pre class="history-view">{{ passage.text }}</pre></details>
-      <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+      <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
     </div>
   </section>
 </template>

@@ -56,7 +56,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
 <template>
   <section class="card" :class="{ 'panel-embedded': embedded }">
     <div v-if="!embedded" class="actions"><button type="button" class="secondary" @click="toggle">{{ open ? t('hideHistory') : t('history') }}</button></div>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
     <div v-if="open">
       <p v-if="!paths.length">{{ t('noHistory') }}</p>
       <template v-else>

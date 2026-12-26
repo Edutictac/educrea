@@ -129,7 +129,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
           <label class="check full"><input v-model="rights" type="checkbox" required />{{ t('imageRights') }}</label>
           <div class="actions full"><button type="submit" :disabled="busy || !file || !alt.trim() || !rights">{{ t('addImage') }}</button></div>
         </form>
-        <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+        <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
         <p v-if="!items.length" class="hint">{{ t('noImages') }}</p>
         <ul v-else class="asset-list">
           <li v-for="asset in items" :key="asset.id">
@@ -170,7 +170,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
         </form>
         <p v-if="bankInfo" class="hint"><a :href="bankInfo.license_url" target="_blank" rel="noopener noreferrer">{{ bankInfo.license }}</a><span v-if="!bankInfo.commercial_use"> · {{ t('imageBankNoCommercial') }}</span> · {{ t('imageBankLicense') }}</p>
         <p v-if="bankNoticeKey(bankProvider) && (bankProvider !== 'openverse' || bankBusy)" class="hint" role="status">{{ t(bankNoticeKey(bankProvider)!) }}</p>
-        <p v-if="bankError" role="alert">{{ bankError }}</p><p v-if="bankStatus" role="status">{{ bankStatus }}</p>
+        <p v-if="bankError" role="alert">{{ bankError }}</p><p role="status">{{ bankStatus }}</p>
         <p v-if="!bankResults.length && !bankBusy" class="hint">{{ t('imageBankEmpty') }}</p>
         <ul v-else class="asset-list">
           <li v-for="item in bankResults" :key="item.id">

@@ -20,6 +20,7 @@ h1 { font-weight: 550; letter-spacing: -.045em; font-size: clamp(1.8rem, 1.3rem 
 h2 { font-weight: 550; letter-spacing: -.025em; font-size: 1.3rem; margin: 0 0 .8rem; }
 h3 { font-size: 1.05rem; margin: 1rem 0 .5rem; }
 p { margin: .5rem 0; }
+[role=status]:empty { margin: 0; }  /* waiting for a message: it must already be in the page to be read aloud */
 a { color: var(--c-brand-600); text-underline-offset: 2px; }
 .icon { display: inline-flex; flex: none; }
 .icon svg { display: block; }

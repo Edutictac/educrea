@@ -29,7 +29,7 @@ async function convert() {
     <p class="hint">{{ t('convertFichaIntro') }}</p>
     <div class="actions"><button type="button" class="secondary" :disabled="busy" @click="convert">
       {{ busy ? t('convertFichaBusy') : exists ? t('convertFichaAgain') : t('convertFicha') }}</button></div>
-    <p v-if="done" class="notice ok" role="status">{{ t('convertFichaDone') }}</p>
+    <div role="status"><p v-if="done" class="notice ok">{{ t('convertFichaDone') }}</p></div>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>
 </template>

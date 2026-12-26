@@ -183,7 +183,7 @@ async function create() {
         <p v-if="bridgeMessage" role="status">{{ bridgeMessage }}</p>
         <p v-if="bridgeError" role="alert">{{ bridgeError }}</p>
       </div>
-      <p v-if="busy" role="status">{{ t('creating') }}</p>
+      <p role="status">{{ busy ? t('creating') : '' }}</p>
       <div v-for="group in choiceGroups" :key="group.id" class="choice-group">
         <h3>{{ t(group.title) }}</h3>
         <ul class="choice-grid">

@@ -48,7 +48,7 @@ async function remove(audio: ProjectAudio) {
 <template>
   <section class="card">
     <h2>{{ t('projectAudio') }}</h2><p class="hint">{{ t('audioIntro') }}</p>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="success" role="status">{{ success }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ success }}</p>
     <form class="form-grid" @submit.prevent="upload">
       <label class="full">{{ t('audioFile') }}<input ref="input" type="file" :accept="AUDIO_ACCEPT" required :disabled="busy" @change="file = ($event.target as HTMLInputElement).files?.[0] ?? null" /></label>
       <label class="full">{{ t('audioTitle') }}<input v-model="description" maxlength="300" required :disabled="busy" /></label>

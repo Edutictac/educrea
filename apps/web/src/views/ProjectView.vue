@@ -49,6 +49,7 @@ const { contentKey, workspaceKey, pending: reloadPending, refresh, reload } =
   useWorkspaceRefresh(() => workspace.value?.hasUnsavedChanges() ?? false)
 // «The first version is ready» lives here because the workspace is rebuilt right after generating it.
 const firstVersionReady = ref(false)
+const outcome = ref('')  // read aloud from here for the same reason, and because on a phone the notice stays in a hidden tab
 const verifiedQuotes = ref(0)
 const sourcesVersion = ref(0)
 const proposalsVersion = ref(0)
@@ -177,6 +178,7 @@ async function remove() {
 <template>
   <section class="project-page" :class="{ 'has-bottom-bar': !wide }">
     <p v-if="error" role="alert">{{ error }}</p>
+    <p class="sr-only" role="status">{{ outcome }}</p>
     <template v-if="loaded">
       <div class="project-bar">
         <RouterLink to="/projects" class="button ghost icon-only" :title="t('back')"><AppIcon name="arrow-left" /><span class="sr-only">{{ t('back') }}</span></RouterLink>
@@ -198,9 +200,9 @@ async function remove() {
           </div>
 
           <div v-show="tab === 'work'" id="pane-work" role="tabpanel" aria-labelledby="tab-work">
-            <p v-if="reloadPending" class="notice" role="status">{{ t('projectUpdatedKeepingEdits') }}
-              <button type="button" class="secondary" @click="reloadWorkspace">{{ t('loadNewVersion') }}</button></p>
-            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" v-model:ready="firstVersionReady" v-model:verified="verifiedQuotes" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" @proposals-changed="proposalsVersion += 1" />
+            <div role="status"><p v-if="reloadPending" class="notice">{{ t('projectUpdatedKeepingEdits') }}
+              <button type="button" class="secondary" @click="reloadWorkspace">{{ t('loadNewVersion') }}</button></p></div>
+            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" v-model:ready="firstVersionReady" v-model:verified="verifiedQuotes" v-model:outcome="outcome" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" @proposals-changed="proposalsVersion += 1" />
             <AdvancedWorkspace v-else :key="workspaceKey" ref="workspace" :project-id="id" />
           </div>
           <div v-show="tab === 'assistant'" id="pane-assistant" role="tabpanel" aria-labelledby="tab-assistant">
@@ -248,7 +250,7 @@ async function remove() {
             <form v-else class="form-grid" @submit.prevent="saveProject">
               <label class="full">{{ t('projectTitle') }}<input v-model="title" required maxlength="160" /></label>
               <label class="full">{{ t('description') }}<textarea v-model="description" maxlength="5000" rows="3" /></label>
-              <div class="actions full"><button type="submit" :disabled="!detailsDirty">{{ t('saveProject') }}</button><span v-if="status" role="status">{{ status }}</span>
+              <div class="actions full"><button type="submit" :disabled="!detailsDirty">{{ t('saveProject') }}</button><span role="status">{{ status }}</span>
                 <button type="button" class="secondary" @click="duplicate"><AppIcon name="copy" :size="18" />{{ t('duplicateProject') }}</button>
                 <button type="button" class="danger" @click="remove"><AppIcon name="trash-2" :size="18" />{{ t('deleteProject') }}</button></div>
               <p class="hint full">{{ t('duplicateHint') }}</p>

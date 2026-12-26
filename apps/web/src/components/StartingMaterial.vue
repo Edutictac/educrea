@@ -54,7 +54,7 @@ async function remove(source: Source) {
     <label class="check"><input v-model="rights" type="checkbox" />{{ t('sourceRights') }}</label>
     <label class="upload" :class="{ disabled: busy || !rights }"><AppIcon name="plus" :size="18" />{{ busy ? t('materialReading') : t('materialAdd') }}
       <input ref="input" class="sr-only" type="file" :accept="ACCEPT" :disabled="busy || !rights" @change="upload" /></label>
-    <p v-if="status" class="hint" role="status">{{ status }}</p>
+    <p class="hint" role="status">{{ status }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </details>
 </template>

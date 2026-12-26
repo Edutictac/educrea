@@ -40,7 +40,7 @@ async function download(format: 'pdf' | 'html') {
     <div class="actions"><button type="button" class="secondary" :disabled="busy || !valid" @click="download('pdf')">
       <AppIcon name="puzzle" :size="18" />{{ busy ? t('gamesWorking') : t('gamesPdf') }}</button>
       <button type="button" class="secondary" :disabled="busy || !valid" @click="download('html')">HTML</button></div>
-    <p v-if="done" class="notice ok" role="status">{{ t('gamesReady') }}</p>
+    <div role="status"><p v-if="done" class="notice ok">{{ t('gamesReady') }}</p></div>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>
 </template>

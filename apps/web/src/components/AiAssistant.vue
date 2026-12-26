@@ -327,8 +327,8 @@ function stateLabel(value: Proposal['status']) {
       <div class="actions"><button type="submit" :disabled="busy || !model || (mode === 'paid' && !paidConfirmed)">{{ t('proposeChanges') }}</button>
         <button v-if="busy && !cancelling" type="button" class="secondary" @click="cancel">{{ t('cancel') }}</button></div>
     </form>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
-    <p v-if="actualProvider" role="status">{{ t('providerLabel') }}: {{ actualProvider }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ message }}</p>
+    <p v-if="actualProvider">{{ t('providerLabel') }}: {{ actualProvider }}</p>
     <AiProgress v-if="generatingAi && !cancelling" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :wait="wait" />
     <pre v-if="streaming" ref="streamEl" class="stream-output" @scroll="trackStreamScroll">{{ streaming }}</pre>
     <details v-if="failedOutput" class="failed-output">

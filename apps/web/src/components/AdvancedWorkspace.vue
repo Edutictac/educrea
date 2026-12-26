@@ -171,7 +171,7 @@ async function deleteFile() {
         </template>
         <p v-else class="empty-editor">{{ t('selectFile') }}</p>
         <section class="error-panel" aria-live="polite"><h3>{{ t('errors') }}</h3>
-          <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+          <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
           <ul v-if="diagnostics.length"><li v-for="(item, index) in diagnostics" :key="index">{{ item }}</li></ul>
           <p v-if="!error && !diagnostics.length">{{ t('noErrors') }}</p>
         </section>

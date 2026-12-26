@@ -164,7 +164,7 @@ async function saveBudget() {
         </form>
       </template>
     </ProviderGuide>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ message }}</p>
     <p class="notice">{{ t(auth.user?.is_guest ? 'temporaryKeyIntro' : 'keyPrivacy') }}</p>
   </section>
 </template>

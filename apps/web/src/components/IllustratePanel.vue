@@ -172,9 +172,9 @@ async function place() {
       </fieldset>
       <div v-if="ideas.length" class="actions"><button type="button" :disabled="!canPlace" @click="place">{{ t('illustratePlace') }}</button>
         <button v-if="placing" type="button" class="secondary" @click="controller?.abort()">{{ t('cancel') }}</button></div>
-      <p v-if="progress" role="status">{{ progress }}</p>
+      <p role="status">{{ progress }}</p>
     </template>
-    <p v-if="success" class="notice ok" role="status">{{ success }}</p>
+    <div role="status"><p v-if="success" class="notice ok">{{ success }}</p></div>
     <p v-if="error" role="alert">{{ error }}</p>
   </details>
 </template>

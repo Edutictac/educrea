@@ -19,7 +19,7 @@ const late = computed(() => !!props.wait && seconds.value > props.wait.max)
 function warn(event: BeforeUnloadEvent) { if (!props.canLeave) event.preventDefault() }
 onMounted(() => window.addEventListener('beforeunload', warn))
 onBeforeUnmount(() => {
-  clearInterval(timer)
+  clearInterval(timer); clearTimeout(first)
   window.removeEventListener('beforeunload', warn)
   // Whoever went to another tab meanwhile sees in its title that this one has finished.
   if (!document.hidden) return
@@ -45,11 +45,17 @@ function text(step: AiStage): string {
 }
 // Announce stage changes once (the clock is hidden from screen readers so they are not flooded).
 const announcement = ref('')
-watch(() => [props.stage, props.retry, props.section?.index], () => {
+let said = false  // the expected time, only once
+function announce() {
   announcement.value = props.section ? `${t('progressSection')} ${props.section.index} / ${props.section.total}: ${props.section.title}`
     : props.simple ? (props.label ?? t('progressWorking')) : text(props.stage ?? 'preparing')
-  if (props.wait !== undefined && seconds.value === 0) announcement.value = `${announcement.value.replace(/[.…]+$/, '')}. ${waitText(props.wait)}`
-}, { immediate: true })
+  if (props.wait !== undefined && !said) announcement.value = `${announcement.value.replace(/[.…]+$/, '')}. ${waitText(props.wait)}`
+  said = true
+}
+watch(() => [props.stage, props.retry, props.section?.index], announce)
+// Screen readers read what changes in a status region, not the text it is born with.
+let first: ReturnType<typeof setTimeout> | undefined
+onMounted(() => { first = setTimeout(announce, 100) })
 </script>
 
 <template>

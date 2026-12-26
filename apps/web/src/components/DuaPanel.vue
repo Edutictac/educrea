@@ -26,6 +26,7 @@ const wait = ref<ReturnType<typeof estimateWait>>(null)
 const materials = computed(() => { const paths = files.items.map(item => item.path); return paths.includes('datos.js') ? ['datos.js', ...paths.filter(item => /\.md$/i.test(item))] : paths.filter(item => /\.(html|md)$/i.test(item)) })
 const principles: DuaPrinciple[] = ['representacion', 'accion_expresion', 'implicacion']
 const grounding = computed(() => result.value?.grounding ?? null)
+const outcome = computed(() => t(result.value?.status === 'applied' ? 'duaApplied' : result.value?.status === 'pending' ? 'duaPending' : 'proposalRestored'))
 const principleLabel = (value: DuaPrinciple) => t(`dua_${value}` as 'dua_representacion')
 
 async function load() {
@@ -74,9 +75,10 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
       </form>
       <AiProgress v-if="busy && !result" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :wait="wait" />
       <p v-if="error" role="alert">{{ error }}</p>
+      <p class="sr-only" role="status">{{ result ? `${result.summary} · ${outcome}` : '' }}</p>
       <div v-if="result && grounding" class="notice" :class="{ ok: result.status === 'applied' }">
-        <p role="status"><strong>{{ result.summary }}</strong> ·
-          {{ result.status === 'applied' ? t('duaApplied') : result.status === 'pending' ? t('duaPending') : t('proposalRestored') }}</p>
+        <p><strong>{{ result.summary }}</strong> ·
+          {{ outcome }}</p>
         <p v-if="grounding.principles_missing?.length">{{ t('duaPrinciplesMissing') }}: {{ grounding.principles_missing.join(', ') }}</p>
         <p v-if="grounding.target_changed === false">{{ t('duaUnchanged') }}</p>
         <template v-if="grounding.template_problems?.length"><p>{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in grounding.template_problems" :key="index">{{ item }}</li></ul></template>

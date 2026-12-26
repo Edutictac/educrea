@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...models import AiProposal, Project, ProjectFile, Source
 from ...models.entities import utcnow
+from ..brief import brief_template, interactive_options
 from ..project_files import MAX_FILES, validate_content, validate_path
 from ..project_info import BRIEF_PATH, brief_data
 from ..projects import project_for_owner
@@ -279,11 +280,6 @@ def document_rules(path: str, brief: dict | None) -> str:
     return rules
 
 
-def brief_template(brief: dict | None) -> str | None:
-    value = (brief or {}).get("template")
-    return value if isinstance(value, str) and value in template_service.TEMPLATES else None
-
-
 ILLUSTRATIONS_RULE = ("\n\nEl docente ha generado ilustraciones para este recurso: están en available_images. Úsalas todas, "
                      "cada una una sola vez y donde mejor apoyen el contenido (en una plantilla, en el campo image del "
                      "elemento que representan, con su alt; en una infografía o página HTML, como <img src=\"ruta\" "
@@ -522,11 +518,11 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
     template = brief_template(brief)
     # A proposal that also changes the brief (another language, for instance) brings its own options.
     new_brief = next((brief_data(change.content) for change in draft.changes if change.path == BRIEF_PATH), None)
+    options = interactive_options(template, new_brief or brief or {})
     for change in draft.changes:
         if template and change.path == template_service.DATA_PATH:
             change.content = template_service.balance_answers(template_service.repair_strings(change.content))
-            if template_service.TEMPLATES[template].kind == "interactiva":
-                options = template_service.controls(template, new_brief or brief)
+            if options is not None:
                 change.content = template_service.with_controls(change.content, options)
     changes = check_draft(draft, snapshot, selected)
     kind = brief_kind(brief)
@@ -741,9 +737,7 @@ def restore(db: Session, project_id: UUID, proposal_id: UUID, user_id: UUID) -> 
     current = {file.path: file for file in db.scalars(
         select(ProjectFile).where(ProjectFile.project_id == project_id))}
     brief = read_brief(db, project_id)
-    template = brief_template(brief)
-    options = (template_service.controls(template, brief)
-               if template and template_service.TEMPLATES[template].kind == "interactiva" else None)
+    options = interactive_options(brief_template(brief), brief or {})
     before = {}
     for change in proposal.changes:
         file = current.get(change["path"])

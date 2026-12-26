@@ -2,11 +2,18 @@
 import io
 import shutil
 import socket
+import ssl
 import threading
 import time
 import zipfile
+from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -100,6 +107,64 @@ def test_a_download_that_never_ends_is_cut(monkeypatch, headers_end):
     with pytest.raises(HTTPException) as caught:
         fetch_url.fetch(slow_server(headers_end))
     assert caught.value.status_code == 504 and time.monotonic() - started < 5
+
+
+def certificate(folder) -> str:
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(timezone.utc)
+    signed = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+              .serial_number(1).not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=1))
+              .sign(key, hashes.SHA256()))
+    path = folder / "server.pem"
+    path.write_bytes(signed.public_bytes(serialization.Encoding.PEM) + key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return str(path)
+
+
+def test_cutting_a_secure_download_does_not_touch_other_connections(monkeypatch, tmp_path):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate(tmp_path))
+    server = socket.create_server(("127.0.0.1", 0))
+    others_ready = threading.Event()
+
+    def answer():
+        connection, _ = server.accept()
+        try:
+            with context.wrap_socket(connection, server_side=True) as secure:
+                secure.recv(4096)
+                secure.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nHola")
+                others_ready.wait(5)
+                secure.sendall(b"a")  # wakes up whoever is still reading
+        except OSError:
+            pass
+    threading.Thread(target=answer, daemon=True).start()
+    monkeypatch.setattr(fetch_url, "client", lambda: httpx.Client(timeout=5, verify=False))
+    monkeypatch.setattr(fetch_url, "validate", lambda url: (url, "127.0.0.1"))
+    monkeypatch.setattr(fetch_url, "TOTAL_SECONDS", 0.5)
+    caught = []
+
+    def download():
+        try:
+            fetch_url.fetch(f"https://localhost:{server.getsockname()[1]}/a.txt")
+        except HTTPException as exc:
+            caught.append(exc.status_code)
+    reader = threading.Thread(target=download)
+    reader.start()
+    time.sleep(1)  # the time is over: these connections of other people get the descriptors that are free now
+    others = [end for _ in range(20) for end in socket.socketpair()]
+    try:
+        for end in others:
+            end.sendall(b"x" * 100)
+        others_ready.set()
+        reader.join(10)
+        for end in others:
+            end.setblocking(False)
+        assert caught == [504]
+        assert [len(end.recv(1000)) for end in others] == [100] * len(others)
+    finally:
+        for end in others:
+            end.close()
 
 
 def test_only_a_few_downloads_at_once(monkeypatch):

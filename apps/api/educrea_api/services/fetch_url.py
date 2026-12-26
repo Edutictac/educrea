@@ -47,15 +47,38 @@ def client() -> httpx.Client:  # replaced in tests
 
 
 @contextmanager
-def closed_after(http: httpx.Client, seconds: float):
-    """The client's timeout counts from the last byte: this one ends the whole download, headers included."""
-    timer = threading.Timer(seconds, http.close)
+def ended_after(seconds: float):
+    """The client's timeout counts from the last byte: this one ends the whole download, headers included.
+
+    Yields the `trace` that tells which connections to end. They are shut down through a duplicate, never closed from
+    this thread: a closed descriptor is given at once to another connection, and the TLS reader would use that one."""
+    connections: list[socket.socket] = []
+    ended = threading.Event()
+
+    def trace(event: str, info: dict) -> None:
+        if event == "connection.connect_tcp.complete":
+            connections.append(info["return_value"].get_extra_info("socket").dup())
+            if ended.is_set():
+                end()
+
+    def end() -> None:
+        ended.set()
+        for connection in list(connections):
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:  # the other server has already left
+                pass
+
+    timer = threading.Timer(seconds, end)
     timer.daemon = True
     timer.start()
     try:
-        yield
+        yield trace
     finally:
         timer.cancel()
+        timer.join()
+        for connection in connections:
+            connection.close()
 
 
 def resolve(host: str) -> list[str]:
@@ -106,12 +129,14 @@ def fetch(url: str) -> tuple[str, str, bytes]:
 def _fetch(url: str) -> tuple[str, str, bytes]:
     current, address = validate(url)
     deadline = time.monotonic() + TOTAL_SECONDS
-    with client() as http, closed_after(http, TOTAL_SECONDS):
+    with client() as http, ended_after(TOTAL_SECONDS) as trace:
         for _ in range(MAX_REDIRECTS + 1):
             try:
                 if time.monotonic() > deadline:
                     raise too_slow()
-                with http.stream("GET", **pinned(current, address)) as response:
+                request = pinned(current, address)
+                request["extensions"]["trace"] = trace
+                with http.stream("GET", **request) as response:
                     if response.status_code in (301, 302, 303, 307, 308):
                         location = response.headers.get("location")
                         if not location:
@@ -133,10 +158,12 @@ def _fetch(url: str) -> tuple[str, str, bytes]:
                         if size > MAX_BYTES:
                             raise HTTPException(413, "El documento de la URL supera los 25 MB")
                         chunks.append(chunk)
+                    if time.monotonic() > deadline:  # cut by us: what has arrived is not the whole document
+                        raise too_slow()
                     return current, ALLOWED_TYPES[content_type], b"".join(chunks)
             except httpx.TimeoutException as exc:
                 raise too_slow() from exc
-            except (httpx.RequestError, RuntimeError) as exc:  # RuntimeError: closed between two redirects
+            except httpx.RequestError as exc:
                 if time.monotonic() > deadline:
                     raise too_slow() from exc
                 raise HTTPException(502, "No se ha podido descargar la URL") from exc

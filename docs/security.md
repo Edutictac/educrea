@@ -25,7 +25,7 @@ Las futuras aplicaciones de conversión y renderizado se ejecutarán en trabajad
 
 Las fuentes por URL y las imágenes de los bancos solo se descargan de direcciones públicas. Cada redirección se vuelve a comprobar y la conexión va a la misma dirección IP que se ha validado, de modo que un DNS que cambie de respuesta no puede desviarla a la red interna.
 
-Cada descarga de una URL dura como máximo un minuto en total y solo se hacen cuatro a la vez. Mientras se espera a otro servidor, la petición no retiene ninguna conexión de la base de datos. La conversión de documentos aportados (Pandoc, Poppler y Tesseract) tiene límite de memoria y de tamaño de archivo, y solo se hacen dos a la vez: un archivo pequeño puede ocupar gigabytes al abrirse.
+Cada descarga de una URL dura como máximo un minuto en total y solo se hacen cuatro a la vez. Mientras se espera a otro servidor, la petición no retiene ninguna conexión de la base de datos. La conversión de documentos aportados (Pandoc, Poppler y Tesseract) tiene límite de memoria y de tamaño de archivo, y solo se hacen dos a la vez: un archivo pequeño puede ocupar gigabytes al abrirse. Las exportaciones (Pandoc para DOCX y PDF, Chromium para PNG y PDF) tienen los mismos límites; en Chromium, el de memoria se aplica a cada uno de sus procesos.
 
 ## Cookies y almacenamiento del navegador
 

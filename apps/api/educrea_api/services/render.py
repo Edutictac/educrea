@@ -15,12 +15,15 @@ from fastapi import HTTPException
 
 from .assets import embed
 
-from .converter import _sandbox
+from .converter import MAX_TOOL_FILE, _sandbox
 
 STATIC_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
 MAX_PNG_BYTES = 10 * 1024 * 1024
 TIMEOUT_SECONDS = 40
 _slots = threading.BoundedSemaphore(2)
+# A few lines of HTML can ask for gigabytes. The browser reserves far more address space than it uses, so the limit is
+# the one of the data of each of its processes.
+MAX_BROWSER_DATA = 1024**3
 
 
 def _normalize(path: str) -> str:
@@ -47,6 +50,10 @@ def static_document(entry: str, files: dict[str, str]) -> str:
     return document[:start] + meta + document[start:]
 
 
+def _browser(workdir: Path, command: list[str]) -> list[str]:
+    return _sandbox(workdir, ["prlimit", f"--fsize={MAX_TOOL_FILE}", f"--data={MAX_BROWSER_DATA}", *command])
+
+
 def render_png(entry: str, files: dict[str, str], width: int, height: int, assets: list | None = None) -> bytes:
     if not (1 <= width <= 2000 and 1 <= height <= 4000):
         raise HTTPException(422, "Dimensiones no válidas")
@@ -64,7 +71,7 @@ def render_png(entry: str, files: dict[str, str], width: int, height: int, asset
                        "--host-resolver-rules=MAP * ~NOTFOUND", f"--window-size={width},{height}",
                        "--screenshot=/work/out.png", "file:///work/page.html"]
             try:
-                subprocess.run(_sandbox(workdir, command), capture_output=True, timeout=TIMEOUT_SECONDS, check=False)
+                subprocess.run(_browser(workdir, command), capture_output=True, timeout=TIMEOUT_SECONDS, check=False)
             except subprocess.TimeoutExpired as exc:
                 raise HTTPException(504, "El renderizado ha tardado demasiado") from exc
             output = workdir / "out.png"
@@ -92,7 +99,7 @@ def render_pdf(document: str) -> bytes:
                        "--disable-extensions", "--no-pdf-header-footer", "--host-resolver-rules=MAP * ~NOTFOUND",
                        "--print-to-pdf=/work/out.pdf", "file:///work/page.html"]
             try:
-                subprocess.run(_sandbox(workdir, command), capture_output=True, timeout=TIMEOUT_SECONDS, check=False)
+                subprocess.run(_browser(workdir, command), capture_output=True, timeout=TIMEOUT_SECONDS, check=False)
             except subprocess.TimeoutExpired as exc:
                 raise HTTPException(504, "El renderizado ha tardado demasiado") from exc
             output = workdir / "out.pdf"

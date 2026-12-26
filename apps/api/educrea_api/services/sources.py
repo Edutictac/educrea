@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Source, SourceChunk
 from ..models.entities import utcnow
-from .converter import _sandbox
+from .converter import _sandbox, limited
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_TEXT_CHARS = 3_000_000
@@ -62,25 +62,13 @@ def tokens(text: str) -> list[str]:
 
 # ---------------------------------------------------------------- extraction
 
-# A small file can unpack into gigabytes: memory (bytes) and written files are capped for every tool. Pandoc's runtime
-# reserves far more address space than it uses, so its limit is the one of its own heap.
-MAX_TOOL_MEMORY = 1024**3
-MAX_TOOL_FILE = 64 * 1024 * 1024
-PANDOC_HEAP = ["+RTS", "-M1g", "-RTS"]
 _slots = threading.BoundedSemaphore(2)
 SLOT_SECONDS = 10
 
 
-def _limited(command: list[str]) -> list[str]:
-    if command[0] == "pandoc":
-        return ["prlimit", f"--fsize={MAX_TOOL_FILE}", "pandoc", *PANDOC_HEAP, *command[1:]]
-    # One thread: with a busy processor Tesseract's threads wait for each other and a page takes minutes, not seconds.
-    return ["env", "OMP_THREAD_LIMIT=1", "prlimit", f"--fsize={MAX_TOOL_FILE}", f"--as={MAX_TOOL_MEMORY}", *command]
-
-
 def _run(workdir: Path, command: list[str], timeout: int) -> None:
     try:
-        done = subprocess.run(_sandbox(workdir, _limited(command)), capture_output=True, timeout=timeout, check=False)
+        done = subprocess.run(_sandbox(workdir, limited(command)), capture_output=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         raise HTTPException(504, "La extracción del texto ha tardado demasiado") from exc
     if done.returncode != 0:

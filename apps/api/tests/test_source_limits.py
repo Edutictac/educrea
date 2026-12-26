@@ -3,6 +3,7 @@ import io
 import shutil
 import socket
 import ssl
+import subprocess
 import threading
 import time
 import zipfile
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session
 from conftest import engine
 from educrea_api.db import get_db
 from educrea_api.main import app
-from educrea_api.services import fetch_url, image_banks, inspire
+from educrea_api.services import converter, fetch_url, image_banks, inspire, render
 from educrea_api.services import sources as service
 from test_sources import project
 
@@ -51,10 +52,23 @@ def packed_docx(paragraphs: int) -> bytes:
 def test_a_small_file_cannot_take_all_the_memory(monkeypatch):
     assert "Contenido" in service.extract("normal.docx", packed_docx(50))[0][1]
     # A smaller ceiling than the real one, so that the test does not need a gigabyte to prove that it is applied.
-    monkeypatch.setattr(service, "PANDOC_HEAP", ["+RTS", "-M60m", "-RTS"])
+    monkeypatch.setattr(converter, "PANDOC_HEAP", ["+RTS", "-M60m", "-RTS"])
     with pytest.raises(HTTPException) as caught:
         service.extract("bomba.docx", packed_docx(200_000))
     assert caught.value.status_code == 422
+
+
+@TOOLS
+def test_exports_have_the_same_memory_limit(monkeypatch, tmp_path):
+    many_links = "[a](https://example.org) " * 10_000  # took more than 2 GB
+    assert converter.convert(many_links[:2500], "Normal", "docx").startswith(b"PK")
+    monkeypatch.setattr(converter, "PANDOC_HEAP", ["+RTS", "-M60m", "-RTS"])
+    with pytest.raises(HTTPException) as caught:
+        converter.convert(many_links, "Enlaces", "docx")
+    assert caught.value.status_code == 422
+    # The browser that draws the PNG and PDF exports starts with its own limit (sh counts in kilobytes).
+    shown = subprocess.run(render._browser(tmp_path, ["sh", "-c", "ulimit -d"]), capture_output=True, text=True, check=True)
+    assert int(shown.stdout) == render.MAX_BROWSER_DATA // 1024
 
 
 @TOOLS

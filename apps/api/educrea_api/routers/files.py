@@ -1,3 +1,4 @@
+import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -57,13 +58,13 @@ def get_file(project_id: UUID, file_id: UUID, user: User = Depends(current_user)
     return file_for_owner(db, project_id, file_id, user.id)
 
 
-def update_controls(db: Session, project_id: UUID, before: dict, brief: dict) -> None:
+def update_controls(db: Session, project_id: UUID, brief: dict) -> None:
+    """Saving the brief applies its options, also those that an earlier version saved without any effect."""
     template = brief.get("template")
     if not isinstance(template, str) or template not in TEMPLATES or TEMPLATES[template].kind != "interactiva":
         return
-    old, new = controls(template, before), controls(template, brief)
-    if old == new:
-        return
+    new = controls(template, brief)
+    new_lang = "ca-ES-valencia" if new["language"] == "va" else new["language"]
     rows = db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id,
                                                ProjectFile.path.in_((DATA_PATH, "index.html"))))
     for row in rows:
@@ -71,9 +72,7 @@ def update_controls(db: Session, project_id: UUID, before: dict, brief: dict) ->
             content = with_controls(row.content, new)
         else:
             # Only replace the template's language tag, never rebuild a customised page.
-            old_lang = "ca-ES-valencia" if old["language"] == "va" else old["language"]
-            new_lang = "ca-ES-valencia" if new["language"] == "va" else new["language"]
-            content = row.content.replace(f'<html lang="{old_lang}">', f'<html lang="{new_lang}">', 1)
+            content = re.sub(r'<html lang="(?:es|ca|ca-ES-valencia|en)">', f'<html lang="{new_lang}">', row.content, count=1)
         if content != row.content:
             validate_content(content)
             row.content = content
@@ -91,7 +90,7 @@ def update_file(project_id: UUID, file_id: UUID, data: FileUpdate,
     if file.version != data.expected_version:
         raise HTTPException(409, "El archivo ha cambiado. Recarga antes de guardar")
     if file.path == BRIEF_PATH:
-        update_controls(db, project_id, brief_data(file.content), brief_data(data.content))
+        update_controls(db, project_id, brief_data(data.content))
     file.content = data.content
     file.version += 1
     project.updated_at = utcnow()

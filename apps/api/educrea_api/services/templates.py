@@ -793,16 +793,26 @@ def controls(template_id: str, brief: dict) -> dict:
                               **({"early": True} if brief.get("level") == "infantil" else {})}}
 
 
+def own_label(key: str, text) -> bool:
+    """A button text written by the teacher, not one of ours in any language."""
+    return isinstance(text, str) and all(text != texts.get(key)
+                                         for texts in (*LABELS.values(), *PUZZLE_LABELS.values()))
+
+
 def with_controls(content: str, options: dict) -> str:
-    """Keep authored exercises and extensions. Leave non-standard scripts for the advanced editor."""
+    """Keep authored exercises, extensions and, in the same language, button texts. Leave non-standard scripts for the
+    advanced editor."""
     try:
         data = parse_data(content)
     except (ValueError, RecursionError):
         return content
     updated = {**data, **options}
-    for key in ("accessibility", "labels"):
-        if isinstance(data.get(key), dict):
-            updated[key] = {**data[key], **options[key]}
+    if isinstance(data.get("accessibility"), dict):
+        updated["accessibility"] = {**data["accessibility"], **options["accessibility"]}
+    if isinstance(data.get("labels"), dict):
+        same_language = data.get("language", "es") == options["language"]
+        updated["labels"] = {**data["labels"], **{key: text for key, text in options["labels"].items()
+                                                  if not (same_language and own_label(key, data["labels"].get(key)))}}
     if "early" not in options["accessibility"]:
         updated["accessibility"].pop("early", None)
     return content if updated == data else data_js(updated)

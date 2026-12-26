@@ -697,3 +697,51 @@ def test_controls_preserve_existing_work_and_can_be_switched_off(client: TestCli
     assert file["version"] == 3
     assert 'lang="es"' in client.get(paths["index.html"]).json()["content"]
     assert client.put(paths["datos.js"], headers=headers, json={"content": content, "expected_version": 2}).status_code == 409
+
+
+def project_file(client: TestClient, base: str, path: str) -> dict:
+    file = next(f for f in client.get(f"{base}/files").json() if f["path"] == path)
+    return client.get(f"{base}/files/{file['id']}").json()
+
+
+def save_brief(client: TestClient, base: str, headers: dict, **changes) -> dict:
+    file = project_file(client, base, "activity.json")
+    content = json.dumps({**json.loads(file["content"]), **changes})
+    response = client.put(f"{base}/files/{file['id']}", headers=headers,
+                          json={"content": content, "expected_version": file["version"]})
+    assert response.status_code == 200
+    return service.parse_data(project_file(client, base, "datos.js")["content"])
+
+
+def test_own_button_texts_survive_an_option_in_the_same_language():
+    data = service.parse_data(service.initial_files("cuestionario", {"language": "va"})["datos.js"])
+    data["labels"].update(check="Revisa", retry=service.LABELS["es"]["retry"])
+    options = service.controls("cuestionario", {"language": "va", "accessibility": {"high_contrast": True}})
+    updated = service.parse_data(service.with_controls(service.data_js(data), options))
+    assert updated["accessibility"]["high_contrast"] is True
+    assert updated["labels"] == {**service.LABELS["va"], "check": "Revisa"}
+
+
+def test_saving_the_brief_applies_options_that_had_no_effect_before(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    save_brief(client, base, headers, language="es", level="infantil")
+    # What the previous version left behind: the brief says one thing and the activity another.
+    file = project_file(client, base, "datos.js")
+    old = service.initial_files("cuestionario", {"language": "va"})["datos.js"]
+    client.put(f"{base}/files/{file['id']}", headers=headers, json={"content": old, "expected_version": file["version"]})
+    assert project_file(client, base, "datos.js")["content"] == old
+    data = save_brief(client, base, headers, instructions="Afig dos preguntes.")
+    assert data["language"] == "es" and data["accessibility"]["early"] is True
+
+
+def test_restoring_the_brief_restores_its_options(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    assert save_brief(client, base, headers, language="es", level="infantil")["language"] == "es"
+    first = client.get(f"{base}/history?path=activity.json").json()[-1]
+    assert client.post(f"{base}/history/{first['id']}/restore", headers=headers).status_code == 200
+    data = service.parse_data(project_file(client, base, "datos.js")["content"])
+    assert data["language"] == "va" and "early" not in data["accessibility"]

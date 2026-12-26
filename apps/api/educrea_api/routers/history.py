@@ -12,7 +12,9 @@ from ..models.entities import utcnow
 from ..security import current_user, require_csrf
 from ..services import history
 from ..services.project_files import MAX_FILES, validate_path
+from ..services.project_info import BRIEF_PATH, brief_data
 from ..services.projects import project_for_owner
+from .files import update_controls
 
 router = APIRouter(prefix="/projects/{project_id}/history", tags=["history"])
 
@@ -87,6 +89,8 @@ def restore_version(project_id: UUID, version_id: UUID, user: User = Depends(req
                            version=history.next_version(db, project_id, old.path))
         db.add(file)
     elif file.content != old.content:
+        if file.path == BRIEF_PATH:
+            update_controls(db, project_id, brief_data(old.content))
         file.content = old.content
         file.version += 1
     project.updated_at = utcnow()

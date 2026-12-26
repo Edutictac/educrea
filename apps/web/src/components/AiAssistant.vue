@@ -240,7 +240,7 @@ function stateLabel(value: Proposal['status']) {
 <template>
   <section class="ai-panel card" :aria-label="t('aiAssistant')">
     <h2>{{ t('aiAssistant') }}</h2>
-    <p>{{ t('aiReviewIntro') }}</p>
+    <p>{{ t(automatic ? 'automaticApplyNote' : 'aiReviewIntro') }}</p>
     <IncludedAiQuota v-if="mode === 'included'" />
     <p v-if="mode !== 'included' && statuses && !availableProviders.length" class="notice">
       {{ t('configureGemini') }} <RouterLink to="/ai/providers">{{ t('myProviders') }}</RouterLink>
@@ -267,8 +267,8 @@ function stateLabel(value: Proposal['status']) {
         <option value="code">{{ t('includedTaskCode') }}</option>
       </select></label>
       <label v-if="!automatic" class="check"><input v-model="autoChoice" type="checkbox" />{{ t('aiDecidesFiles') }}</label>
-      <p v-if="useAutomatic" class="hint">{{ automatic ? t('automaticApplyNote') : t('automaticContextNote') }}</p>
-      <fieldset v-else-if="filePaths.length" class="full"><legend>{{ t('contextFiles') }}</legend>
+      <p v-if="!automatic && useAutomatic" class="hint">{{ t('automaticContextNote') }}</p>
+      <fieldset v-if="!useAutomatic && filePaths.length" class="full"><legend>{{ t('contextFiles') }}</legend>
         <p>{{ t('contextPrivacy') }}</p>
         <label v-for="path in filePaths" :key="path" class="check"><input v-model="selectedPaths" type="checkbox" :value="path" />{{ path }}</label>
       </fieldset>

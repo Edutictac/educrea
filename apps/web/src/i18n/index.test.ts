@@ -55,7 +55,9 @@ describe('translation coverage', () => {
     expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('up to 20 projects')
     locale.value = 'va'
     expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('fins a 20 projectes')
+    expect(apiMessage('La propuesta supera el límite de archivos')).toBe('La proposta supera el límit de fitxers')
     locale.value = 'es'
+    expect(apiMessage('La propuesta supera el límite de archivos')).toBe('La propuesta supera el límite de archivos')
     expect(apiMessage('Proyecto no encontrado')).toBe('Proyecto no encontrado')
   })
 })

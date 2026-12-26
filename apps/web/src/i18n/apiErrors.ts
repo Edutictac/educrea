@@ -67,6 +67,7 @@ const valencian: Record<string, string> = {
   'El filtro de contenido ha rechazado este encargo. Reformúlalo y vuelve a intentarlo, o utiliza tu propia API.': 'El filtre de contingut ha rebutjat este encàrrec. Reformula’l i torna-ho a provar, o utilitza la teua pròpia API.',
   'El contenido supera el límite por petición de IA EduCrea.': 'El contingut supera el límit per petició d’IA EduCrea.',
   'El contexto supera el límite de IA EduCrea.': 'El context supera el límit d’IA EduCrea.',
+  'La propuesta supera el límite de archivos': 'La proposta supera el límit de fitxers',
   'Configura un proveedor gratuito y confirma un modelo antes de generar': 'Configura un proveïdor gratuït i confirma un model abans de generar',
   'Configura una IA gratuita para que pueda describir las ilustraciones': 'Configura una IA gratuïta perquè puga descriure les il·lustracions',
   'Ninguna IA gratuita ha podido describir las ilustraciones ahora. Vuelve a intentarlo en unos minutos.': 'Cap IA gratuïta ha pogut descriure les il·lustracions ara. Torna-ho a provar d’ací a uns minuts.',

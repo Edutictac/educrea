@@ -41,7 +41,7 @@ async function toggleMenu() {
   document.querySelector<HTMLElement>('#menu-principal a')?.focus()
 }
 function closeMenu() { if (menuOpen.value) { menuOpen.value = false; menuToggle.value?.focus() } }
-function closeOnLink(event: MouseEvent) { if ((event.target as HTMLElement).closest('a')) menuOpen.value = false }
+function closeOnLink(event: MouseEvent) { if ((event.target as HTMLElement).closest('a')) closeMenu() }
 const error = ref('')
 const accountReady = ref(false)
 const centralAuthenticated = ref(false)

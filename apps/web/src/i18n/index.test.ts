@@ -80,3 +80,10 @@ describe('detectLocale', () => {
     expect(detectLocale(['ca'], 'zz')).toBe('ca')
   })
 })
+
+it('uses Valencian demonstratives while preserving the Catalan translations', () => {
+  for (const key of ['calcHint', 'convertFichaIntro', 'promptBridgeNoMatch', 'promptBridgeDocumentHint'] as const) {
+    expect.soft(messages.va[key]).not.toMatch(/\baquest(a|es|s)?\b/i)
+    expect.soft(messages.ca[key]).toMatch(/\baquest(a|es|s)?\b/i)
+  }
+})

@@ -82,3 +82,8 @@ def test_catalan_uses_its_own_labels():
         data = templates.initial_files("tarjetas", {"title": "T", "language": language})["datos.js"]
         page = cards_print.document("tarjetas", data)
         assert f'<html lang="{tag}">' in page and "Retalla" in page
+
+
+def test_word_search_uses_valencian_demonstrative():
+    assert "Busca estes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras"))
+    assert "Busca aquestes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras", "ca"))

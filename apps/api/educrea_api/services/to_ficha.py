@@ -43,7 +43,7 @@ TEXT = {
            "selfeval": ["Sé respondre les preguntes sense mirar els apunts.", "Puc explicar les meues respostes.",
                         "He revisat la fitxa abans d'entregar-la."],
            "true": "V", "false": "F", "open": "Resposta orientativa: ",
-           "search": "Busca aquestes paraules en la sopa de lletres. Estan en horitzontal, en vertical o en diagonal, "
+           "search": "Busca estes paraules en la sopa de lletres. Estan en horitzontal, en vertical o en diagonal, "
                      "sempre d'esquerra a dreta o de dalt a baix, i sense accents.", "clues": "Escriu la paraula que correspon a cada pista.",
            "found": "Solució de la sopa de lletres:", "row": "fila", "col": "columna",
            "cross": "Llig les pistes i completa els mots encreuats.", "across": "Horitzontals", "down": "Verticals",

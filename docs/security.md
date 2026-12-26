@@ -41,5 +41,7 @@ de cookies de la AEPD):
 - `sessionStorage`: `eduprompt.handoff`, `eduprompt.handoff.params` y `educrea.accountConnectAttempt` (traspaso y estado temporal).
 
 No hay analítica, publicidad, perfilado ni medición de terceros. La CSP solo permite
-`commons.edutictac.es` como origen externo. Si se añade cualquier finalidad no exenta, hará falta
+dos orígenes externos: `commons.edutictac.es` y, únicamente para incrustar en la guía sus vídeos tutoriales,
+`videos.edutictac.es` (PeerTube de EduTicTac). El reproductor no se carga hasta que se pulsa «Ver el vídeo», va en un
+`iframe` con `sandbox`, sin P2P y sin enviar la página de procedencia. Si se añade cualquier finalidad no exenta, hará falta
 consentimiento previo, granular y revocable, y la página canónica deberá actualizarse.

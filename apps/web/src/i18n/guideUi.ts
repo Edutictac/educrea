@@ -14,6 +14,8 @@ export const guideUi = {
   start: l('Crear un material', 'Crear un material', 'Create a material'),
   tip: l('Consejo', 'Consell', 'Tip'),
   warn: l('Importante', 'Important', 'Important'),
+  watch: l('Ver el vídeo', 'Mirar el vídeo', 'Watch the video (in Spanish)'),
+  openVideo: l('Abrir el vídeo en otra pestaña', 'Obrir el vídeo en una altra pestanya', 'Open the video in a new tab'),
 }
 
 export function guideText(text: Text, language: Locale): string {

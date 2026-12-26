@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppIcon from '../components/AppIcon.vue'
 import GuideText from '../components/GuideText.vue'
+import GuideVideo from '../components/GuideVideo.vue'
 import { guideSections, shotUrl } from '../i18n/guide'
 import { guideText, guideUi } from '../i18n/guideUi'
 import { locale } from '../i18n'
@@ -33,6 +34,7 @@ import { locale } from '../i18n'
                 <th v-if="i === 0" scope="row"><GuideText :text="cell" /></th><td v-else><GuideText :text="cell" /></td></template></tr></tbody>
             </table></div>
             <img v-else-if="block.type === 'shot'" :src="shotUrl(block.name, locale)" :alt="guideText(block.alt, locale)" width="1280" height="800" loading="lazy" />
+            <GuideVideo v-else-if="block.type === 'video'" :name="block.name" :title="guideText(section.title, locale)" />
             <template v-else-if="block.type === 'qa'"><details v-for="(item, i) in block.items" :key="i">
               <summary>{{ guideText(item.q, locale) }}</summary><p><GuideText :text="item.a" /></p></details></template>
           </template>

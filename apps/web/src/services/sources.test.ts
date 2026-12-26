@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { uploadSource } from './sources'
+import { uploadSource, usesSources, type Grounding } from './sources'
 
 describe('sources', () => {
   it('sends the file as the raw body with the CSRF header and the file name in the query', async () => {
@@ -20,5 +20,12 @@ describe('sources', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: 'El PDF parece escaneado' }), { status: 422 })))
     await expect(uploadSource('p1', new File(['x'], 'a.pdf'), '', 'c')).rejects.toThrow('escaneado')
     vi.unstubAllGlobals()
+  })
+  it('reports citations only when reference material was used', () => {
+    const template: Grounding = { mode: 'template', kind: 'plantilla', sources: [], citations: [], verified: 0,
+      unverified: 0, not_covered: [], supported: true }
+    expect(usesSources(template)).toBe(false)
+    expect(usesSources({ ...template, sources: ['Primaria'] })).toBe(true)
+    expect(usesSources({ ...template, not_covered: ['La evaluación'] })).toBe(true)
   })
 })

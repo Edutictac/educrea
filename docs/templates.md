@@ -44,7 +44,7 @@ API: `GET /api/templates` y `POST /api/projects/{id}/template` (`{template, brie
 
 `GET /api/projects/{id}/export.scorm.zip` genera un paquete **SCORM 1.2** con la misma actividad sin conexión del ZIP, más `scorm.js` (puente con la API del LMS) e `imsmanifest.xml`, que declara todos los archivos. No incluye el encargo (`activity.json`).
 
-- Los motores avisan del resultado con `EDU.report(aciertos, total)` (cuestionario, emparejar, ordenar, clasificar, completar huecos, verdadero o falso, escuchar y responder, sopa de letras y crucigrama) y `EDU.complete()` (tarjetas, al girarlas todas; lectura, al llegar al final). Fuera de un LMS no hacen nada.
+- Los motores avisan del resultado con `EDU.report(aciertos, total)` (cuestionario, emparejar, ordenar, clasificar, completar huecos, verdadero o falso, escuchar y responder, sopa de letras, crucigrama y batería de ejercicios) y `EDU.complete()` (tarjetas, al girarlas todas; lectura, al llegar al final). Fuera de un LMS no hacen nada.
 - `scorm.js` busca la API en las ventanas padre, inicia el intento (`incomplete`), envía la **mejor puntuación del intento** sobre 100, también si el alumnado sale y vuelve a entrar (`cmi.core.score.raw`, con `lesson_status = completed`) y cierra el intento al salir.
 - Las actividades HTML sin plantilla con puntuación se marcan como completadas al abrirse.
 - En Aules: «Añade una actividad o un recurso» › «Paquete SCORM» › subir el ZIP › en «Calificación», «Calificación más alta». La interfaz incluye estos pasos.

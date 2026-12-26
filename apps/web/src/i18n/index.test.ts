@@ -87,3 +87,9 @@ it('uses Valencian demonstratives while preserving the Catalan translations', ()
     expect.soft(messages.ca[key]).toMatch(/\baquest(a|es|s)?\b/i)
   }
 })
+
+it('includes the exercise set among the scored SCORM activities', () => {
+  expect(messages.va.scormIntro).toContain('bateria d’exercicis')
+  expect(messages.es.scormIntro).toContain('batería de ejercicios')
+  expect(messages.en.scormIntro).toContain('exercise set')
+})

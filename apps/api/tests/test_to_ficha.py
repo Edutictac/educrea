@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -82,3 +84,55 @@ def test_catalan_uses_its_own_labels():
         data = templates.initial_files("tarjetas", {"title": "T", "language": language})["datos.js"]
         page = cards_print.document("tarjetas", data)
         assert f'<html lang="{tag}">' in page and "Retalla" in page
+
+
+@pytest.mark.parametrize("language", ["es", "va", "ca", "en"])
+def test_printed_reading_omits_interactive_navigation(language):
+    content = sample("lectura", language)
+    sheet = to_ficha.ficha_from_data("lectura", content)
+    assert templates.parse_data(content)["instructions"] not in sheet
+    assert to_ficha.TEXT[language]["text"] in sheet
+
+
+def test_word_search_uses_valencian_demonstrative():
+    assert "Busca estes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras"))
+    assert "Busca aquestes paraules" in to_ficha.ficha_from_data("sopa_letras", sample("sopa_letras", "ca"))
+
+
+@pytest.mark.parametrize("language,label", [("es", "Saber más"), ("va", "Saber-ne més"), ("ca", "Saber-ne més"), ("en", "Learn more")])
+def test_printed_reading_includes_the_extra_text_of_each_part(language, label):
+    data = templates.parse_data(sample("lectura", language))
+    question = {"text": "Q?", "options": ["A", "B"], "answer": 0}
+    data["sections"] = [{"heading": "U", "text": "PRIMERA", "more": "AMPLIADA\n\n# u", "question": question},
+                        {"heading": "Dos", "text": "SEGONA", "more": " ", "question": question},
+                        {"heading": "Tres", "text": "TERCERA", "more": "FINAL"}]
+    sheet = to_ficha.ficha_from_data("lectura", templates.data_js(data))
+    assert f"> **{label}.** AMPLIADA # u" in sheet and sheet.count(f"**{label}.**") == 2
+    assert sheet.index("PRIMERA") < sheet.index("AMPLIADA") < sheet.index("1. **Q?**") < sheet.index("SEGONA")
+    assert templates.count_exercises(sheet) == 2
+    body = worksheet.worksheet_body("ficha.md", sheet, language)
+    assert body.count("<blockquote>") == 2
+    outside = re.sub(r"<ol.*?</ol>", "", body, flags=re.DOTALL)
+    assert all(text in outside for text in ("AMPLIADA", "TERCERA", "FINAL"))  # not in the box of a question
+
+
+def test_printed_reading_keeps_custom_instructions_without_the_button():
+    data = templates.parse_data(sample("lectura"))
+    data["instructions"] = "Subratlla els verbs. Prem Continuar."
+    sheet = to_ficha.ficha_from_data("lectura", templates.data_js(data))
+    assert "Subratlla els verbs." in sheet and "Prem Continuar" not in sheet
+
+
+@pytest.mark.parametrize("intro,paper", [
+    ("Llig cada part i prem «Continuar» per a seguir.", "Llig cada part."),
+    ("Lee cada parte y pulsa «Continuar» para avanzar.", "Lee cada parte."),
+    ("Lee el texto. Pulsa el botón Continuar para pasar a la siguiente parte.", "Lee el texto."),
+    ("Prem Continuar quan acabes cada part.", ""),
+    ("Cuando termines cada parte, pulsa Continuar. Subraya los verbos.", "Subraya los verbos."),
+    ("Pulsa «Continuar» y responde a las preguntas.", "Responde a las preguntas."),
+    ("Llig el text, prem Continuar i contesta les preguntes.", "Llig el text i contesta les preguntes."),
+    ("Read each part and press “Continue” to go on.", "Read each part."),
+    ("Llig el text i pensa com pot continuar.", "Llig el text i pensa com pot continuar."),
+])
+def test_paper_instructions_are_whole_sentences(intro, paper):
+    assert to_ficha.paper_intro(intro) == paper

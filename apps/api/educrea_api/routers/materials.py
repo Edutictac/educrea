@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from typing import Literal
 from uuid import UUID
 
@@ -160,6 +161,7 @@ def export_project_zip(project_id: UUID, user: User = Depends(current_user),
 
 SCORED_TEMPLATES = ("cuestionario", "emparejar", "ordenar", "clasificar", "huecos", "verdadero_falso", "escucha",
                     "sopa_letras", "crucigrama", "bateria")
+COMPLETED_TEMPLATES = ("tarjetas", "lectura")  # no score: their engine says when the pupil has finished
 
 
 @router.get("/export.scorm.zip")
@@ -174,11 +176,16 @@ def export_scorm(project_id: UUID, user: User = Depends(current_user), db: Sessi
         brief = json.loads(brief_row.content) if brief_row else {}
     except ValueError:
         brief = {}
-    scored = isinstance(brief, dict) and brief.get("template") in SCORED_TEMPLATES
+    template = brief.get("template") if isinstance(brief, dict) else None
+    engine = next((row.content for row in rows if row.path == "script.js"), "")
+    reports = template in SCORED_TEMPLATES or (template in COMPLETED_TEMPLATES and "E.complete()" in engine)
     title = str(brief.get("title") or project.title) if isinstance(brief, dict) else project.title
     data = scorm.package(project.slug, title, [(row.path, row.content) for row in rows],
-                         assets.assets_for(db, project_id), scored, audios.audios_for(db, project_id))
-    return attachment(data, "application/zip", download_name(f"{project.slug}-scorm", ".zip"))
+                         assets.assets_for(db, project_id), reports, audios.audios_for(db, project_id))
+    # Older slugs split words at accents (Qüestionari → q-estionari). Keep the manifest identifier stable.
+    ascii_title = unicodedata.normalize("NFKD", project.title).encode("ascii", "ignore").decode()
+    name = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")[:60] or project.slug
+    return attachment(data, "application/zip", download_name(name, "-scorm.zip"))
 
 
 def pairs_activity(db: Session, project_id: UUID, user: User, supported: tuple[str, ...], message: str) -> tuple[Project, dict, str]:

@@ -177,6 +177,18 @@ function Image(el)
 end
 """
 _slots = threading.BoundedSemaphore(2)
+# A small file can unpack into gigabytes: memory (bytes) and written files are capped for every tool. Pandoc's runtime
+# reserves far more address space than it uses, so its limit is the one of its own heap.
+MAX_TOOL_MEMORY = 1024**3
+MAX_TOOL_FILE = 64 * 1024 * 1024
+PANDOC_HEAP = ["+RTS", "-M1g", "-RTS"]
+
+
+def limited(command: list[str]) -> list[str]:
+    if command[0] == "pandoc":
+        return ["prlimit", f"--fsize={MAX_TOOL_FILE}", "pandoc", *PANDOC_HEAP, *command[1:]]
+    # One thread: with a busy processor Tesseract's threads wait for each other and a page takes minutes, not seconds.
+    return ["env", "OMP_THREAD_LIMIT=1", "prlimit", f"--fsize={MAX_TOOL_FILE}", f"--as={MAX_TOOL_MEMORY}", *command]
 
 
 def _sandbox(workdir: Path, command: list[str], extra_ro: tuple[str, ...] = ()) -> list[str]:
@@ -239,7 +251,7 @@ def convert(source: str, title: str, fmt: str, assets: list | None = None, lang:
                 args += ["--pdf-engine=xelatex", "-V", "mainfont=DejaVu Serif", "-V", "geometry:margin=2.5cm", "-V", "graphics=true",
                          "-V", "header-includes=" + DRAWING_COMMAND]
             try:
-                done = subprocess.run(_sandbox(workdir, [*args, "input.md"]), capture_output=True,
+                done = subprocess.run(_sandbox(workdir, limited([*args, "input.md"])), capture_output=True,
                                       timeout=TIMEOUTS[fmt], check=False)
             except subprocess.TimeoutExpired as exc:
                 raise HTTPException(504, "La conversión ha tardado demasiado") from exc

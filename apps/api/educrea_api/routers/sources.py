@@ -56,8 +56,9 @@ async def upload_source(project_id: UUID, request: Request, filename: str = Quer
     if declared and declared.isdigit() and int(declared) > service.MAX_UPLOAD_BYTES:
         raise HTTPException(413, "El archivo supera los 25 MB")
     data = await request.body()
+    db.rollback()  # the connection goes back while the document is read
     pages = await run_in_threadpool(service.extract, filename, data)
-    return service.ingest(db, project_id, title.strip() or filename.rsplit(".", 1)[0], filename, pages)
+    return await run_in_threadpool(service.ingest, db, project_id, title.strip() or filename.rsplit(".", 1)[0], filename, pages)
 
 
 class UrlInput(BaseModel):
@@ -72,6 +73,7 @@ def add_url_source(project_id: UUID, data: UrlInput, user: User = Depends(requir
     project_for_owner(db, project_id, user.id)
     if db.scalar(select(func.count(Source.id)).where(Source.project_id == project_id)) >= service.MAX_SOURCES:
         raise HTTPException(409, f"Límite de {service.MAX_SOURCES} fuentes por proyecto alcanzado")
+    db.rollback()  # the connection goes back while the other server answers
     final_url, extension, content = fetch_url.fetch(str(data.url))
     name = fetch_url.filename(final_url, extension)
     title = data.title.strip() or fetch_url.suggested_title(content, extension, name.rsplit(".", 1)[0])

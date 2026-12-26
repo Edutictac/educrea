@@ -17,9 +17,10 @@ label.opcion { display: flex; gap: .6rem; align-items: center; padding: .45rem .
 label.opcion:hover { background: rgba(18, 99, 130, .08); }
 input[type=radio], input[type=checkbox] { width: 1.3em; height: 1.3em; flex: none; }
 button, select { font: inherit; padding: .5rem .9rem; border-radius: 8px; border: 2px solid var(--marca); background: var(--fondo); color: var(--marca); cursor: pointer; }
+select { max-width: 100%; }
 button.principal { background: var(--marca); color: #fff; }
 button:disabled { opacity: .55; cursor: default; }
-:focus-visible { outline: 4px solid #f2a900; outline-offset: 2px; }
+:focus-visible { outline: 4px solid #b35c00; outline-offset: 2px; }
 .acciones { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; }
 .bien { color: var(--bien); font-weight: 700; }
 .mal { color: var(--mal); font-weight: 700; }
@@ -34,14 +35,16 @@ img { max-width: 100%; height: auto; border-radius: 8px; }
 .tarjeta { width: 100%; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; text-align: center; font-size: 1.1em; color: var(--texto); background: var(--fondo); border: 2px solid var(--borde); border-radius: 12px; }
 .tarjeta[aria-pressed=true] { background: var(--suave); border-color: var(--marca); }
 .pista { font-size: .9em; color: var(--marca); }
-@media print { button, .acciones { display: none; } .bloque { break-inside: avoid; } }
+.solo-papel { display: none; }
+@media print { button, .acciones, .estado, .resultado:empty { display: none; } main { padding-bottom: 0; } .lista > :last-child { margin-bottom: 0; } p.solo-papel, section.solo-papel { display: block; }
+  .aparece { animation: none !important; }
+  .ficha-grande { display: inline-block; } .tarjeta [hidden] { display: block; } .tarjeta .pista { display: none; } .tarjeta { break-inside: avoid; } .bloque { break-inside: avoid; } }
 @media (prefers-reduced-motion: no-preference) { .aparece { animation: aparece .35s ease-out; } @keyframes aparece { from { opacity: 0; transform: translateY(8px); } } }
 
 /* Completar huecos: controles adaptados al texto grande y a pantallas pequeñas. */
 .frase-hueco { display: block; margin-bottom: .6rem; }
 .respuesta-hueco { font: inherit; padding: .5rem; border: 2px solid var(--marca); border-radius: 8px; color: var(--texto); background: var(--fondo); width: 100%; max-width: 28rem; }
 body.contraste .respuesta-hueco { border-width: 3px; }
-.frase-hueco ~ select { max-width: 100%; }
 .banco { overflow-wrap: anywhere; }
 
 audio { display: block; width: 100%; margin: .6rem 0; }
@@ -66,7 +69,8 @@ audio { display: block; width: 100%; margin: .6rem 0; }
 .crucigrama-tablero .letra { font-weight: 700; }
 .crucigrama-tablero .conflicto { color: var(--mal); outline: 2px dashed var(--mal); outline-offset: -4px; }
 .pistas-crucigrama label { display: block; margin-bottom: .5rem; }
-@media print { .sopa-tablero button { display: block; } .coordenadas { display: none; } .tablero-scroll { overflow: visible; } }
+/* On paper nothing scrolls: the board shrinks until all its columns fit, and moves to the next page rather than being cut. */
+@media print { .sopa-tablero, .crucigrama-tablero, .tablero-scroll tr { break-inside: avoid; } .sopa-tablero, .crucigrama-tablero { font-size: min(1em, calc(165mm / (var(--columnas, 16) * 2.6))); } .sopa-tablero button { display: block; } .coordenadas { display: none; } .tablero-scroll { overflow: visible; } }
 
 /* Early years: large targets and pictures, for pupils who cannot read yet. */
 body.infantil { font-size: 1.4rem; }

@@ -43,7 +43,7 @@ describe('translation coverage', () => {
     expect(catalanise('Ací, ací i d’ací. Açò i açò.')).toBe('Aquí, aquí i d’aquí. Això i això.')
     expect(catalanise('este este (este)')).toBe('aquest aquest (aquest)')
     expect(catalanise('sesteïar, estes_x i haçaña')).toBe('sesteïar, estes_x i haçaña')
-    for (const text of Object.values(messages.ca)) expect(text).not.toMatch(/(^|[^\p{L}])(ací|açò|anglés)(?!\p{L})/iu)
+    for (const text of Object.values(messages.ca)) expect(text).not.toMatch(/(^|[^\p{L}])(ací|açò|anglés|servix)(?!\p{L})/iu)
   })
   it('translates known API messages without changing unknown provider diagnostics', () => {
     locale.value = 'en'
@@ -55,7 +55,12 @@ describe('translation coverage', () => {
     expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('up to 20 projects')
     locale.value = 'va'
     expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('fins a 20 projectes')
+    expect(apiMessage('La propuesta supera el límite de archivos')).toBe('La proposta supera el límit de fitxers')
+    expect(apiMessage('la redacción se ha detenido: se ha cancelado o se ha cortado la conexión')).toContain('la redacció s’ha aturat')
+    expect(apiMessage('no se han podido redactar: Avaluació, Sabers bàsics (se conserva el texto anterior)'))
+      .toBe('no s’han pogut redactar: Avaluació, Sabers bàsics (es conserva el text anterior)')
     locale.value = 'es'
+    expect(apiMessage('La propuesta supera el límite de archivos')).toBe('La propuesta supera el límite de archivos')
     expect(apiMessage('Proyecto no encontrado')).toBe('Proyecto no encontrado')
   })
 })
@@ -79,4 +84,17 @@ describe('detectLocale', () => {
     expect(detectLocale(['es'], 'en')).toBe('en')
     expect(detectLocale(['ca'], 'zz')).toBe('ca')
   })
+})
+
+it('uses Valencian demonstratives while preserving the Catalan translations', () => {
+  for (const key of ['calcHint', 'convertFichaIntro', 'promptBridgeNoMatch', 'promptBridgeDocumentHint'] as const) {
+    expect.soft(messages.va[key]).not.toMatch(/\baquest(a|es|s)?\b/i)
+    expect.soft(messages.ca[key]).toMatch(/\baquest(a|es|s)?\b/i)
+  }
+})
+
+it('includes the exercise set among the scored SCORM activities', () => {
+  expect(messages.va.scormIntro).toContain('bateria d’exercicis')
+  expect(messages.es.scormIntro).toContain('batería de ejercicios')
+  expect(messages.en.scormIntro).toContain('exercise set')
 })

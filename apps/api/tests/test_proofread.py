@@ -156,3 +156,50 @@ def test_a_draft_already_charged_survives_a_cancelled_second_reading(client, set
     asyncio.run(cancel())
     saved = client.get(f"{base}/ai/proposals").json()
     assert [row["status"] for row in saved] == ["pending"] and saved[0]["changes"][0]["path"] == "datos.js"
+
+
+@pytest.mark.parametrize("cut_at,written", [("Secuencia de sesiones", 5), ("reviewing", 9)])
+def test_a_cancelled_situation_keeps_the_sections_already_charged(client, settings, monkeypatch, cut_at, written):  # noqa: F811
+    import asyncio
+    import re
+    from uuid import UUID
+
+    from educrea_api.services.ai.schemas import SectionsInput
+    from educrea_api.services.ai.situation import SituationWriter
+
+    headers, project, user_id = account(client)
+    base = f"/api/projects/{project}"
+    client.post(f"{base}/files", headers=headers, json={"path": "activity.json", "content": json.dumps(
+        {"kind": "situacion", "title": "Las notas", "language": "es", "level": "primaria"})})
+
+    class Writer(Stub):
+        async def stream(self, _key, _model, prompt):
+            section = re.search(r"escribe SOLO la sección «([^»]+)»", prompt)
+            if section is None or section.group(1) == cut_at:
+                await asyncio.sleep(60)
+            body = f"Texto desarrollado de {section.group(1)}. " + "Detalle del aula. " * 8
+            self.text = json.dumps({"summary": "ok", "changes": [{"path": "seccion.md", "content": body}]})
+            async for chunk in super().stream():
+                yield chunk
+    monkeypatch.setattr(included, "adapter", lambda plan: Writer())
+
+    async def cancel():
+        with Session(engine) as db:
+            events = SituationWriter(db, UUID(project), user_id, SectionsInput(auto_apply=True), None).events()
+            async for name, value in events:
+                if name == "status" and cut_at in (value.get("section"), value["stage"]):
+                    break
+            waiting = asyncio.ensure_future(events.__anext__())
+            await asyncio.sleep(0.05)
+            waiting.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiting
+    asyncio.run(cancel())
+    with Session(engine) as db:
+        assert sum(bool(row.actual_credits) for row in db.scalars(select(AiUsage))) == written
+    saved = client.get(f"{base}/ai/proposals").json()
+    assert [row["status"] for row in saved] == ["pending"]
+    detail = client.get(f"{base}/ai/proposals/{saved[0]['id']}").json()
+    assert detail["changes"][0]["after_content"].count("Texto desarrollado de") == written
+    problems = " ".join(detail["grounding"]["template_problems"])
+    assert "se ha detenido" in problems and (cut_at in problems) == (written < 9)

@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Source, SourceChunk
 from ..models.entities import utcnow
-from .converter import _sandbox
+from .converter import _sandbox, limited
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_TEXT_CHARS = 3_000_000
@@ -62,9 +62,13 @@ def tokens(text: str) -> list[str]:
 
 # ---------------------------------------------------------------- extraction
 
+_slots = threading.BoundedSemaphore(2)
+SLOT_SECONDS = 10
+
+
 def _run(workdir: Path, command: list[str], timeout: int) -> None:
     try:
-        done = subprocess.run(_sandbox(workdir, command), capture_output=True, timeout=timeout, check=False)
+        done = subprocess.run(_sandbox(workdir, limited(command)), capture_output=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         raise HTTPException(504, "La extracción del texto ha tardado demasiado") from exc
     if done.returncode != 0:
@@ -83,6 +87,21 @@ def extract(filename: str, data: bytes) -> list[tuple[int | None, str]]:
     needed = "pdftotext" if ext == ".pdf" else "pandoc"
     if not (shutil.which(needed) and shutil.which("bwrap")):
         raise HTTPException(503, "El conversor de documentos no está disponible en este servidor")
+    if not _slots.acquire(timeout=SLOT_SECONDS):
+        raise HTTPException(429, "Hay demasiadas conversiones en curso. Inténtalo de nuevo en unos segundos")
+    try:
+        text = _converted_text(ext, data)
+    finally:
+        _slots.release()
+    if ext == ".pdf":
+        pages = [(number, page) for number, page in enumerate(text.split("\f"), 1) if page.strip()]
+        if not pages or sum(len(p) for _, p in pages) / max(len(text.split("\f")), 1) < 100:
+            return ocr_pdf(data)
+        return pages
+    return [(None, text)]
+
+
+def _converted_text(ext: str, data: bytes) -> str:
     with tempfile.TemporaryDirectory(prefix="educrea-source-") as tmp:
         workdir = Path(tmp)
         (workdir / f"input{ext}").write_bytes(data)
@@ -94,13 +113,7 @@ def extract(filename: str, data: bytes) -> list[tuple[int | None, str]]:
         output = workdir / "output.txt"
         if not output.is_file() or output.stat().st_size > MAX_TEXT_CHARS * 4:
             raise HTTPException(413, "El documento contiene demasiado texto")
-        text = output.read_text(encoding="utf-8", errors="replace")
-    if ext == ".pdf":
-        pages = [(number, page) for number, page in enumerate(text.split("\f"), 1) if page.strip()]
-        if not pages or sum(len(p) for _, p in pages) / max(len(text.split("\f")), 1) < 100:
-            return ocr_pdf(data)
-        return pages
-    return [(None, text)]
+        return output.read_text(encoding="utf-8", errors="replace")
 
 
 OCR_MAX_PAGES = 40
@@ -239,11 +252,16 @@ def chunk_pages(pages: list[tuple[int | None, str]]) -> list[dict]:
     return chunks
 
 
-def ingest(db: Session, project_id: UUID, title: str, filename: str, pages: list[tuple[int | None, str]],
-           url: str | None = None) -> Source:
+def checked_size(pages: list[tuple[int | None, str]]) -> int:
     total = sum(len(text) for _, text in pages)
     if total > MAX_TEXT_CHARS:
         raise HTTPException(413, "El documento contiene demasiado texto (máximo unos 3 millones de caracteres)")
+    return total
+
+
+def ingest(db: Session, project_id: UUID, title: str, filename: str, pages: list[tuple[int | None, str]],
+           url: str | None = None) -> Source:
+    total = checked_size(pages)
     chunks = chunk_pages(pages)
     if not chunks:
         raise HTTPException(422, "El documento no contiene texto utilizable")
@@ -263,9 +281,11 @@ def reingest(db: Session, source: Source) -> Source:
     """Re-downloads a URL source and replaces its text, keeping the same id and title."""
     from . import fetch_url  # local import: avoids a cycle at module import time
 
-    final_url, extension, data = fetch_url.fetch(source.url or "")
+    url = source.url or ""
+    db.rollback()  # the connection goes back while the other server answers
+    final_url, extension, data = fetch_url.fetch(url)
     pages = extract(fetch_url.filename(final_url, extension), data)
-    total = sum(len(text) for _, text in pages)
+    total = checked_size(pages)
     chunks = chunk_pages(pages)
     if not chunks:
         raise HTTPException(422, "La URL no contiene texto utilizable")
@@ -336,6 +356,8 @@ def retrieve(db: Session, project_id: UUID, source_ids: list[UUID], query: str,
 
 def verify_quotes(db: Session, project_id: UUID, source_ids: list[UUID], quotes: list[str]) -> list[dict]:
     """Checks that each quote appears verbatim (ignoring case, accents, punctuation and spacing) in the sources."""
+    if not quotes:
+        return []  # nothing to look for: reading a long source again would hold everybody else
     rows = load_chunks(db, project_id, source_ids)
     folded = [(" ".join(re.findall(r"[a-z0-9]+", norm(chunk.text))), chunk, title) for chunk, title in rows]
     joined = " ".join(text for text, _, _ in folded)

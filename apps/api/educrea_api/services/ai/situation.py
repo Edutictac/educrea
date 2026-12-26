@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ...models import ProjectFile, Source
 from .. import assets as asset_service
 from .. import sources as source_service
+from ..project_files import MAX_FILES
 from ..projects import project_for_owner
 from . import engine, included
 from . import proofread as proofreader
@@ -50,6 +51,8 @@ class SituationWriter:
         self.fallback = Fallback(db, user_id)
         files = db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id))
         self.snapshot = {row.path: {"content": row.content, "version": row.version} for row in files}
+        if engine.SITUATION_PATH not in self.snapshot and len(self.snapshot) >= MAX_FILES:
+            raise HTTPException(409, "La propuesta supera el límite de archivos")
         self.images = asset_service.for_prompt(asset_service.metadata_for(db, project_id))
         self.source_ids = list(db.scalars(select(Source.id).where(Source.project_id == project_id).order_by(Source.created_at)))
         self.language = self.brief.get("language") if self.brief.get("language") in ("es", "ca", "va", "en") else "es"
@@ -68,10 +71,37 @@ class SituationWriter:
         self.annexes: dict[int, str] = {}
         self.pending_annexes: list[int] = []
         self.written = 0
+        self.done: set[str] = set()
         self.stopped = ""  # why the writing ended early
+        self.saving = False
         db.rollback()
 
     async def events(self):
+        try:
+            async with aclosing(self._write()) as events:
+                async for event in events:
+                    yield event
+        except BaseException:
+            self._keep_paid()
+            raise
+
+    def _keep_paid(self) -> None:
+        """Every section of the included AI is charged when it arrives: if the writing is cut off, what there is stays as
+        a pending proposal instead of being lost."""
+        if not self.institutional or not self.written or self.saving:
+            return
+        self.db.rollback()
+        self.stopped = self.stopped or "se ha cancelado o se ha cortado la conexión"
+        self.failed += [self.local[name] for name in self.targets
+                        if name not in self.done and self.local[name] not in self.failed]
+        if self.annexes:
+            self.parts[MATERIALS] = text_of.join_annexes(self.parts.get(MATERIALS, ""), self.annexes, self.language)
+        try:
+            self._save(self._document(), 0)
+        except HTTPException:  # the project may be gone: the reason of the cut matters more
+            self.db.rollback()
+
+    async def _write(self):
         for index, section in enumerate(self.targets, 1):
             async with aclosing(self._section(index, section)) as events:
                 async for event in events:
@@ -172,6 +202,7 @@ class SituationWriter:
                     self.failed.append(name)
                     return
             self.written += 1
+            self.done.add(section)
             yield "section", {"index": index, "total": self.total, "section": name, "chars": len(self.parts[section])}
             return
         self.failed.append(name)
@@ -246,6 +277,7 @@ class SituationWriter:
     # --- The proposal ---
 
     def _save(self, document: str, corrections: int):
+        self.saving = True
         names = ", ".join(self.local[section] for section in self.targets)
         draft = json.dumps({"summary": f"Redactada por secciones ({self.written} de {len(self.targets)}): {names}."[:940]
                             + proofreader.note(self.brief, corrections),

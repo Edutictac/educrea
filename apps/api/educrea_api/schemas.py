@@ -87,6 +87,7 @@ class FileOut(BaseModel):
 
 
 class FileSummary(BaseModel):
+    is_sample: bool = False
     id: UUID
     path: str
     version: int

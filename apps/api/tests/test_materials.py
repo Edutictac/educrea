@@ -119,6 +119,14 @@ def test_static_document_strips_scripts_handlers_and_external_resources():
     assert "default-src 'none'" in out
 
 
+@pytest.mark.parametrize("start", ("<!doctype html>", ""))
+def test_static_document_puts_the_policy_before_the_page(start):
+    from educrea_api.services.render import STATIC_CSP, static_document
+
+    out = static_document(start + "<!-- <head> --><html lang='ca'><head><title>x</title></head><body>Hola</body></html>", {})
+    assert out.startswith(f'{start}<meta http-equiv="Content-Security-Policy" content="{STATIC_CSP}">')
+
+
 def test_png_export_renders_html_in_sandbox(client: TestClient):
     import shutil
     import pytest

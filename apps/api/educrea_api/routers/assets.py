@@ -75,6 +75,7 @@ def import_from_bank(project_id: UUID, data: BankImport, user: User = Depends(re
                      db: Session = Depends(get_db)) -> ProjectAsset:
     """Downloads a free image server-side and stores it in the project library with its attribution."""
     project_for_owner(db, project_id, user.id)
+    db.rollback()  # the connection goes back while the bank answers
     image, filename, credit = image_banks.import_asset(data.provider, data.id)
     return service.add(db, project_id, filename, image, data.alt, data.credit.strip() or credit)
 
@@ -84,6 +85,7 @@ def import_pictogram_strip(project_id: UUID, data: PictogramStrip, user: User = 
                            db: Session = Depends(get_db)) -> ProjectAsset:
     """Several ARASAAC pictograms side by side, as one image that tells an idea or a sequence. No AI involved."""
     project_for_owner(db, project_id, user.id)
+    db.rollback()  # the connection goes back while the bank answers
     images = [image_banks.import_asset(image_banks.ARASAAC, identifier)[0] for identifier in data.ids]
     return service.add(db, project_id, pictograms.filename(data.ids), pictograms.strip(images, data.arrows),
                        data.alt, pictograms.credit(data.ids))

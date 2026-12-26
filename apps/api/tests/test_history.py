@@ -34,6 +34,23 @@ def test_each_save_creates_a_version_and_restore_appends(client: TestClient):
     assert len(client.get(f"{base}/history", params={"path": "index.html"}).json()) == 4
 
 
+def test_the_last_version_can_be_restored_after_saving_without_changes(client: TestClient):
+    headers, base, file = make(client)
+    file = save(client, headers, base, file, "v1")  # same text: the file counts one more save, the history does not
+    assert file["version"] == 2
+    versions = client.get(f"{base}/history", params={"path": "index.html"}).json()
+    assert [v["version"] for v in versions] == [1]
+    restored = client.post(f"{base}/history/{versions[0]['id']}/restore", headers=headers)
+    assert restored.status_code == 200 and restored.json()["id"] == versions[0]["id"]
+    current = client.get(f"{base}/files/{file['id']}").json()
+    assert (current["content"], current["version"]) == ("v1", 2)
+    assert client.get(f"{base}/history", params={"path": "index.html"}).json() == versions
+    # The next real change is still recorded.
+    save(client, headers, base, current, "v2")
+    versions = client.get(f"{base}/history", params={"path": "index.html"}).json()
+    assert [v["version"] for v in versions] == [3, 1]
+
+
 def test_deleted_file_can_be_recovered(client: TestClient):
     headers, base, file = make(client)
     file = save(client, headers, base, file, "v2")

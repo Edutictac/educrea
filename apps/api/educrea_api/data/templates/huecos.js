@@ -3,7 +3,8 @@
   'use strict'
   var E = window.EDU, h = E.h, items = E.D.items || [], rows = []
   var bank = E.D.mode !== 'text'
-  function normalize(value) { return value.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase(E.D.language === 'va' ? 'ca-ES-valencia' : E.D.language === 'ca' ? 'ca' : E.D.language === 'en' ? 'en' : 'es') }
+  // Phones type a curly apostrophe: «l’aigua» and «l'aigua» are the same answer.
+  function normalize(value) { return value.normalize('NFC').replace(/[\u2018\u2019\u02BC]/g, "'").trim().replace(/\s+/g, ' ').toLocaleLowerCase(E.D.language === 'va' ? 'ca-ES-valencia' : E.D.language === 'ca' ? 'ca' : E.D.language === 'en' ? 'en' : 'es') }
   var words = E.shuffle(Array.from(new Set(items.map(function (item) { return item.answers[0] }))))
   if (bank) E.app.append(h('p', { class: 'banco' }, h('strong', { text: E.label('wordBank', 'Banco de palabras') + ': ' }), h('span', { text: words.join(' · ') })))
   var list = h('ol', { class: 'lista' })
@@ -23,7 +24,7 @@
     rows.push({ control: control, mark: mark, item: item })
     list.append(h('li', { class: 'bloque' }, E.image(item), label, control, mark))
   })
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function check() {
     var right = 0
     rows.forEach(function (row) {

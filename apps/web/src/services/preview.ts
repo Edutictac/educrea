@@ -25,5 +25,6 @@ export function buildPreview(entry: string, files: Record<string, string>, image
   })
   const document = embedAudio(embedImages(inlineScripts(inlineStyles(entry)), images), audios)
   const meta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`
-  return /<head[^>]*>/i.test(document) ? document.replace(/<head[^>]*>/i, match => `${match}${meta}`) : `${meta}${document}`
+  const start = /^\s*<!doctype[^>]*>/i.exec(document)?.[0].length ?? 0 // nothing of the page before the policy
+  return document.slice(0, start) + meta + document.slice(start)
 }

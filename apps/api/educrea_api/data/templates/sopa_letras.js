@@ -2,9 +2,9 @@
 (function () {
   'use strict'
   var E = window.EDU, h = E.h, P = E.puzzles, entries = E.D.words || []
-  var board = P.searchGrid(entries.map(function (entry) { return P.normalize(entry.word) }))
+  var board = P.searchGrid(entries.map(function (entry) { return P.normalize(entry.word) }), E.D.language)
   var found = new Set(), colored = new Set(), start = null, active = [0, 0], buttons = [], marks = []
-  var result = h('p', { class: 'resultado', 'aria-live': 'polite' })
+  var result = h('p', { class: 'resultado' })
   function coordinate(r, c) { return E.label('row', 'Fila') + ' ' + (r + 1) + ', ' + E.label('column', 'Columna') + ' ' + (c + 1) }
   function update() {
     buttons.forEach(function (row, r) { row.forEach(function (button, c) {
@@ -42,6 +42,7 @@
     buttons[r][c].tabIndex = 0; buttons[r][c].focus()
   }
   var table = h('table', { class: 'sopa-tablero', 'aria-label': E.label('grid', 'Tablero') })
+  table.style.setProperty('--columnas', board.size + 1)
   var header = h('tr', {}, h('th', { scope: 'col', text: '' }))
   for (var col = 0; col < board.size; col++) header.append(h('th', { scope: 'col', text: col + 1 }))
   table.append(h('thead', {}, header))

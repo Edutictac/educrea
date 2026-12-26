@@ -1,7 +1,7 @@
 """SCORM 1.2 package of a project activity, for Aules (Moodle) and other LMS.
 
 The package is the same offline activity as the ZIP export plus scorm.js (bridge to the LMS API) and
-imsmanifest.xml. Interactive templates report their score (best of the session, 0-100) and completion through
+imsmanifest.xml. Interactive templates report their score (best of the attempt, 0-100) and completion through
 EDU.report/EDU.complete in comun.js; other HTML activities are marked as completed when opened.
 """
 
@@ -50,24 +50,29 @@ def manifest(identifier: str, title: str, paths: list[str]) -> str:
 """
 
 
-def with_bridge(html: str, scored: bool) -> str:
-    """Loads scorm.js in <head>; activities without a score are marked as completed when opened."""
+def with_bridge(html: str, reports: bool) -> str:
+    """Loads scorm.js in <head>; activities that do not report a result are marked as completed when opened."""
     tag = f'<script src="{BRIDGE}"></script>'
-    if not scored:
+    if not reports:
         tag += "<script>window.addEventListener('load', function () { if (window.EduScorm) window.EduScorm.complete() })</script>"
     if re.search(r"</head\s*>", html, re.I):
         return re.sub(r"</head\s*>", tag + "\n</head>", html, count=1, flags=re.I)
     return tag + "\n" + html
 
 
-def package(slug: str, title: str, files: list[tuple[str, str]], assets: list, scored: bool, audios: list | None = None) -> bytes:
+def package(slug: str, title: str, files: list[tuple[str, str]], assets: list, reports: bool, audios: list | None = None) -> bytes:
     contents = dict(files)
     if ENTRY not in contents:
         raise HTTPException(409, "El paquete SCORM necesita una actividad con index.html")
     if BRIDGE in contents:
         raise HTTPException(409, "El proyecto ya tiene un archivo scorm.js; cámbiale el nombre para exportar")
-    contents[ENTRY] = with_bridge(contents[ENTRY], scored)
+    contents[ENTRY] = with_bridge(contents[ENTRY], reports)
     contents.pop("activity.json", None)  # the teacher's brief is not part of the student activity
+    # Nor are the documents of the project (a worksheet with its answer key, a learning situation): on the platform any
+    # pupil could open them by their address. One that the activity itself names is kept, because it may load it.
+    code = "\n".join(content for path, content in contents.items() if not path.lower().endswith(".md"))
+    for path in [path for path in contents if path.lower().endswith(".md") and path not in code]:
+        del contents[path]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         paths: list[str] = []

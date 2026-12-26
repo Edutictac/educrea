@@ -517,6 +517,24 @@ def test_scorm_package_for_aules(client: TestClient, template_id):
     assert index.index('src="scorm.js"') < index.index('src="datos.js"') and "EduScorm.complete" not in index
 
 
+def test_scorm_package_leaves_out_the_documents_of_the_teacher(client: TestClient):
+    import io
+    import zipfile
+
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {}})
+    assert client.post(f"{base}/convert/ficha", headers=headers).status_code == 200
+    for path, content in (("notas/grupo.md", "# Notas del grupo"), ("texto.md", "# Lectura"), ("extra.js", "fetch('texto.md')")):
+        assert client.post(f"{base}/files", headers=headers, json={"path": path, "content": content}).status_code == 201
+    package = zipfile.ZipFile(io.BytesIO(client.get(f"{base}/export.scorm.zip").content))
+    assert [name for name in package.namelist() if name.endswith(".md")] == ["texto.md"]  # the activity loads it
+    manifest = package.read("imsmanifest.xml").decode()
+    assert "ficha.md" not in manifest and "texto.md" in manifest
+    backup = zipfile.ZipFile(io.BytesIO(client.get(f"{base}/export.zip").content))
+    assert {"ficha.md", "notas/grupo.md", "activity.json"} <= set(backup.namelist())  # the teacher's copy is complete
+
+
 @pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
 def test_scorm_bridge_reports_best_score_to_the_lms():
     from educrea_api.services import scorm
@@ -623,3 +641,170 @@ def test_a_string_left_open_by_the_model_is_closed():
         assert broken != good and service.validate_data("clasificar", broken)
         assert service.parse_data(service.repair_strings(broken)) == data
     assert service.repair_strings("window.EDUCREA_DATA = {nada};") == "window.EDUCREA_DATA = {nada};"
+
+
+@pytest.mark.parametrize("setting,value", [
+    ("language", "es"), ("large_text", True), ("high_contrast", True), ("level", "infantil"),
+])
+def test_saved_brief_updates_interactive_controls(client: TestClient, setting, value):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    brief = {"language": "va", "level": "primaria", "accessibility": {}}
+    client.post(f"{base}/template", headers=headers, json={"template": "crucigrama", "brief": brief})
+    paths = {f["path"]: f"{base}/files/{f['id']}" for f in client.get(f"{base}/files").json()}
+    original = service.parse_data(client.get(paths["datos.js"]).json()["content"])
+    saved = json.loads(client.get(paths["activity.json"]).json()["content"])
+    target = saved["accessibility"] if setting in ("large_text", "high_contrast") else saved
+    target[setting] = value
+    assert client.put(paths["activity.json"], headers=headers, json={
+        "content": json.dumps(saved), "expected_version": 1}).status_code == 200
+    updated = service.parse_data(client.get(paths["datos.js"]).json()["content"])
+    assert updated["words"] == original["words"]
+    assert updated["language"] == saved["language"]
+    assert updated["labels"] == {**service.LABELS[saved["language"]], **service.PUZZLE_LABELS[saved["language"]]}
+    assert updated["accessibility"] == {"large_text": setting == "large_text", "high_contrast": setting == "high_contrast",
+                                        **({"early": True} if setting == "level" else {})}
+
+
+def test_generated_controls_follow_brief_even_if_model_returns_old_sample(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    brief = {"language": "va", "level": "infantil", "accessibility": {"high_contrast": True}}
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": brief})
+    content = service.initial_files("cuestionario", {"language": "es"})["datos.js"]
+    app.dependency_overrides[get_gemini_provider] = lambda: StubGemini(json.dumps({
+        "summary": "Prova", "changes": [{"path": "datos.js", "content": content}]}))
+    proposal = client.post(f"{base}/ai/from-brief", headers=headers).json()
+    assert proposal["status"] == "applied", proposal
+    file = next(f for f in client.get(f"{base}/files").json() if f["path"] == "datos.js")
+    data = service.parse_data(client.get(f"{base}/files/{file['id']}").json()["content"])
+    assert data["language"] == "va" and data["labels"] == service.LABELS["va"]
+    assert data["accessibility"] == {"large_text": False, "high_contrast": True, "early": True}
+
+
+def test_scorm_filename_keeps_letters_with_diacritics(client: TestClient):
+    headers, _ = setup_user(client)
+    project = client.post("/api/projects", headers=headers, json={"title": "Qüestionari"}).json()
+    base = f"/api/projects/{project['id']}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario"})
+    response = client.get(f"{base}/export.scorm.zip")
+    assert 'filename="questionari-scorm.zip"' in response.headers["content-disposition"]
+
+
+def test_controls_preserve_existing_work_and_can_be_switched_off(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    brief = {"language": "va", "level": "infantil", "accessibility": {"large_text": True, "high_contrast": True}}
+    client.post(f"{base}/template", headers=headers, json={"template": "emparejar", "brief": brief})
+    paths = {f["path"]: f"{base}/files/{f['id']}" for f in client.get(f"{base}/files").json()}
+    data = service.parse_data(client.get(paths["datos.js"]).json()["content"])
+    data["pairs"][0]["left"] = "La meua parella"
+    data["labels"]["check"] = "Revisa"
+    content = service.data_js(data)
+    client.put(paths["datos.js"], headers=headers, json={"content": content, "expected_version": 1})
+    saved = json.loads(client.get(paths["activity.json"]).json()["content"])
+    saved["instructions"] = "Afig més parelles."
+    client.put(paths["activity.json"], headers=headers, json={"content": json.dumps(saved), "expected_version": 1})
+    assert client.get(paths["datos.js"]).json()["content"] == content
+    saved.update(language="es", level="primaria", accessibility={})
+    client.put(paths["activity.json"], headers=headers, json={"content": json.dumps(saved), "expected_version": 2})
+    file = client.get(paths["datos.js"]).json()
+    updated = service.parse_data(file["content"])
+    assert updated["accessibility"] == {"large_text": False, "high_contrast": False}
+    assert updated["pairs"] == data["pairs"] and updated["labels"]["check"] == "Comprobar"
+    assert file["version"] == 3
+    assert 'lang="es"' in client.get(paths["index.html"]).json()["content"]
+    assert client.put(paths["datos.js"], headers=headers, json={"content": content, "expected_version": 2}).status_code == 409
+
+
+def project_file(client: TestClient, base: str, path: str) -> dict:
+    file = next(f for f in client.get(f"{base}/files").json() if f["path"] == path)
+    return client.get(f"{base}/files/{file['id']}").json()
+
+
+def save_brief(client: TestClient, base: str, headers: dict, **changes) -> dict:
+    file = project_file(client, base, "activity.json")
+    content = json.dumps({**json.loads(file["content"]), **changes})
+    response = client.put(f"{base}/files/{file['id']}", headers=headers,
+                          json={"content": content, "expected_version": file["version"]})
+    assert response.status_code == 200
+    return service.parse_data(project_file(client, base, "datos.js")["content"])
+
+
+def test_own_button_texts_survive_an_option_in_the_same_language():
+    data = service.parse_data(service.initial_files("cuestionario", {"language": "va"})["datos.js"])
+    data["labels"].update(check="Revisa", retry=service.LABELS["es"]["retry"])
+    options = service.controls("cuestionario", {"language": "va", "accessibility": {"high_contrast": True}})
+    updated = service.parse_data(service.with_controls(service.data_js(data), options))
+    assert updated["accessibility"]["high_contrast"] is True
+    assert updated["labels"] == {**service.LABELS["va"], "check": "Revisa"}
+
+
+def test_saving_the_brief_applies_options_that_had_no_effect_before(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    save_brief(client, base, headers, language="es", level="infantil")
+    # What the previous version left behind: the brief says one thing and the activity another.
+    file = project_file(client, base, "datos.js")
+    old = service.initial_files("cuestionario", {"language": "va"})["datos.js"]
+    client.put(f"{base}/files/{file['id']}", headers=headers, json={"content": old, "expected_version": file["version"]})
+    assert project_file(client, base, "datos.js")["content"] == old
+    data = save_brief(client, base, headers, instructions="Afig dos preguntes.")
+    assert data["language"] == "es" and data["accessibility"]["early"] is True
+
+
+def test_restoring_the_brief_restores_its_options(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    assert save_brief(client, base, headers, language="es", level="infantil")["language"] == "es"
+    first = client.get(f"{base}/history?path=activity.json").json()[-1]
+    assert client.post(f"{base}/history/{first['id']}/restore", headers=headers).status_code == 200
+    data = service.parse_data(project_file(client, base, "datos.js")["content"])
+    assert data["language"] == "va" and "early" not in data["accessibility"]
+
+
+def generated(client: TestClient, base: str, headers: dict, *changes: tuple[str, str]) -> dict:
+    app.dependency_overrides[get_gemini_provider] = lambda: StubGemini(json.dumps({
+        "summary": "Prova", "changes": [{"path": path, "content": content} for path, content in changes]}))
+    proposal = client.post(f"{base}/ai/from-brief", headers=headers).json()
+    assert proposal["status"] == "applied", proposal
+    return proposal
+
+
+def test_undo_still_works_after_changing_an_option(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    sample = service.parse_data(project_file(client, base, "datos.js")["content"])
+    new = {**sample, "instructions": "Llig i tria."}
+    undo = f"{base}/ai/proposals/{generated(client, base, headers, ('datos.js', service.data_js(new)))['id']}/restore"
+    save_brief(client, base, headers, accessibility={"large_text": True})
+    assert client.post(undo, headers=headers).status_code == 200
+    data = service.parse_data(project_file(client, base, "datos.js")["content"])
+    assert data["instructions"] == sample["instructions"] and data["accessibility"]["large_text"] is True
+
+
+def test_undo_never_discards_exercises_edited_after_the_proposal(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    new = {**service.parse_data(project_file(client, base, "datos.js")["content"]), "instructions": "Llig i tria."}
+    undo = f"{base}/ai/proposals/{generated(client, base, headers, ('datos.js', service.data_js(new)))['id']}/restore"
+    file = project_file(client, base, "datos.js")
+    client.put(f"{base}/files/{file['id']}", headers=headers, json={
+        "content": service.data_js({**new, "instructions": "La meua consigna."}), "expected_version": file["version"]})
+    save_brief(client, base, headers, accessibility={"large_text": True})
+    assert client.post(undo, headers=headers).status_code == 409
+
+
+def test_a_proposal_that_changes_the_brief_language_changes_the_controls(client: TestClient):
+    headers, project_id = setup_user(client)
+    base = f"/api/projects/{project_id}"
+    client.post(f"{base}/template", headers=headers, json={"template": "cuestionario", "brief": {"language": "va"}})
+    brief = json.loads(project_file(client, base, "activity.json")["content"])
+    data = service.initial_files("cuestionario", {"language": "es"})["datos.js"]
+    generated(client, base, headers, ("activity.json", json.dumps({**brief, "language": "es"})), ("datos.js", data))
+    updated = service.parse_data(project_file(client, base, "datos.js")["content"])
+    assert updated["language"] == "es" and updated["labels"] == service.LABELS["es"]

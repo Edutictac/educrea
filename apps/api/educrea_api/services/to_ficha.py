@@ -43,7 +43,7 @@ TEXT = {
            "selfeval": ["Sé respondre les preguntes sense mirar els apunts.", "Puc explicar les meues respostes.",
                         "He revisat la fitxa abans d'entregar-la."],
            "true": "V", "false": "F", "open": "Resposta orientativa: ",
-           "search": "Busca aquestes paraules en la sopa de lletres. Estan en horitzontal, en vertical o en diagonal, "
+           "search": "Busca estes paraules en la sopa de lletres. Estan en horitzontal, en vertical o en diagonal, "
                      "sempre d'esquerra a dreta o de dalt a baix, i sense accents.", "clues": "Escriu la paraula que correspon a cada pista.",
            "found": "Solució de la sopa de lletres:", "row": "fila", "col": "columna",
            "cross": "Llig les pistes i completa els mots encreuats.", "across": "Horitzontals", "down": "Verticals",
@@ -168,10 +168,10 @@ class _Sheet:
         for card in cards:
             self.exercise(card["front"], _image(card) + ["   ____", "", "   ____"], _clean(card["back"]))
 
-    def word_search(self, entries: list[dict], seed: str) -> None:
+    def word_search(self, entries: list[dict], seed: str, language: str) -> None:
         from . import puzzles
         t, words = self.t, [entry["word"] for entry in entries]
-        grid, placements = puzzles.word_search(words, seed)
+        grid, placements = puzzles.word_search(words, seed, language)
         arrows = {(0, 1): "→", (1, 0): "↓", (1, 1): "↘", (-1, 1): "↗"}
 
         listed = sorted(_clean(word).upper() for word in words)
@@ -211,9 +211,13 @@ class _Sheet:
         self.exercise(t["cross"], body, ". ".join(answer))
         self.key_extra += ["", f"**{t['solved']}**", ""] + [line[3:] for line in _grid_table(solved)]
 
-    def reading(self, sections: list[dict]) -> None:
+    def reading(self, sections: list[dict], language: str) -> None:
+        more = templates.LABELS[language]["more"]
         for section in sections:
-            self.lines += [f"**{_clean(section['heading'])}**", "", _clean(section["text"]), ""]
+            # A heading closes the box of the previous question; bold text would stay inside it.
+            self.lines += [f"### {_clean(section['heading'])}", ""] + _image(section, "") + [_clean(section["text"]), ""]
+            if (section.get("more") or "").strip():  # on screen it unfolds; it may hold what the question asks about
+                self.lines += [f"> **{more}.** {_clean(section['more'])}", ""]
             if section.get("question"):
                 self.questions([section["question"]])
 
@@ -224,6 +228,32 @@ class _Sheet:
         return (f"# {_clean(title)}\n\n## {t['goal']}\n\n{t['practise'].format(title=_clean(title))}\n\n"
                 f"## {t['remember']}\n\n- {_clean(intro) or t['read']}\n\n## {t['activities']}\n\n{activities}\n\n"
                 f"## {t['self']}\n\n{self_eval}\n\n## {t['key']}\n\n" + "\n".join(self.key + self.key_extra) + "\n")
+
+
+NEXT_BUTTON = re.compile(r'\b(?:prem|pulsa|press|tap|click)\s+(?:(?:el bot(?:ó|ón)|the)\s+)?'
+                         r'[«“"]?continu(?:ar|e)\b[»”"]?(?:\s+button)?', re.I)
+WHEN = re.compile(r"(?:quan|cuando|when|en acabar|al acabar|al terminar|después de|després de|after|once|si|if|per a|para|to)\b", re.I)
+
+
+def paper_intro(text: str) -> str:
+    """The reading task without the instruction to advance on screen, always in whole sentences."""
+    if not NEXT_BUTTON.search(text):
+        return text
+    kept = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        button = NEXT_BUTTON.search(sentence)
+        if button is None:
+            kept.append(sentence)
+            continue
+        task = re.sub(r"[\s,;:]*(?:\b(?:i|y|and)\s*)?$", "", sentence[:button.start()], flags=re.I)
+        if WHEN.match(task):  # «Cuando termines, pulsa Continuar» says nothing on paper
+            task = ""
+        then = re.match(r",?\s*(i|y|and)\s+(.+)", sentence[button.end():], re.I | re.S)
+        if then:
+            kept.append(f"{task} {then[1]} {then[2]}" if task else then[2][0].upper() + then[2][1:])
+        elif task:
+            kept.append(task + ".")
+    return " ".join(kept)
 
 
 def ficha_from_data(template_id: str, content: str) -> str:
@@ -261,10 +291,13 @@ def ficha_from_data(template_id: str, content: str) -> str:
     elif template_id == "tarjetas":
         sheet.cards(data["cards"])
     elif template_id == "sopa_letras":
-        sheet.word_search(data["words"], seed)
+        sheet.word_search(data["words"], seed, language)
     elif template_id == "crucigrama":
         sheet.crossword(data["words"], language)
     else:
         preface = [f"*{sheet.t['text']}*", ""]
-        sheet.reading(data["sections"])
-    return sheet.markdown(data["title"], data.get("instructions", ""), preface)
+        sheet.reading(data["sections"], language)
+    intro = data.get("instructions", "")
+    if template_id == "lectura":
+        intro = paper_intro(intro)
+    return sheet.markdown(data["title"], intro, preface)

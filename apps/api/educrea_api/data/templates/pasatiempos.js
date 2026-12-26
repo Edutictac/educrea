@@ -8,7 +8,8 @@
       .replace(/\u0000/g, 'Ñ').replace(/\u0001/g, 'Ç')
   }
   function key(r, c) { return r + ',' + c }
-  function searchGrid(words) {
+  var SPECIAL = { es: 'Ñ', ca: 'Ç', va: 'Ç' }
+  function searchGrid(words, language) {
     var size = Math.max(10, words.length, Math.max.apply(null, words.map(function (w) { return w.length }))) + 2
     var grid, placed
     var directions = [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]]
@@ -41,7 +42,9 @@
       empty()
       E.shuffle(words).forEach(function (word, row) { put(word, row, Math.floor(Math.random() * (size - word.length + 1)), 0, 1) })
     }
-    var alphabet = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'
+    // The Ñ or the Ç of the language, plus any other letter of the words: alone in the grid, it would give its word away.
+    var wanted = (SPECIAL[language] || '') + words.join('')
+    var alphabet = 'ABCÇDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('').filter(function (letter) { return !/[ÇÑ]/.test(letter) || wanted.indexOf(letter) >= 0 })
     grid.forEach(function (row) { row.forEach(function (cell, c) { if (!cell) row[c] = alphabet[Math.floor(Math.random() * alphabet.length)] }) })
     return { grid: grid, placements: placed, size: size }
   }

@@ -1,5 +1,6 @@
 """Crossword on paper: the grid of the interactive engine, numbered and empty, and solved for the teacher."""
 
+import html
 import json
 import random
 import re
@@ -9,6 +10,7 @@ import subprocess
 import pytest
 
 from educrea_api.services import converter, inspire, puzzles, templates, to_ficha, worksheet
+from test_templates import BROWSER, run_in_browser
 
 WORDS = [("Evaporació", "De líquid a vapor."), ("Condensació", "De vapor a líquid."), ("Núvol", "Gotetes en l’aire."),
          ("Pluja", "Cau en gotes."), ("Neu", "Cau en flocs."), ("Riu", "Va a la mar."), ("Mar", "Aigua salada."),
@@ -124,6 +126,19 @@ def test_clues_go_beside_a_narrow_grid_and_below_when_they_are_long():
     long = crossword_page([(f"ABABABABAB{letter}", "Pista molt llarga. " * 15) for letter in "CDEFGHIJ"])
     assert 'class="crossword-set"' in long and "--square:8.50mm" in long  # the clues will not fit: the grid keeps its size
     assert ".crossword-set.many{display:block" in crossword_page([("Mar", "Aigua salada."), ("Riu", "Aigua dolça.")], "dyslexia")
+
+
+@pytest.mark.skipif(not (BROWSER and shutil.which("bwrap")), reason="chromium/bwrap not installed")
+def test_the_sheet_fits_a_phone_without_scrolling_sideways():
+    wide = crossword_page([(word, clue * 3) for word, clue in WORDS] + [("Constel·lacions", "Al cel."), ("Programadores", "Fan codi.")])
+    narrow = crossword_page([("Núvol", "Gotetes en l’aire."), ("Pluja", "Cau dels núvols."), ("Llac", "Aigua envoltada de terra.")])
+    frames = "".join(f'<iframe width="{width}" height="600" style="border:0" srcdoc="{html.escape(page)}"></iframe>'
+                     for page in (wide, narrow) for width in (320, 390))
+    dom = run_in_browser(f"""<!doctype html><body>{frames}<script>onload = () => document.body.dataset.out = [...document.querySelectorAll('iframe')]
+      .map(f => {{ const d = f.contentDocument, box = d.querySelector('.activities li').getBoundingClientRect().right
+        return Math.max(d.documentElement.scrollWidth - f.width, ...[...d.querySelectorAll('.crossword-set, .crossword-set *')]
+          .map(e => Math.round(e.getBoundingClientRect().right - box))) }}).join(' ')</script></body>""")
+    assert all(int(extra) <= 0 for extra in re.search(r'data-out="([^"]+)"', dom)[1].split()), dom[-200:]
 
 
 def test_an_option_with_its_box_has_no_bullet():

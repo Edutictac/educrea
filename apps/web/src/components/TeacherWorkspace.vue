@@ -3,6 +3,7 @@ import IncludedAiQuota from './IncludedAiQuota.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { locale, t } from '../i18n'
+import { apiMessage } from '../i18n/apiErrors'
 import { LEVELS, courseExample } from '../services/levels'
 import { changeProposal, type Proposal, AiError, streamTeacherAction } from '../services/ai'
 import { useAuthStore } from '../stores/auth'
@@ -16,16 +17,19 @@ import AiProgress from './AiProgress.vue'
 import { creationTask, estimateWait, timeOperation, waitText } from '../services/waitTime'
 import { choiceBody } from '../services/aiChoice'
 import { describeAiError, useAiProgress } from '../services/aiProgress'
+import { knownProposals, savedAfterCancelling } from '../services/cancelled'
 import { MAX_INSTRUCTIONS } from '../services/promptBridge'
 
 const props = defineProps<{ projectId: string }>()
-const emit = defineEmits<{ generated: []; openMaterials: []; resourceChanged: []; saved: [] }>()
+const emit = defineEmits<{ generated: []; openMaterials: []; resourceChanged: []; saved: []; proposalsChanged: [] }>()
 const auth = useAuthStore()
 const generating = ref(false)
 const generated = defineModel<boolean>('ready', { default: false })
 const needsProvider = ref(false)
 const lastProposal = ref<Proposal | null>(null)
 const missingSections = ref<string[]>([])
+const cancelling = ref(false)  // cancelled, looking for what the server kept
+const keptAfterCancel = ref(false)
 const files = useFilesStore()
 type Activity = { kind: 'actividad' | 'situacion' | 'ficha'; title: string; instructions: string; language: string; level: string;
   activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean; font: PrintFont }; answer_key: boolean
@@ -115,7 +119,7 @@ async function renamed() {
   activity.value.title = title
   baseline.value = JSON.stringify({ ...JSON.parse(baseline.value) as Activity, title })
 }
-defineExpose({ hasUnsavedChanges: () => dirty.value, renamed })
+defineExpose({ hasUnsavedChanges: () => dirty.value, renamed, proposalDecided })
 
 onMounted(async () => {
   try {
@@ -195,22 +199,32 @@ async function save() {
     baseline.value = JSON.stringify(activity.value)
     generated.value = false; needsProvider.value = false
     if (calcChanged) await newOperations(false)
+    if (template.value?.kind === 'interactiva') emit('resourceChanged')
     success.value = t('saved')
     emit('saved')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+}
+function showProposal(proposal: Proposal): boolean {
+  lastProposal.value = proposal
+  missingSections.value = proposal.grounding?.sections_missing ?? []
+  problems.value = proposal.grounding?.template_problems ?? []
+  unsupported.value = proposal.grounding?.mode === 'sources_only' && !proposal.grounding.supported
+  verified.value = proposal.grounding?.verified ?? 0
+  const applied = proposal.status === 'applied'  // the model only changes when the parent renders
+  generated.value = applied
+  emit('proposalsChanged')
+  return applied
+}
+// Applied, rejected or undone in the assistant: the notice here must not offer to apply it any more.
+function proposalDecided(id: string) {
+  if (lastProposal.value?.id !== id) return
+  lastProposal.value = null; keptAfterCancel.value = false; missingSections.value = []; problems.value = []; unsupported.value = false
 }
 async function applyAnyway() {
   if (!lastProposal.value) return
   error.value = ''; generating.value = true
   try {
-    const proposal = await changeProposal(props.projectId, lastProposal.value.id, 'apply', auth.csrf)
-    lastProposal.value = proposal
-    const applied = proposal.status === 'applied'  // the model only changes when the parent renders
-    generated.value = applied
-    missingSections.value = proposal.grounding?.sections_missing ?? []
-    problems.value = proposal.grounding?.template_problems ?? []
-    unsupported.value = proposal.grounding?.mode === 'sources_only' && !proposal.grounding.supported
-    verified.value = proposal.grounding?.verified ?? 0
+    const applied = showProposal(await changeProposal(props.projectId, lastProposal.value.id, 'apply', auth.csrf))
     if (applied) { emit('generated'); emit('openMaterials') }
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
   finally { generating.value = false }
@@ -220,29 +234,33 @@ const wait = computed(() => estimateWait(task.value))
 const running = ref<ReturnType<typeof estimateWait>>(null)  // fixed at the start: it must not change while it runs
 async function generateFirstVersion() {
   if (dirty.value) { error.value = t('saveBeforeGenerating'); return }
-  error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true
+  error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true; keptAfterCancel.value = false
+  let known: Set<string> | null = null
   try {
     resetProgress(); controller = new AbortController(); running.value = wait.value
+    known = await knownProposals(props.projectId)
     const finished = timeOperation(task.value)
     // Learning situations are written section by section (smaller answers, real progress, partial retries).
     const proposal = activity.value.kind === 'situacion'
       ? await streamTeacherAction(props.projectId, 'sections', { ...choiceBody(), ...sectionRequest.value }, auth.csrf, controller.signal, trackProgress)
       : await streamTeacherAction(props.projectId, 'from-brief', choiceBody(), auth.csrf, controller.signal, trackProgress)
-    lastProposal.value = proposal
-    missingSections.value = proposal.grounding?.sections_missing ?? []
-    problems.value = proposal.grounding?.template_problems ?? []
-    unsupported.value = proposal.grounding?.mode === 'sources_only' && !proposal.grounding.supported
-    verified.value = proposal.grounding?.verified ?? 0
-    const applied = proposal.status === 'applied'  // the model only changes when the parent renders
-    generated.value = applied
+    const applied = showProposal(proposal)
     if (applied) finished()
     if (applied) { emit('generated'); if (documentKind.value) emit('openMaterials') }
   } catch (cause) {
-    if (controller?.signal.aborted) { error.value = t('generationCancelled'); return }
+    if (controller?.signal.aborted) { await recoverCancelled(known); return }
     const text = describeAiError(cause)
     needsProvider.value = /proveedor|modelo/i.test(text) && !(cause instanceof AiError)
     error.value = text
   } finally { generating.value = false; controller = null; sectionRequest.value = {} }
+}
+async function recoverCancelled(known: Set<string> | null) {
+  cancelling.value = true
+  const saved = await savedAfterCancelling(props.projectId, known)
+  cancelling.value = false
+  if (!saved) { error.value = t('generationCancelled'); return }
+  if (showProposal(saved)) { emit('generated'); if (documentKind.value) emit('openMaterials') }
+  else keptAfterCancel.value = true
 }
 </script>
 
@@ -253,16 +271,17 @@ async function generateFirstVersion() {
     <p>{{ t('teacherIntro') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="success" role="status">{{ success }}</p>
-    <AiProgress v-if="generating" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" :wait="running" />
-    <div v-if="generating" class="actions"><button type="button" class="secondary" @click="controller?.abort()">{{ t('cancel') }}</button></div>
+    <p v-if="cancelling" role="status">{{ t('generationCancelling') }}</p>
+    <AiProgress v-else-if="generating" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" :wait="running" />
+    <div v-if="generating && !cancelling" class="actions"><button type="button" class="secondary" @click="controller?.abort()">{{ t('cancel') }}</button></div>
     <p v-if="generated" class="notice ok" role="status">{{ activity.kind === 'situacion' ? t('situationReady') : activity.kind === 'ficha' ? t('worksheetReady') : t('firstVersionReady') }}
       <button v-if="documentKind" type="button" class="secondary" @click="emit('openMaterials')">{{ t('openMaterials') }}</button></p>
     <p v-if="generated && verified" class="hint">{{ t('basedOnMaterial') }}: {{ verified }} {{ t('citationsVerified') }}</p>
-    <div v-if="!generated && (missingSections.length || problems.length || unsupported)" class="notice">
-      <p><strong>{{ t('proposalNeedsReview') }}</strong></p>
+    <div v-if="!generated && (keptAfterCancel || missingSections.length || problems.length || unsupported)" class="notice">
+      <p :role="keptAfterCancel ? 'status' : undefined"><strong>{{ t(keptAfterCancel ? 'generationCancelledKept' : 'proposalNeedsReview') }}</strong></p>
       <p v-if="missingSections.length">{{ t('missingSections') }}: {{ missingSections.join(', ') }}</p>
       <p v-if="unsupported">{{ t('materialUnsupported') }}</p>
-      <template v-if="problems.length"><p>{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in problems" :key="index">{{ item }}</li></ul></template>
+      <template v-if="problems.length"><p v-if="!keptAfterCancel">{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in problems" :key="index">{{ apiMessage(item) }}</li></ul></template>
       <div class="actions"><button type="button" :disabled="generating" @click="applyAnyway">{{ t('applyAnyway') }}</button>
         <button type="button" class="secondary" :disabled="generating" @click="generateFirstVersion">{{ t('regenerateFirstVersion') }}</button></div>
     </div>

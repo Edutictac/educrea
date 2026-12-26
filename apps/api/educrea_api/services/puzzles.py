@@ -10,11 +10,20 @@ import random
 
 from .templates import puzzle_word
 
-ALPHABET = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ"
+# Letters that fill the grid: the Ñ or the Ç of the language, as in the engine.
+ALPHABET = "ABCÇDEFGHIJKLMNÑOPQRSTUVWXYZ"
+SPECIAL = {"es": "Ñ", "ca": "Ç", "va": "Ç"}
 DIRECTIONS = ((0, 1), (1, 0), (1, 1), (-1, 1))
 
 
-def word_search(words: list[str], seed: str) -> tuple[list[list[str]], list[dict]]:
+def filler(letters: list[str], language: str) -> str:
+    """Alphabet for the empty squares. A letter of another language that is in the words is used too: if it only
+    appeared in its word, it would give the word away."""
+    wanted = SPECIAL.get(language, "") + "".join(letters)
+    return "".join(letter for letter in ALPHABET if letter not in "ÇÑ" or letter in wanted)
+
+
+def word_search(words: list[str], seed: str, language: str = "es") -> tuple[list[list[str]], list[dict]]:
     """Grid of letters and, per word (in the given order), where it starts and its direction."""
     letters = [puzzle_word(word) for word in words]
     size = max(10, len(letters), max(len(word) for word in letters)) + 2
@@ -55,10 +64,11 @@ def word_search(words: list[str], seed: str) -> tuple[list[list[str]], list[dict
             placed[index] = {"row": row, "col": col, "dr": 0, "dc": 1}
         result = grid, placed
     grid, placed = result
+    alphabet = filler(letters, language)
     for row in grid:
         for c, cell in enumerate(row):
             if not cell:
-                row[c] = rng.choice(ALPHABET)
+                row[c] = rng.choice(alphabet)
     return grid, [{"word": letters[i], **placed[i]} for i in range(len(letters))]
 
 

@@ -418,6 +418,19 @@ def _render(markdown: str, env: dict) -> str:
 WORKSHEET_CSP = EXPORT_CSP.replace("img-src data:;", "img-src data:; font-src data:;")
 
 
+# Tighter print layout, used by render.render_pdf only when it saves a page: the handwriting lines keep their height.
+COMPACT = """@media print{@page{margin:12mm 15mm}.sheet{padding:0}
+.sheet-head{padding-bottom:2.5mm;margin-bottom:4mm}.fields{margin-bottom:4.5mm;gap:1.5mm 6mm}
+.block{margin-bottom:4mm}.block.goal,.block.remember{padding:2.5mm 5mm}
+.block th,.block td{height:7.5mm;padding:1.2mm 3mm}
+.block.activities ol>li{margin-bottom:3mm;padding-top:2.5mm;padding-bottom:2mm}.block.activities ol>li:last-child{margin-bottom:0}
+.block.activities ol>li::before{top:2mm}
+.block.activities ol>li>ul:has(>.option){display:flex;flex-wrap:wrap;gap:0 9mm}
+.block.selfeval{margin-bottom:0}.block.selfeval ul{display:flex;flex-wrap:wrap;gap:0 8mm;margin:0}.block.selfeval li{margin-bottom:.8mm}
+.block>h2{margin-bottom:1.5mm}}
+"""
+
+
 def style(font: str = "normal") -> str:
     """Layout CSS plus, for the chosen font, its embedded face."""
     from . import fonts

@@ -76,6 +76,26 @@ def render_png(entry: str, files: dict[str, str], width: int, height: int, asset
         _slots.release()
 
 
+PDF_PAGE = re.compile(rb"/Type\s*/Page\b")
+
+
+def pdf_pages(data: bytes) -> int:
+    return len(PDF_PAGE.findall(data))
+
+
+def render_fitting_pdf(document: str, compact: str) -> bytes:
+    """The PDF with its usual spacing or, only when that saves a page, with the extra `compact` CSS."""
+    data = render_pdf(document)
+    if pdf_pages(data) < 2 or "</style>" not in document:
+        return data
+    head, _, body = document.partition("</style>")
+    try:
+        tight = render_pdf(f"{head}{compact}</style>{body}")
+    except HTTPException:  # the first one is already good: a busy server must not lose it
+        return data
+    return tight if pdf_pages(tight) < pdf_pages(data) else data
+
+
 def render_pdf(document: str) -> bytes:
     """A4 PDF of a self-contained HTML document (no scripts, no network), printed by headless Chromium."""
     browser = shutil.which("chromium") or shutil.which("chromium-browser")

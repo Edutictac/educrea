@@ -35,7 +35,9 @@ defineExpose({ show })
 const DOCUMENT_STYLE = "body{font-family:system-ui,sans-serif;line-height:1.6;margin:0 auto;max-width:46rem;padding:1.2rem;color:#15232f}h1,h2{color:#126382}table{border-collapse:collapse;width:100%}th,td{border:1px solid #9aa9b3;padding:.35rem .5rem;vertical-align:top}img{max-width:100%;height:auto}blockquote{border-left:4px solid #bbb;margin-left:0;padding-left:1rem;color:#444}pre{background:#f3f3f3;padding:.6rem;overflow:auto}"
 // Template projects keep the template's sample until the AI fills them: the content file is still at version 1.
 const TEMPLATE_CONTENT = ['datos.js', 'ficha.md', 'infografia.html']
-const pending = computed(() => files.items.some(item => item.path === 'activity.json')
+// Except in calculation worksheets, whose first version already has the operations: EduCrea works them out without AI.
+const ready = ref(false)
+const pending = computed(() => !ready.value && files.items.some(item => item.path === 'activity.json')
   && files.items.some(item => TEMPLATE_CONTENT.includes(item.path) && item.version === 1))
 const showSample = ref(false)
 const candidates = computed(() => {
@@ -51,11 +53,18 @@ async function refresh() {
   error.value = ''; loading.value = true
   try {
     await files.load(props.projectId)
+    ready.value = await isCalculation()
     if (!candidates.value.includes(selected.value)) selected.value = candidates.value[0] ?? ''
     await render()
     if (diffMode.value) await loadDiff()
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
   finally { loading.value = false }
+}
+async function isCalculation() {
+  const brief = files.items.find(item => item.path === 'activity.json')
+  if (!brief) return false
+  try { return (JSON.parse((await files.get(props.projectId, brief.id)).content) as { template?: string }).template === 'calculo' }
+  catch { return false }
 }
 async function render() {
   let item = files.items.find(entry => entry.path === selected.value)

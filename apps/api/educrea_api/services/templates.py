@@ -739,6 +739,46 @@ def validate_data(template_id: str, content: str) -> list[str]:
     return []
 
 
+def sample_content(template_id: str, brief: dict, language: str) -> dict:
+    if template_id == "bateria":
+        mix = brief.get("mix") if isinstance(brief.get("mix"), list) else []
+        chosen = [kind for kind in ("choice", "true_false", "gap") if kind in mix] or ["choice", "true_false", "gap"]
+        sample = SAMPLES["bateria"][language]
+        blocks = []
+        for block in sample["blocks"]:
+            if block["type"] not in chosen:
+                continue
+            block = {**block}
+            if block["type"] == "gap":
+                block["mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
+            blocks.append(block)
+        data = {"instructions": sample["instructions"], "blocks": blocks}
+    else:
+        data = dict(SAMPLES[template_id][language])
+        if template_id == "huecos":
+            data["mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
+    return data
+
+
+def is_sample(brief: dict, path: str, version: int, content: str) -> bool:
+    """A calculation or converted sheet already has content in its first version."""
+    template = brief.get("template")
+    if path == "ficha.md":
+        return template == "ficha" and version == 1
+    if path == "infografia.html":
+        return template == "infografia" and version == 1
+    if path != DATA_PATH or not isinstance(template, str) or template not in SAMPLES:
+        return False
+    # Saving controls can change the version and language without replacing the exercises.
+    try:
+        data = parse_data(content)
+    except (ValueError, RecursionError):
+        return False
+    for key in ("title", "language", "labels", "accessibility"):
+        data.pop(key, None)
+    return any(data == sample_content(template, brief, language) for language in SAMPLES[template])
+
+
 def initial_files(template_id: str, brief: dict) -> dict[str, str]:
     """Files a new project gets from the template (the brief comes from activity.json)."""
     template = get(template_id)
@@ -760,23 +800,7 @@ def initial_files(template_id: str, brief: dict) -> dict[str, str]:
                                 "high_contrast": accessibility.get("high_contrast") is True,
                                 **({"early": True} if brief.get("level") == "infantil" else {})},
               "labels": LABELS[language]}
-    if template_id == "bateria":
-        mix = brief.get("mix") if isinstance(brief.get("mix"), list) else []
-        chosen = [kind for kind in ("choice", "true_false", "gap") if kind in mix] or ["choice", "true_false", "gap"]
-        sample = SAMPLES["bateria"][language]
-        blocks = []
-        for block in sample["blocks"]:
-            if block["type"] not in chosen:
-                continue
-            block = {**block}
-            if block["type"] == "gap":
-                block["mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
-            blocks.append(block)
-        data = {**common, "instructions": sample["instructions"], "blocks": blocks}
-    else:
-        data = {**common, **SAMPLES[template_id][language]}
-        if template_id == "huecos":
-            data["mode"] = "text" if brief.get("gap_mode") == "text" else "bank"
+    data = {**common, **sample_content(template_id, brief, language)}
     script = (TEMPLATE_DIR / f"{template_id}.js").read_text(encoding="utf-8")
     if template_id in ("sopa_letras", "crucigrama"):
         data["labels"] = {**LABELS[language], **PUZZLE_LABELS[language]}

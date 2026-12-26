@@ -33,10 +33,11 @@ const diffNew = ref(false)
 defineExpose({ show })
 
 const DOCUMENT_STYLE = "body{font-family:system-ui,sans-serif;line-height:1.6;margin:0 auto;max-width:46rem;padding:1.2rem;color:#15232f}h1,h2{color:#126382}table{border-collapse:collapse;width:100%}th,td{border:1px solid #9aa9b3;padding:.35rem .5rem;vertical-align:top}img{max-width:100%;height:auto}blockquote{border-left:4px solid #bbb;margin-left:0;padding-left:1rem;color:#444}pre{background:#f3f3f3;padding:.6rem;overflow:auto}"
-// Template projects keep the template's sample until the AI fills them: the content file is still at version 1.
-const TEMPLATE_CONTENT = ['datos.js', 'ficha.md', 'infografia.html']
-const pending = computed(() => files.items.some(item => item.path === 'activity.json')
-  && files.items.some(item => TEMPLATE_CONTENT.includes(item.path) && item.version === 1))
+// A converted worksheet and the interactive activity have independent previews.
+const pending = computed(() => {
+  const path = selected.value === 'index.html' ? 'datos.js' : selected.value
+  return files.items.some(item => item.path === path && item.is_sample)
+})
 const showSample = ref(false)
 const candidates = computed(() => {
   const paths = files.items.map(item => item.path)
@@ -57,7 +58,10 @@ async function refresh() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
   finally { loading.value = false }
 }
+// Selecting the new worksheet can overtake an in-flight refresh of the activity.
+let renderId = 0
 async function render() {
+  const request = ++renderId
   let item = files.items.find(entry => entry.path === selected.value)
   // Data files are only compared in the diff; the preview always shows the page that uses them.
   if (item && /\.js$/i.test(item.path)) item = files.items.find(entry => entry.path === 'index.html')
@@ -66,12 +70,15 @@ async function render() {
     const response = await fetch(`/api/projects/${props.projectId}/files/${item.id}/render`, { credentials: 'same-origin' })
     await checked(response)
     const data = await response.json() as { html: string; style?: string }
+    if (request !== renderId) return
     doc.value = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><style>${data.style ?? DOCUMENT_STYLE}</style>${data.html}`
     kind.value = 'document'
   } else {
     const contents = Object.fromEntries(await Promise.all(files.items.map(async entry =>
       [entry.path, (await files.get(props.projectId, entry.id)).content] as const)))
-    doc.value = buildPreview(contents[item.path], contents, await assetImages(props.projectId), await audioResources(props.projectId, Object.values(contents).join('\n')))
+    const preview = buildPreview(contents[item.path], contents, await assetImages(props.projectId), await audioResources(props.projectId, Object.values(contents).join('\n')))
+    if (request !== renderId) return
+    doc.value = preview
     kind.value = 'activity'
   }
   updatedAt.value = new Date()

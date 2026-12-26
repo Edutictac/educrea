@@ -1,7 +1,7 @@
 """SCORM 1.2 package of a project activity, for Aules (Moodle) and other LMS.
 
 The package is the same offline activity as the ZIP export plus scorm.js (bridge to the LMS API) and
-imsmanifest.xml. Interactive templates report their score (best of the session, 0-100) and completion through
+imsmanifest.xml. Interactive templates report their score (best of the attempt, 0-100) and completion through
 EDU.report/EDU.complete in comun.js; other HTML activities are marked as completed when opened.
 """
 

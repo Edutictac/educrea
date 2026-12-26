@@ -15,4 +15,8 @@ describe('buildPreview', () => {
     expect(out).not.toContain('evil.test/a')
     expect(out.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true)
   })
+  it.each(['<!doctype html>', ''])('puts the CSP before anything of the page (%s)', start => {
+    const out = buildPreview(`${start}<!-- <head> --><html lang="ca"><head><title>x</title></head><body>Hola</body></html>`, {})
+    expect(out.startsWith(`${start}<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`)).toBe(true)
+  })
 })

@@ -264,6 +264,7 @@ Una respuesta que no se puede guardar (rutas no válidas o repetidas, demasiados
 la segunda lectura se corta, el borrador queda como propuesta pendiente en el asistente. Lo mismo pasa si se cancela una
 situación de aprendizaje: las secciones ya escritas, que ya han gastado créditos, se guardan como propuesta pendiente.
 Las dos llamadas cuentan como una petición en los límites por persona, pero cada una consume sus créditos.
+Al cancelar, la web busca esa propuesta, la abre en el asistente sin recargar y avisa de que volver a generar gasta otra vez.
 
 Antes de redactar por secciones, EduCrea comprueba si hay espacio para crear `situacion.md`. Si el proyecto ya tiene
 30 archivos y falta ese documento, la petición se rechaza sin reservar créditos ni llamar a la IA. Si el documento ya

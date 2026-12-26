@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { apiMessage } from '../i18n/apiErrors'
 import { listSources, type Source } from '../services/sources'
 import { invokeCapability, parseArguments } from '../services/capabilities'
 import { aiChoice, includedOffered, PROVIDER_NAMES } from '../services/aiChoice'
@@ -338,7 +339,7 @@ function stateLabel(value: Proposal['status']) {
       <div v-if="selected" class="proposal-review">
         <p><strong>{{ selected.summary }}</strong> · {{ stateLabel(selected.status) }} · <span v-if="selected.provider === 'educrea'">{{ t('includedTitle') }}</span><span v-else>{{ selected.provider }} / {{ selected.model }}</span></p>
         <div v-if="selected.grounding?.template_problems?.length" class="notice"><strong>{{ t('proposalNeedsReview') }}</strong>
-          <p>{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in selected.grounding.template_problems" :key="index">{{ item }}</li></ul></div>
+          <p>{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in selected.grounding.template_problems" :key="index">{{ apiMessage(item) }}</li></ul></div>
         <div v-if="selected.grounding?.kind === 'dua'" class="notice" :class="{ ok: selected.grounding.supported }">
           <strong>{{ t('duaTitle') }}: {{ selected.grounding.target }}</strong>
           <p v-if="selected.grounding.principles_missing?.length">{{ t('duaPrinciplesMissing') }}: {{ selected.grounding.principles_missing.join(', ') }}</p>

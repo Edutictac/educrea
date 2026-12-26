@@ -3,6 +3,7 @@ import IncludedAiQuota from './IncludedAiQuota.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { locale, t } from '../i18n'
+import { apiMessage } from '../i18n/apiErrors'
 import { LEVELS, courseExample } from '../services/levels'
 import { changeProposal, type Proposal, AiError, streamTeacherAction } from '../services/ai'
 import { useAuthStore } from '../stores/auth'
@@ -275,7 +276,7 @@ async function recoverCancelled(known: Set<string> | null) {
       <p :role="keptAfterCancel ? 'status' : undefined"><strong>{{ t(keptAfterCancel ? 'generationCancelledKept' : 'proposalNeedsReview') }}</strong></p>
       <p v-if="missingSections.length">{{ t('missingSections') }}: {{ missingSections.join(', ') }}</p>
       <p v-if="unsupported">{{ t('materialUnsupported') }}</p>
-      <template v-if="problems.length"><p>{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in problems" :key="index">{{ item }}</li></ul></template>
+      <template v-if="problems.length"><p v-if="!keptAfterCancel">{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in problems" :key="index">{{ apiMessage(item) }}</li></ul></template>
       <div class="actions"><button type="button" :disabled="generating" @click="applyAnyway">{{ t('applyAnyway') }}</button>
         <button type="button" class="secondary" :disabled="generating" @click="generateFirstVersion">{{ t('regenerateFirstVersion') }}</button></div>
     </div>

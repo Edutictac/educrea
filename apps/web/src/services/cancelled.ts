@@ -2,7 +2,7 @@
 // asking for the proposals again, the teacher would generate (and spend) a second time.
 import { listProposals, type Proposal } from './ai'
 
-const WAITS = [300, 700, 1500, 2500]  // ms before each look: the server saves it once it notices the cut
+const WAITS = [300, 700, 1500]  // ms before each look: the server saves it once it notices the cut
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 // The ones there were before generating, to recognise the new one. null when they cannot be read.

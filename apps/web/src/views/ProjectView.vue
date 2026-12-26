@@ -90,6 +90,8 @@ const tools = computed(() => [
   { id: 'prompt' as const, icon: 'sparkles', label: t('promptBridgeTitle') },
   { id: 'settings' as const, icon: 'settings', label: t('projectSettings') },
 ])
+// Opening the assistant looks again: something cancelled may have been saved late.
+watch(tab, value => { if (value === 'assistant') proposalsVersion.value += 1 })
 watch(wide, value => { if (value && tab.value === 'preview') tab.value = 'work' })
 watch(mode, () => { if (tool.value === 'capabilities') tool.value = 'sources' })
 

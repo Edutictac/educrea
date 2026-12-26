@@ -56,6 +56,9 @@ describe('translation coverage', () => {
     locale.value = 'va'
     expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('fins a 20 projectes')
     expect(apiMessage('La propuesta supera el límite de archivos')).toBe('La proposta supera el límit de fitxers')
+    expect(apiMessage('la redacción se ha detenido: se ha cancelado o se ha cortado la conexión')).toContain('la redacció s’ha aturat')
+    expect(apiMessage('no se han podido redactar: Avaluació, Sabers bàsics (se conserva el texto anterior)'))
+      .toBe('no s’han pogut redactar: Avaluació, Sabers bàsics (es conserva el text anterior)')
     locale.value = 'es'
     expect(apiMessage('La propuesta supera el límite de archivos')).toBe('La propuesta supera el límite de archivos')
     expect(apiMessage('Proyecto no encontrado')).toBe('Proyecto no encontrado')

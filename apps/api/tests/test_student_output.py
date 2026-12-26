@@ -164,6 +164,15 @@ def test_large_boards_fit_the_paper(template_id):
     assert out == {"fits": True}
 
 
+@paper
+def test_a_board_is_not_split_between_pages():
+    words = {"words": [{"word": w, "clue": "Pista"} for w in ("Programadores", "Constel·lació", "Satèl·lit", "Estrela", "Terra", "Lluna",
+                                                                "Sol", "Plançó", "Cometa", "Galàxia", "Òrbita", "Planeta")]}
+    pages = printed(activity("crucigrama", words, accessibility={"large_text": True, "high_contrast": True})).split("\f")
+    # Numbers alone are those of the board: every one is on the same page.
+    assert len([page for page in pages if re.search(r"^[\s\d]*\d[\s\d]*$", page, re.M)]) == 1
+
+
 def test_a_reading_worksheet_keeps_each_part_out_of_the_previous_question():
     question = {"text": "Què?", "options": ["Sí", "No"], "answer": 0}
     data = service.parse_data(activity("lectura")["datos.js"])

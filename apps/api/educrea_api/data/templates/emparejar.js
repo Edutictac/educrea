@@ -23,7 +23,7 @@
       var ok = row.select.value !== '' && row.select.value === row.answer
       if (ok) right++
       row.mark.className = ok ? 'bien' : 'mal'
-      row.mark.textContent = ok ? E.label('correct', '¡Correcto!') : E.label('incorrect', 'No es correcto.')
+      row.mark.textContent = ok ? E.label('correct', '¡Correcto!') : row.select.value !== '' ? E.label('incorrect', 'No es correcto.') : E.label('unanswered', 'Sin responder.')
       if (row.why && row.select.value !== '') row.mark.textContent += ' ' + row.why
     })
     result.textContent = E.score(right, rows.length)

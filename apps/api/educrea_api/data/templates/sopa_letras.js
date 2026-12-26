@@ -42,6 +42,7 @@
     buttons[r][c].tabIndex = 0; buttons[r][c].focus()
   }
   var table = h('table', { class: 'sopa-tablero', 'aria-label': E.label('grid', 'Tablero') })
+  table.style.setProperty('--columnas', board.size + 1)
   var header = h('tr', {}, h('th', { scope: 'col', text: '' }))
   for (var col = 0; col < board.size; col++) header.append(h('th', { scope: 'col', text: col + 1 }))
   table.append(h('thead', {}, header))

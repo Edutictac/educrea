@@ -9,6 +9,7 @@
     for (var i = 0; i < p.word.length; i++) solutions[P.key(p.row + p.dr * i, p.col + p.dc * i)] = p.word[i]
   })
   var table = h('table', { class: 'crucigrama-tablero', 'aria-hidden': 'true' })
+  table.style.setProperty('--columnas', layout.cols)
   for (var r = 0; r < layout.rows; r++) {
     var tr = h('tr')
     for (var c = 0; c < layout.cols; c++) {

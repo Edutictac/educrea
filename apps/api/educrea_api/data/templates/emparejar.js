@@ -33,5 +33,7 @@
   }
   function retry() { rows.forEach(function (row) { row.select.value = ''; if (row.select.repaint) row.select.repaint(); row.mark.textContent = '' }); result.textContent = ''
     var first = E.app.querySelector('.ficha-grande') || (rows[0] && rows[0].select); if (first) first.focus() }
+  // A drop-down is closed on paper: the answers to choose from are listed there.
+  if (!(E.D.accessibility || {}).early) E.app.append(h('p', { class: 'solo-papel', text: options.join(' · ') }))
   E.app.append(list, h('div', { class: 'acciones' }, E.button(E.label('check', 'Comprobar'), check, true), E.button(E.label('retry', 'Volver a empezar'), retry)), result)
 })()

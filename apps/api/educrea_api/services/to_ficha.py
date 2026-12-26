@@ -227,6 +227,32 @@ class _Sheet:
                 f"## {t['self']}\n\n{self_eval}\n\n## {t['key']}\n\n" + "\n".join(self.key + self.key_extra) + "\n")
 
 
+NEXT_BUTTON = re.compile(r'\b(?:prem|pulsa|press|tap|click)\s+(?:(?:el bot(?:ó|ón)|the)\s+)?'
+                         r'[«“"]?continu(?:ar|e)\b[»”"]?(?:\s+button)?', re.I)
+WHEN = re.compile(r"(?:quan|cuando|when|en acabar|al acabar|al terminar|después de|després de|after|once|si|if|per a|para|to)\b", re.I)
+
+
+def paper_intro(text: str) -> str:
+    """The reading task without the instruction to advance on screen, always in whole sentences."""
+    if not NEXT_BUTTON.search(text):
+        return text
+    kept = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        button = NEXT_BUTTON.search(sentence)
+        if button is None:
+            kept.append(sentence)
+            continue
+        task = re.sub(r"[\s,;:]*(?:\b(?:i|y|and)\s*)?$", "", sentence[:button.start()], flags=re.I)
+        if WHEN.match(task):  # «Cuando termines, pulsa Continuar» says nothing on paper
+            task = ""
+        then = re.match(r",?\s*(i|y|and)\s+(.+)", sentence[button.end():], re.I | re.S)
+        if then:
+            kept.append(f"{task} {then[1]} {then[2]}" if task else then[2][0].upper() + then[2][1:])
+        elif task:
+            kept.append(task + ".")
+    return " ".join(kept)
+
+
 def ficha_from_data(template_id: str, content: str) -> str:
     """ficha.md for an interactive activity. Raises Unsupported or ValueError (invalid data)."""
     if template_id not in SUPPORTED:
@@ -270,8 +296,5 @@ def ficha_from_data(template_id: str, content: str) -> str:
         sheet.reading(data["sections"])
     intro = data.get("instructions", "")
     if template_id == "lectura":
-        # Keep the reading task, dropping only the instruction to advance on screen.
-        intro = re.sub(r'\b(?:(?:i|y|and)\s+)?(?:prem|pulsa|press)\s+[«“"]?continu(?:ar|e)\b[»”"]?'
-                       r'(?:\s+(?:per a seguir|para seguir|to go on))?', '', intro, flags=re.I).strip()
-        intro = intro.replace(" .", ".").lstrip(". ")
+        intro = paper_intro(intro)
     return sheet.markdown(data["title"], intro, preface)

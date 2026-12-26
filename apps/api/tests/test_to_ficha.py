@@ -102,3 +102,18 @@ def test_printed_reading_keeps_custom_instructions_without_the_button():
     data["instructions"] = "Subratlla els verbs. Prem Continuar."
     sheet = to_ficha.ficha_from_data("lectura", templates.data_js(data))
     assert "Subratlla els verbs." in sheet and "Prem Continuar" not in sheet
+
+
+@pytest.mark.parametrize("intro,paper", [
+    ("Llig cada part i prem «Continuar» per a seguir.", "Llig cada part."),
+    ("Lee cada parte y pulsa «Continuar» para avanzar.", "Lee cada parte."),
+    ("Lee el texto. Pulsa el botón Continuar para pasar a la siguiente parte.", "Lee el texto."),
+    ("Prem Continuar quan acabes cada part.", ""),
+    ("Cuando termines cada parte, pulsa Continuar. Subraya los verbos.", "Subraya los verbos."),
+    ("Pulsa «Continuar» y responde a las preguntas.", "Responde a las preguntas."),
+    ("Llig el text, prem Continuar i contesta les preguntes.", "Llig el text i contesta les preguntes."),
+    ("Read each part and press “Continue” to go on.", "Read each part."),
+    ("Llig el text i pensa com pot continuar.", "Llig el text i pensa com pot continuar."),
+])
+def test_paper_instructions_are_whole_sentences(intro, paper):
+    assert to_ficha.paper_intro(intro) == paper

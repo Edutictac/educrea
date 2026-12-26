@@ -1086,60 +1086,71 @@ def answer_key_instruction(brief: dict) -> str:
             "o dos frases. La maqueta la imprime en una página aparte para el docente.")
 
 
+def _interactive_problems(template_id: str, contents: dict[str, str], audio_resources: list[dict] | None,
+                          brief: dict | None) -> list[str]:
+    problems = []
+    touched = sorted(contents.keys() & set(ENGINE_FILES))
+    if touched:
+        problems.append("modifica el motor de la plantilla: " + ", ".join(touched))
+    data = contents.get(DATA_PATH)
+    if data is None:
+        return [*problems, f"no modifica {DATA_PATH}"]
+    problems += validate_data(template_id, data)
+    if problems:
+        return problems
+    if template_id == "bateria" and brief:
+        mix = brief.get("mix") if isinstance(brief.get("mix"), list) else []
+        chosen = [kind for kind in ("choice", "true_false", "gap") if kind in mix] or ["choice", "true_false", "gap"]
+        types = [block.get("type") for block in parse_data(data).get("blocks", []) if isinstance(block, dict)]
+        extra = sorted({kind for kind in types if kind not in chosen})
+        if extra:
+            problems.append("incluye bloques no elegidos: " + ", ".join(extra))
+    if template_id == "escucha":
+        value = parse_data(data)
+        audio = next((a for a in audio_resources or [] if a["path"] == value.get("audio")), None)
+        if audio is None:
+            problems.append("elige un audio existente de la biblioteca del proyecto")
+        elif value.get("transcript") != audio["transcript"]:
+            problems.append("conserva la transcripción o descripción revisada del audio sin modificarla")
+    return problems
+
+
+def _worksheet_problems(template_id: str, content: str | None, brief: dict | None) -> list[str]:
+    if content is None:
+        return ["no modifica ficha.md"]
+    if template_id == "calculo":
+        return calc_untouched(content, brief)
+    problems = []
+    _, count = exercise_settings(brief)
+    if multilevel(brief):
+        for heading, found in zip(level_headings(brief), count_level_exercises(content, brief)):
+            if not found:
+                problems.append(f"falta la sección «{heading}» con ejercicios numerados")
+            elif count and found != count:
+                problems.append(f"«{heading}» tiene {found} ejercicios numerados y se pidieron {count}")
+    else:
+        found = count_exercises(content)
+        if count and found != count:
+            problems.append(f"«Actividades» tiene {found} ejercicios numerados y se pidieron {count}")
+    if reading(brief):
+        problems += reading_problems(content, brief)
+    if brief and brief.get("answer_key") is True:
+        from .worksheet import is_answer_key
+        if not any(line.startswith("## ") and is_answer_key(line[3:]) for line in content.splitlines()):
+            problems.append(f"falta la sección «{answer_key_heading(brief)}» con las soluciones numeradas")
+    return problems
+
+
 def check_proposal(template_id: str, changes: list, audio_resources: list[dict] | None = None,
                    brief: dict | None = None) -> dict:
     """Grounding report for a proposal on a template project."""
-    template = get(template_id)
-    paths = {change.path for change in changes}
+    kind = get(template_id).kind
+    contents = {change.path: change.content for change in reversed(changes)}  # the first one, if a path is repeated
     problems: list[str] = []
-    if template.kind == "interactiva":
-        touched = sorted(paths & set(ENGINE_FILES))
-        if touched:
-            problems.append("modifica el motor de la plantilla: " + ", ".join(touched))
-        data = next((change.content for change in changes if change.path == DATA_PATH), None)
-        if data is None:
-            problems.append(f"no modifica {DATA_PATH}")
-        else:
-            problems += validate_data(template_id, data)
-            if template_id == "bateria" and brief and not problems:
-                value = parse_data(data)
-                mix = brief.get("mix") if isinstance(brief.get("mix"), list) else []
-                chosen = [kind for kind in ("choice", "true_false", "gap") if kind in mix] or ["choice", "true_false", "gap"]
-                types = [block.get("type") for block in value.get("blocks", []) if isinstance(block, dict)]
-                extra = sorted({kind for kind in types if kind not in chosen})
-                if extra:
-                    problems.append("incluye bloques no elegidos: " + ", ".join(extra))
-            if template_id == "escucha" and not problems:
-                value = parse_data(data)
-                audio = next((a for a in audio_resources or [] if a["path"] == value.get("audio")), None)
-                if audio is None:
-                    problems.append("elige un audio existente de la biblioteca del proyecto")
-                elif value.get("transcript") != audio["transcript"]:
-                    problems.append("conserva la transcripción o descripción revisada del audio sin modificarla")
-    elif template.kind == "ficha":
-        content = next((change.content for change in changes if change.path == "ficha.md"), None)
-        if content is None:
-            problems.append("no modifica ficha.md")
-        elif template_id == "calculo":
-            problems += calc_untouched(content, brief)
-        elif multilevel(brief):
-            _, count = exercise_settings(brief)
-            for heading, found in zip(level_headings(brief), count_level_exercises(content, brief)):
-                if not found:
-                    problems.append(f"falta la sección «{heading}» con ejercicios numerados")
-                elif count and found != count:
-                    problems.append(f"«{heading}» tiene {found} ejercicios numerados y se pidieron {count}")
-        else:
-            _, count = exercise_settings(brief)
-            found = count_exercises(content)
-            if count and found != count:
-                problems.append(f"«Actividades» tiene {found} ejercicios numerados y se pidieron {count}")
-        if content is not None and template_id != "calculo" and reading(brief):
-            problems += reading_problems(content, brief)
-        if content is not None and brief and brief.get("answer_key") is True and template_id != "calculo":
-            from .worksheet import is_answer_key
-            if not any(line.startswith("## ") and is_answer_key(line[3:]) for line in content.splitlines()):
-                problems.append(f"falta la sección «{answer_key_heading(brief)}» con las soluciones numeradas")
+    if kind == "interactiva":
+        problems = _interactive_problems(template_id, contents, audio_resources, brief)
+    elif kind == "ficha":
+        problems = _worksheet_problems(template_id, contents.get("ficha.md"), brief)
     return {"mode": "template", "kind": "plantilla", "template": template_id, "sources": [], "passages_used": [],
             "citations": [], "verified": 0, "unverified": 0, "not_covered": [], "template_problems": problems,
             "supported": not problems}

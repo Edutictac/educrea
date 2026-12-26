@@ -13,6 +13,7 @@ from ..models.entities import utcnow
 from ..security import current_user, require_csrf
 from ..services import calc, templates as service, to_ficha
 from ..services.project_files import MAX_FILES, validate_content
+from ..services.project_info import brief_of
 from ..services.projects import project_for_owner
 
 router = APIRouter(tags=["templates"])
@@ -104,12 +105,7 @@ def current_engine(template_id: str) -> dict[str, str]:
 
 def project_template(db: Session, project_id: UUID) -> tuple[str | None, dict[str, ProjectFile]]:
     rows = {row.path: row for row in db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id))}
-    brief_file = rows.get("activity.json")
-    try:
-        brief = json.loads(brief_file.content) if brief_file else {}
-    except ValueError:
-        brief = {}
-    template = brief.get("template") if isinstance(brief, dict) else None
+    template = brief_of(rows.values()).get("template")
     if template not in service.TEMPLATES or service.TEMPLATES[template].kind != "interactiva":
         return None, rows
     return template, rows
@@ -182,11 +178,8 @@ def regenerate_calc(project_id: UUID, new: bool = False, user: User = Depends(re
     Word problems added by the AI are replaced too; the previous version stays in the file history."""
     project = project_for_owner(db, project_id, user.id)
     rows = {row.path: row for row in db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id))}
-    try:
-        brief = json.loads(rows["activity.json"].content) if "activity.json" in rows else {}
-    except ValueError:
-        brief = {}
-    if not isinstance(brief, dict) or brief.get("template") != "calculo":
+    brief = brief_of(rows.values())
+    if brief.get("template") != "calculo":
         raise HTTPException(409, "Este proyecto no es una ficha de cálculo")
     brief.update(calc.settings(brief))
     if new:

@@ -11,7 +11,7 @@ from ..models.entities import utcnow
 from ..schemas import FileCreate, FileOut, FileSummary, FileUpdate
 from ..security import current_user, require_csrf
 from ..services.project_files import MAX_FILES, file_for_owner, validate_content, validate_path
-from ..services.project_info import BRIEF_PATH, brief_data
+from ..services.project_info import BRIEF_PATH, brief_data, brief_of
 from ..services.projects import project_for_owner
 from ..services.templates import DATA_PATH, TEMPLATES, controls, is_sample, with_controls
 
@@ -23,7 +23,7 @@ def list_files(project_id: UUID, user: User = Depends(current_user),
                db: Session = Depends(get_db)) -> list[FileSummary]:
     project_for_owner(db, project_id, user.id)
     files = list(db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id).order_by(ProjectFile.path)))
-    brief = next((brief_data(file.content) for file in files if file.path == BRIEF_PATH), {})
+    brief = brief_of(files)
     summaries = []
     for file in files:
         summary = FileSummary.model_validate(file)

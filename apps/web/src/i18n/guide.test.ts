@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { guidePieces, guideSections, shotUrl, type Shot } from './guide'
+import { guidePieces, guideSections, guideVideos, shotUrl, VIDEO_HOST, videoFor, type Shot } from './guide'
 import { guideText, guideUi } from './guideUi'
 import { messages, type Locale } from './index'
 
@@ -39,6 +39,16 @@ describe('guide', () => {
     const shots = guideSections.flatMap(section => section.blocks).flatMap(block => block.type === 'shot' ? [block.name as Shot] : [])
     for (const language of languages) for (const shot of shots) expect(existsSync(`public${shotUrl(shot, language)}`), shotUrl(shot, language)).toBe(true)
     expect(new Set(guideSections.map(section => section.id)).size).toBe(guideSections.length)
+  })
+
+  it('shows every video tutorial in its section, and the web server allows its host', () => {
+    const shown = guideSections.flatMap(section => section.blocks.flatMap(block => block.type === 'video' ? [[section.id, block.name]] : []))
+    expect(shown).toEqual(Object.keys(guideVideos).map(name => [name, name]))
+    expect(videoFor('ia', 'ca').page).toBe(videoFor('ia', 'va').page)
+    expect(videoFor('ia', 'en').page).toBe(videoFor('ia', 'es').page)
+    const ids = Object.values(guideVideos).flatMap(video => [video.va[0], video.es[0]])
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(readFileSync('nginx.conf', 'utf8')).toContain(`frame-src 'self' ${VIDEO_HOST};`)
   })
 
   it('has no public file or folder named like a route: the web server would answer with it instead of the page', () => {

@@ -7,16 +7,28 @@ import { l, type Text } from './guideUi'
 const same = (text: string): Text => l(text, text, text)
 
 export type Shot = 'crear' | 'encargo' | 'cambios' | 'descargar'
+// Video tutorials on the EduTicTac PeerTube. There is no English recording: the Spanish one is offered instead.
+export const VIDEO_HOST = 'https://videos.edutictac.es'
+export const guideVideos = {
+  empezar: { va: ['iwEu8kqySc4jhHmj4PCShJ', '2:55'], es: ['wTc2ijMAVukWFKVxyUeLRx', '2:45'] },
+  ia: { va: ['hMu4YmptZJqsxZwNP3uWk7', '3:00'], es: ['1poSNjGBMbBq63EcjkXkQw', '2:37'] },
+  revisar: { va: ['mMxa9VSPBHxLeVUy7Jhodu', '2:20'], es: ['bHYbj2XjgmbZof3dKpqaTh', '2:02'] },
+  fichas: { va: ['4VJ5mPLjsM9GcTMLz92mNf', '2:38'], es: ['tURiVHuGUByB86mUrh5F7w', '2:24'] },
+  aules: { va: ['2k8mZWdKNFgDBgQipbDPUb', '2:13'], es: ['eMwZ19qrMVk2KDcz214c7F', '1:50'] },
+} as const
+export type Video = keyof typeof guideVideos
 type Block = { needs?: string } & (
   | { type: 'p' | 'tip' | 'warn'; text: Text }
   | { type: 'steps' | 'list'; items: (Text & { needs?: string })[] }
   | { type: 'table'; head: Text[]; rows: Text[][] }
   | { type: 'shot'; name: Shot; alt: Text }
+  | { type: 'video'; name: Video }
   | { type: 'qa'; items: { q: Text; a: Text }[] })
 type Section = { id: string; icon: string; needs?: string; title: Text; blocks: Block[] }
 
 const sections: Section[] = [
   { id: 'empezar', icon: 'star', title: l('Tu primer material en cinco pasos', 'El teu primer material en cinc passos', 'Your first material in five steps'), blocks: [
+    { type: 'video', name: 'empezar' },
     { type: 'steps', items: [
       l('Abre [{{projects}}](/projects) y pulsa {{newProject}}. Si es el primero, verás directamente las opciones.',
         'Obri [{{projects}}](/projects) i prem {{newProject}}. Si és el primer, veuràs directament les opcions.',
@@ -40,6 +52,7 @@ const sections: Section[] = [
       'Want to try it without using AI? Create a calculation worksheet: EduCrea works out the operations and answers itself.') },
   ] },
   { id: 'ia', icon: 'key', title: l('La cuenta y la IA', 'El compte i la IA', 'Your account and the AI'), blocks: [
+    { type: 'video', name: 'ia' },
     { type: 'p', text: l('Puedes explorar sin cuenta, pero esos proyectos se guardan por un tiempo limitado en este navegador. Para conservarlos, entra con tu cuenta EduTicTac, que es gratuita.',
       'Pots explorar sense compte, però eixos projectes es guarden per un temps limitat en este navegador. Per a conservar-los, entra amb el teu compte EduTicTac, que és gratuït.',
       'You can explore without an account, but those projects are kept in this browser for a limited time. To keep them, sign in with your free EduTicTac account.') },
@@ -100,6 +113,7 @@ const sections: Section[] = [
     ] },
   ] },
   { id: 'revisar', icon: 'refresh-cw', title: l('Revisar, cambiar y deshacer', 'Revisar, canviar i desfer', 'Review, change and undo'), blocks: [
+    { type: 'video', name: 'revisar' },
     { type: 'p', text: l('La IA se equivoca. Antes de llevar nada al aula, haz tú la actividad entera y comprueba los datos, las soluciones y el nivel.',
       'La IA s’equivoca. Abans de portar res a l’aula, fes tu l’activitat sencera i comprova les dades, les solucions i el nivell.',
       'AI makes mistakes. Before taking anything to class, do the whole activity yourself and check the facts, the answers and the level.') },
@@ -133,6 +147,7 @@ const sections: Section[] = [
     ] },
   ] },
   { id: 'fichas', icon: 'file-text', title: l('Fichas para imprimir', 'Fitxes per a imprimir', 'Printable worksheets'), blocks: [
+    { type: 'video', name: 'fichas' },
     { type: 'list', items: [
       l('{{exerciseTypes}} y {{exerciseCount}}: márcalos en el encargo o déjalo en manos de la IA.', '{{exerciseTypes}} i {{exerciseCount}}: marca’ls en l’encàrrec o deixa-ho en mans de la IA.', '{{exerciseTypes}} and {{exerciseCount}}: set them in the brief or leave it to the AI.'),
       l('{{answerKey}}: sale en una página aparte. {{studentPdf}} descarga la ficha sin las soluciones.', '{{answerKey}}: ix en una pàgina a part. {{studentPdf}} descarrega la fitxa sense les solucions.', '{{answerKey}}: printed on a separate page. {{studentPdf}} downloads the worksheet without the answers.'),
@@ -190,6 +205,7 @@ const sections: Section[] = [
     ] },
   ] },
   { id: 'aules', icon: 'graduation-cap', title: l('Descargar y llevar a Aules', 'Descarregar i portar a Aules', 'Downloading and taking it to Aules'), blocks: [
+    { type: 'video', name: 'aules' },
     { type: 'shot', name: 'descargar', alt: l('Pestaña de descargas de una ficha, con los botones de PDF, PDF del alumnado, versiones, DOCX y HTML.', 'Pestanya de descàrregues d’una fitxa, amb els botons de PDF, PDF de l’alumnat, versions, DOCX i HTML.', 'Download tab of a worksheet, with the PDF, student PDF, versions, DOCX and HTML buttons.') },
     { type: 'p', text: l('Las fichas y las situaciones de aprendizaje están en {{classMaterials}}, dentro de {{tabExport}}. Para que una actividad interactiva se haga en Aules y guarde el resultado:',
       'Les fitxes i les situacions d’aprenentatge estan en {{classMaterials}}, dins de {{tabExport}}. Perquè una activitat interactiva es faça en Aules i guarde el resultat:',
@@ -246,6 +262,12 @@ export const guideSections = sections.filter(section => has(section.needs)).map(
 
 // Catalan uses the Valencian screenshots.
 export const shotUrl = (name: Shot, language: Locale) => `/guide-shots/${name}-${language === 'ca' ? 'va' : language}.webp`
+
+// Nothing is requested from the video server until the teacher presses play.
+export const videoFor = (name: Video, language: Locale) => {
+  const [id, length] = guideVideos[name][language === 'va' || language === 'ca' ? 'va' : 'es']
+  return { length, page: `${VIDEO_HOST}/w/${id}`, embed: `${VIDEO_HOST}/videos/embed/${id}?autoplay=1&p2p=0&warningTitle=0` }
+}
 
 export type Piece = { kind: 'text' | 'label'; text: string; to?: string }
 /** Splits a guide text into plain text, interface labels and links. Nothing is ever inserted as HTML. */

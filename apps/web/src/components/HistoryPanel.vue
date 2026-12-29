@@ -56,7 +56,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
 <template>
   <section class="card" :class="{ 'panel-embedded': embedded }">
     <div v-if="!embedded" class="actions"><button type="button" class="secondary" @click="toggle">{{ open ? t('hideHistory') : t('history') }}</button></div>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
     <div v-if="open">
       <p v-if="!paths.length">{{ t('noHistory') }}</p>
       <template v-else>
@@ -64,9 +64,9 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
           <option v-for="item in paths" :key="item.path" :value="item.path">{{ item.path }}{{ item.deleted ? ` (${t('deletedFile')})` : '' }}</option></select></label>
         <ul class="history-list"><li v-for="version in versions" :key="version.id">
           <strong>v{{ version.version }}</strong> · {{ new Date(version.created_at).toLocaleString(intlLocale()) }} · {{ sourceLabel(version.source) }} · {{ version.size }} B
-          <button type="button" class="secondary" @click="view(version)">{{ t('viewVersion') }}</button>
-          <button type="button" @click="restore(version)">{{ t('restoreVersion') }}</button></li></ul>
-        <template v-if="shown"><h4>v{{ shown.version }}</h4><pre class="history-view">{{ shown.content }}</pre></template>
+          <button type="button" class="secondary" @click="view(version)">{{ t('viewVersion') }}<span class="sr-only">: v{{ version.version }}</span></button>
+          <button type="button" @click="restore(version)">{{ t('restoreVersion') }}<span class="sr-only">: v{{ version.version }}</span></button></li></ul>
+        <template v-if="shown"><h4>v{{ shown.version }}</h4><pre class="history-view" tabindex="0" role="group" :aria-label="`${selected} v${shown.version}`">{{ shown.content }}</pre></template>
       </template>
     </div>
   </section>

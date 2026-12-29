@@ -53,6 +53,9 @@ const english: Record<string, string> = {
 
 // Valencian: the messages docents meet most (IA EduCrea, images, illustrations); others stay as sent.
 const valencian: Record<string, string> = {
+  'Credenciales no válidas': 'Credencials no vàlides', 'Correo ya registrado': 'Este correu ja està registrat',
+  'El acceso local está desactivado: usa el inicio de sesión único': 'L’accés local està desactivat: usa l’inici de sessió únic',
+  'El registro local está desactivado: usa el inicio de sesión único': 'El registre local està desactivat: usa l’inici de sessió únic',
   'El Banco de recursos no está disponible ahora. Inténtalo más tarde': 'El Banc de recursos no està disponible ara. Torna-ho a provar més tard',
   'El Banco de recursos no está configurado': 'El Banc de recursos no està configurat',
   'Este recurso ya no está en el Banco de recursos': 'Este recurs ja no està en el Banc de recursos',

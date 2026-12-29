@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { checked } from '../services/http'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import TeacherWorkspace from '../components/TeacherWorkspace.vue'
 import AdvancedWorkspace from '../components/AdvancedWorkspace.vue'
@@ -18,6 +18,9 @@ import ProjectViewer from '../components/ProjectViewer.vue'
 import { CONVERTIBLE_TO_FICHA, templateStatus } from '../services/templates'
 import { useWorkspaceRefresh } from '../services/workspaceRefresh'
 import { PROMPT_APP_URL } from '../services/promptBridge'
+import { projectTitle } from '../services/pageTitle'
+import { keepFocus } from '../services/keepFocus'
+import { tabFromKey } from '../services/tabKeys'
 import AppIcon from '../components/AppIcon.vue'
 import AiPicker from '../components/AiPicker.vue'
 import { t } from '../i18n'
@@ -47,6 +50,7 @@ const { contentKey, workspaceKey, pending: reloadPending, refresh, reload } =
   useWorkspaceRefresh(() => workspace.value?.hasUnsavedChanges() ?? false)
 // «The first version is ready» lives here because the workspace is rebuilt right after generating it.
 const firstVersionReady = ref(false)
+const outcome = ref('')  // read aloud from here for the same reason, and because on a phone the notice stays in a hidden tab
 const verifiedQuotes = ref(0)
 const sourcesVersion = ref(0)
 const proposalsVersion = ref(0)
@@ -100,7 +104,7 @@ async function loadDetails() {
   await checked(response)
   const project = await response.json() as { title: string; description: string }
   title.value = project.title; description.value = project.description
-  savedDetails.value = JSON.stringify([title.value, description.value])
+  savedDetails.value = JSON.stringify([title.value, description.value]); projectTitle.value = title.value
 }
 // Saving the brief, the AI or a restored version may have changed the name.
 function refreshDetails() { if (!detailsDirty.value) void loadDetails().catch(() => undefined) }
@@ -112,7 +116,7 @@ onMounted(async () => {
   try { await loadDetails(); loaded.value = true }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 })
-onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); media?.removeEventListener('change', onMedia) })
+onBeforeUnmount(() => { projectTitle.value = ''; window.removeEventListener('beforeunload', beforeUnload); media?.removeEventListener('change', onMedia) })
 onBeforeRouteLeave(() => !hasUnsavedChanges() || confirm(t('discardChanges')))
 
 function switchMode(next: 'teacher' | 'advanced') {
@@ -129,13 +133,22 @@ function reloadWorkspace() {
   reload()
 }
 // After the AI writes something, show it: on small screens jump to the preview tab.
-function generated() { refreshWorkspace(); if (!wide.value) tab.value = 'preview' }
-async function openDocument() { await viewer.value?.show(); if (!wide.value) tab.value = 'preview' }
+function generated() { refreshWorkspace(); void showPreview() }
+async function openDocument() { await viewer.value?.show(); await showPreview() }
+async function showPreview() {
+  if (wide.value) return
+  const restoreFocus = keepFocus()
+  tab.value = 'preview'
+  await nextTick()
+  // The button that was pressed is in the section that has just been hidden.
+  if (document.activeElement?.closest('#pane-work, #pane-assistant, #pane-tools')) (document.activeElement as HTMLElement).blur()
+  await restoreFocus('#tab-preview')
+}
 function selectTab(next: Tab) { tab.value = next; if (!wide.value) window.scrollTo({ top: 0 }) }
 function onTabKey(event: KeyboardEvent, index: number) {
-  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-  if (!step) return
-  const next = tabs.value[(index + step + tabs.value.length) % tabs.value.length]
+  const target = tabFromKey(event, index, tabs.value.length)
+  if (target === null) return
+  const next = tabs.value[target]
   tab.value = next.id
   document.getElementById(`tab-${next.id}`)?.focus()
 }
@@ -145,6 +158,7 @@ async function saveProject() {
   try { const updated = await projects.update(id, { title: title.value, description: description.value })
     title.value = updated.title; description.value = updated.description
     savedDetails.value = JSON.stringify([title.value, description.value]); status.value = t('saved')
+    projectTitle.value = title.value
     if (updated.title !== before) {
       if (workspace.value?.renamed) await workspace.value.renamed()
       else if (!workspace.value?.hasUnsavedChanges()) refreshWorkspace()
@@ -165,6 +179,7 @@ async function remove() {
 <template>
   <section class="project-page" :class="{ 'has-bottom-bar': !wide }">
     <p v-if="error" role="alert">{{ error }}</p>
+    <p class="sr-only" role="status">{{ outcome }}</p>
     <template v-if="loaded">
       <div class="project-bar">
         <RouterLink to="/projects" class="button ghost icon-only" :title="t('back')"><AppIcon name="arrow-left" /><span class="sr-only">{{ t('back') }}</span></RouterLink>
@@ -186,9 +201,9 @@ async function remove() {
           </div>
 
           <div v-show="tab === 'work'" id="pane-work" role="tabpanel" aria-labelledby="tab-work">
-            <p v-if="reloadPending" class="notice" role="status">{{ t('projectUpdatedKeepingEdits') }}
-              <button type="button" class="secondary" @click="reloadWorkspace">{{ t('loadNewVersion') }}</button></p>
-            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" v-model:ready="firstVersionReady" v-model:verified="verifiedQuotes" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" @proposals-changed="proposalsVersion += 1" />
+            <div role="status"><p v-if="reloadPending" class="notice">{{ t('projectUpdatedKeepingEdits') }}
+              <button type="button" class="secondary" @click="reloadWorkspace">{{ t('loadNewVersion') }}</button></p></div>
+            <TeacherWorkspace v-if="mode === 'teacher'" :key="workspaceKey" ref="workspace" v-model:ready="firstVersionReady" v-model:verified="verifiedQuotes" v-model:outcome="outcome" :project-id="id" @generated="generated" @saved="refreshDetails" @resource-changed="viewer?.show()" @open-materials="openDocument" @proposals-changed="proposalsVersion += 1" />
             <AdvancedWorkspace v-else :key="workspaceKey" ref="workspace" :project-id="id" />
           </div>
           <div v-show="tab === 'assistant'" id="pane-assistant" role="tabpanel" aria-labelledby="tab-assistant">
@@ -218,6 +233,7 @@ async function remove() {
             <MaterialsPanel :project-id="id" :refresh-key="contentKey" embedded />
           </div>
           <div v-show="tab === 'tools'" id="pane-tools" role="tabpanel" aria-labelledby="tab-tools" class="card">
+            <h2 class="sr-only">{{ t('moreTools') }}</h2>
             <div class="tool-nav" role="group" :aria-label="t('moreTools')">
               <button v-for="item in tools" :key="item.id" type="button" :aria-pressed="tool === item.id" @click="tool = item.id">
                 <AppIcon :name="item.icon" :size="16" />{{ item.label }}</button>
@@ -233,17 +249,17 @@ async function remove() {
               <p>{{ t('promptBridgeText') }}</p>
               <a class="button" :href="PROMPT_APP_URL" target="_blank" rel="noopener noreferrer">{{ t('promptBridgeOpen') }}</a>
             </div>
-            <form v-else class="form-grid" @submit.prevent="saveProject">
+            <form v-else class="form-grid" @submit.prevent="detailsDirty && saveProject()">
               <label class="full">{{ t('projectTitle') }}<input v-model="title" required maxlength="160" /></label>
               <label class="full">{{ t('description') }}<textarea v-model="description" maxlength="5000" rows="3" /></label>
-              <div class="actions full"><button type="submit" :disabled="!detailsDirty">{{ t('saveProject') }}</button><span v-if="status" role="status">{{ status }}</span>
+              <div class="actions full"><button type="submit" :aria-disabled="!detailsDirty">{{ t('saveProject') }}</button><span role="status">{{ status }}</span>
                 <button type="button" class="secondary" @click="duplicate"><AppIcon name="copy" :size="18" />{{ t('duplicateProject') }}</button>
                 <button type="button" class="danger" @click="remove"><AppIcon name="trash-2" :size="18" />{{ t('deleteProject') }}</button></div>
               <p class="hint full">{{ t('duplicateHint') }}</p>
             </form>
           </div>
         </div>
-        <div v-show="wide || tab === 'preview'" id="pane-preview" :role="wide ? undefined : 'tabpanel'" class="viewer-column">
+        <div v-show="wide || tab === 'preview'" id="pane-preview" :role="wide ? undefined : 'tabpanel'" :aria-labelledby="wide ? undefined : 'tab-preview'" class="viewer-column">
           <ProjectViewer ref="viewer" :project-id="id" :refresh-key="contentKey" />
         </div>
       </div>

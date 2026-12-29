@@ -69,9 +69,9 @@ async function render() {
   if (/\.md$/i.test(item.path)) {
     const response = await fetch(`/api/projects/${props.projectId}/files/${item.id}/render`, { credentials: 'same-origin' })
     await checked(response)
-    const data = await response.json() as { html: string; style?: string }
+    const data = await response.json() as { html: string; language: string; style?: string }
     if (request !== renderId) return
-    doc.value = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><style>${data.style ?? DOCUMENT_STYLE}</style>${data.html}`
+    doc.value = `<!doctype html><html lang="${data.language}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><style>${data.style ?? DOCUMENT_STYLE}</style>${data.html}`
     kind.value = 'document'
   } else {
     const contents = Object.fromEntries(await Promise.all(files.items.map(async entry =>
@@ -136,7 +136,8 @@ onMounted(() => void refresh())
         <AppIcon name="refresh-cw" :size="18" /><span class="sr-only">{{ t('viewerRefresh') }}</span></button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
-    <div class="viewer-stage" :class="{ 'diff-stage': diffMode }">
+    <div class="viewer-stage" :class="{ 'diff-stage': diffMode }" :tabindex="diffMode ? 0 : undefined"
+      :role="diffMode ? 'group' : undefined" :aria-label="diffMode ? t('viewerDiff') : undefined">
       <DiffView v-if="diffMode" :path="selected" :before="diffBefore" :after="diffAfter" :from-version="diffFrom"
         :to-version="diffTo" :new-file="diffNew" :loading="diffLoading" :error="diffError" />
       <div v-else-if="pending && !showSample" class="empty-state"><AppIcon name="sparkles" :size="48" /><p><strong>{{ t('viewerPending') }}</strong></p>

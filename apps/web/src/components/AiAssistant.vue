@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { apiMessage } from '../i18n/apiErrors'
+import { keepFocus } from '../services/keepFocus'
 import { listSources, usesSources, type Source } from '../services/sources'
 import { invokeCapability, parseArguments } from '../services/capabilities'
 import { aiChoice, includedOffered, PROVIDER_NAMES } from '../services/aiChoice'
@@ -152,6 +153,7 @@ async function generate() {
   const finished = timeOperation('assistant')
   busy.value = true; generatingAi.value = true
   controller = new AbortController()
+  const restoreFocus = keepFocus()
   let known: Set<string> | null = null
   try {
     known = await knownProposals(props.projectId)
@@ -193,7 +195,8 @@ async function generate() {
     if (auth.user?.included_ai_authorized === true) {
       included.value = await includedStatus().catch(() => included.value)
     }
-    estimate.value = null; paidConfirmed.value = false }
+    estimate.value = null; paidConfirmed.value = false
+    await restoreFocus('#pane-assistant textarea') }
 }
 async function recoverCancelled(known: Set<string> | null) {
   if (unmounted) return
@@ -232,6 +235,7 @@ async function change(action: 'apply' | 'reject' | 'restore') {
   const proposal = selected.value
   if (!proposal) return
   error.value = ''; message.value = ''; busy.value = true
+  const restoreFocus = keepFocus()
   try {
     const updated = await changeProposal(props.projectId, proposal.id, action, auth.csrf)
     proposals.value = proposals.value.map(item => item.id === updated.id ? updated : item)
@@ -241,7 +245,7 @@ async function change(action: 'apply' | 'reject' | 'restore') {
     if (action !== 'reject') emit('projectChanged')
     if (action !== 'reject') filePaths.value = await listContextFiles(props.projectId)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('.proposal-review > .actions button', '#ai-proposal') }
 }
 
 const approvedSteps = ref<Record<string, string>>({})
@@ -323,19 +327,19 @@ function stateLabel(value: Proposal['status']) {
       <div class="actions"><button type="submit" :disabled="busy || !model || (mode === 'paid' && !paidConfirmed)">{{ t('proposeChanges') }}</button>
         <button v-if="busy && !cancelling" type="button" class="secondary" @click="cancel">{{ t('cancel') }}</button></div>
     </form>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
-    <p v-if="actualProvider" role="status">{{ t('providerLabel') }}: {{ actualProvider }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ message }}</p>
+    <p v-if="actualProvider">{{ t('providerLabel') }}: {{ actualProvider }}</p>
     <AiProgress v-if="generatingAi && !cancelling" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :wait="wait" />
-    <pre v-if="streaming" ref="streamEl" class="stream-output" @scroll="trackStreamScroll">{{ streaming }}</pre>
+    <pre v-if="streaming" ref="streamEl" class="stream-output" tabindex="0" role="group" :aria-label="t('progressWriting')" @scroll="trackStreamScroll">{{ streaming }}</pre>
     <details v-if="failedOutput" class="failed-output">
       <summary>{{ t('viewFailedOutput') }}</summary>
       <p class="hint">{{ t('failedOutputHint') }}</p>
       <button type="button" class="secondary" @click="copyFailedOutput">{{ failedCopied ? t('copied') : t('copyFailedOutput') }}</button>
-      <pre class="stream-output">{{ failedOutput }}</pre>
+      <pre class="stream-output" tabindex="0" role="group" :aria-label="t('viewFailedOutput')">{{ failedOutput }}</pre>
     </details>
     <template v-if="proposals.length">
       <h3>{{ t('proposals') }}</h3>
-      <label>{{ t('selectProposal') }}<select v-model="selectedId"><option v-for="item in proposals" :key="item.id" :value="item.id">
+      <label>{{ t('selectProposal') }}<select id="ai-proposal" v-model="selectedId"><option v-for="item in proposals" :key="item.id" :value="item.id">
         {{ item.summary }} · {{ stateLabel(item.status) }}</option></select></label>
       <div v-if="selected" class="proposal-review">
         <p><strong>{{ selected.summary }}</strong> · {{ stateLabel(selected.status) }} · <span v-if="selected.provider === 'educrea'">{{ t('includedTitle') }}</span><span v-else>{{ selected.provider }} / {{ selected.model }}</span></p>
@@ -360,8 +364,8 @@ function stateLabel(value: Proposal['status']) {
             <pre v-if="approvedSteps[`${selected.id}:${index}`]">{{ approvedSteps[`${selected.id}:${index}`] }}</pre></li></ul></div>
         <details v-for="change in selected.changes" :key="change.path"><summary>{{ change.path }}</summary>
           <p v-if="change.after_content === undefined" class="hint">{{ t('loading') }}</p>
-          <div v-else class="change-compare"><section><h4>{{ t('before') }}</h4><pre>{{ change.before_content ?? t('createdFile') }}</pre></section>
-            <section><h4>{{ t('after') }}</h4><pre>{{ change.after_content }}</pre></section></div>
+          <div v-else class="change-compare"><section><h4>{{ t('before') }}</h4><pre tabindex="0" role="group" :aria-label="`${t('before')}: ${change.path}`">{{ change.before_content ?? t('createdFile') }}</pre></section>
+            <section><h4>{{ t('after') }}</h4><pre tabindex="0" role="group" :aria-label="`${t('after')}: ${change.path}`">{{ change.after_content }}</pre></section></div>
         </details>
         <div class="actions">
           <template v-if="selected.status === 'pending'"><button type="button" :disabled="busy" @click="change('apply')">{{ t('approveApply') }}</button>

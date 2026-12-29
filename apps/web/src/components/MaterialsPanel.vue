@@ -34,8 +34,8 @@ async function read(item: FileSummary) {
   try {
     const response = await fetch(`/api/projects/${props.projectId}/files/${item.id}/render`, { credentials: 'same-origin' })
     await checked(response)
-    const data = await response.json() as { html: string }
-    shown.value = { path: item.path, html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>img{max-width:100%;height:auto}body{font-family:system-ui,sans-serif;line-height:1.6;margin:1rem}h1,h2{color:#126382}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:.3rem .5rem;vertical-align:top}pre{background:#f3f3f3;padding:.6rem;overflow:auto}blockquote{border-left:4px solid #bbb;margin-left:0;padding-left:1rem;color:#444}</style>${data.html}` }
+    const data = await response.json() as { html: string; language: string }
+    shown.value = { path: item.path, html: `<!doctype html><html lang="${data.language}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>img{max-width:100%;height:auto}body{font-family:system-ui,sans-serif;line-height:1.6;margin:1rem}h1,h2{color:#126382}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:.3rem .5rem;vertical-align:top}pre{background:#f3f3f3;padding:.6rem;overflow:auto}blockquote{border-left:4px solid #bbb;margin-left:0;padding-left:1rem;color:#444}</style>${data.html}` }
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 const converting = ref<WaitRange | null | undefined>()
@@ -69,12 +69,12 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
     <div v-if="open">
       <p v-if="!documents.length">{{ t('noMaterials') }}</p>
       <ul v-else class="history-list"><li v-for="item in documents" :key="item.id"><strong>{{ item.path }}</strong>
-        <button type="button" class="secondary" @click="read(item)">{{ t('view') }}</button>
-        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf`" :aria-disabled="working" @click="pdf($event, item)">PDF</a>
-        <a v-if="item.path.toLowerCase() === 'ficha.md'" class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf?answers=false`" :aria-disabled="working" @click="pdf($event, item)">{{ t('studentPdf') }}</a>
+        <button type="button" class="secondary" @click="read(item)">{{ t('view') }}<span class="sr-only">: {{ item.path }}</span></button>
+        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf`" :aria-disabled="working" @click="pdf($event, item)">PDF<span class="sr-only">: {{ item.path }}</span></a>
+        <a v-if="item.path.toLowerCase() === 'ficha.md'" class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.pdf?answers=false`" :aria-disabled="working" @click="pdf($event, item)">{{ t('studentPdf') }}<span class="sr-only">: {{ item.path }}</span></a>
         <button v-if="item.path.toLowerCase() === 'ficha.md'" type="button" class="secondary" :title="t('versionsHint')" :aria-disabled="working" @click="versions(item)">{{ t('versionsPdf') }}</button>
-        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.docx`">DOCX</a>
-        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.html`">HTML</a></li></ul>
+        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.docx`">DOCX<span class="sr-only">: {{ item.path }}</span></a>
+        <a class="button secondary" :href="`/api/projects/${projectId}/files/${item.id}/export.html`">HTML<span class="sr-only">: {{ item.path }}</span></a></li></ul>
       <AiProgress v-if="converting" simple can-leave :label="t('pdfWorking')" :wait="converting" />
       <p role="status">{{ notice }}</p>
       <p v-if="error" role="alert">{{ error }}</p>

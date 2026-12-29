@@ -21,6 +21,11 @@ def brief_data(content: str | None) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def brief_of(files: Iterable[ProjectFile]) -> dict:
+    """The brief among the files of a project; empty when there is none or it cannot be read."""
+    return next((brief_data(file.content) for file in files if file.path == BRIEF_PATH), {})
+
+
 def brief_title(content: str | None) -> str:
     title = brief_data(content).get("title")
     return title.strip()[:MAX_TITLE] if isinstance(title, str) else ""

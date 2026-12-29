@@ -56,7 +56,7 @@ function stateLabel(state: string) {
     <template v-else>
       <p>{{ t('adminIntro') }}</p>
       <button type="button" class="secondary" :disabled="busy" @click="refresh">{{ t('betaCheckStatus') }}</button>
-      <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
+      <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ message }}</p>
       <template v-if="dashboard">
         <p>{{ t('adminActive') }}: {{ dashboard.metrics.active_users }} · {{ t('adminCredits') }}: {{ dashboard.metrics.credits_used }} ·
           {{ t('adminCost') }}: ${{ (dashboard.metrics.estimated_cost_microusd / 1000000).toFixed(4) }} /

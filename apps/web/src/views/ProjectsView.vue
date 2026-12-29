@@ -12,6 +12,7 @@ import BetaInvite from '../components/BetaInvite.vue'
 import InspirePanel from '../components/InspirePanel.vue'
 import ProjectLibrary from '../components/ProjectLibrary.vue'
 import IncludedAiQuota from '../components/IncludedAiQuota.vue'
+import { tabFromKey } from '../services/tabKeys'
 import { fillInstructions, parseBridgeQuery, takePendingPrompt } from '../services/promptBridge'
 
 // Open the selected draft directly; the brief is completed only in the editor.
@@ -55,16 +56,20 @@ const tabs = computed(() => [
 // On a phone the tabs do not all fit: keep the open one in sight.
 watch([tab, loaded], async ([next]) => {
   await nextTick()
-  document.getElementById(`tab-${next}`)?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  const open = document.getElementById(`tab-${next}`), list = open?.parentElement
+  if (!open || !list) return
+  // Not scrollIntoView: the browser would start the Tab order there, after the skip link and the menu.
+  const box = open.getBoundingClientRect(), frame = list.getBoundingClientRect()
+  list.scrollLeft += box.left + box.width / 2 - (frame.left + frame.width / 2)
 }, { immediate: true })
 async function openTab(next: TabId) {
   if (next !== tab.value) await router.push({ path: '/projects', query: QUERIES[next] })
 }
 async function onTabKey(event: KeyboardEvent) {
-  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-  if (!step) return
   const usable = tabs.value.filter(item => !item.disabled)
-  const next = usable[(usable.findIndex(item => item.id === tab.value) + step + usable.length) % usable.length]!.id
+  const target = tabFromKey(event, usable.findIndex(item => item.id === tab.value), usable.length)
+  if (target === null) return
+  const next = usable[target]!.id
   await openTab(next); await nextTick()
   document.getElementById(`tab-${next}`)?.focus()
 }
@@ -166,7 +171,7 @@ async function create() {
     <section v-else id="pane-new" class="card create-card" role="tabpanel" aria-labelledby="tab-new">
       <h2>{{ t('createGuided') }}</h2>
       <ol class="stepper" :aria-label="t('steps')">
-        <li class="step current"><span class="num">1</span>{{ t('stepChoose') }}</li>
+        <li class="step current" aria-current="step"><span class="num">1</span>{{ t('stepChoose') }}</li>
         <li aria-hidden="true"><AppIcon name="chevron-right" :size="16" /></li>
         <li class="step"><span class="num">2</span>{{ t('stepDetails') }}</li>
         <li aria-hidden="true"><AppIcon name="chevron-right" :size="16" /></li>
@@ -179,7 +184,7 @@ async function create() {
         <p v-if="bridgeMessage" role="status">{{ bridgeMessage }}</p>
         <p v-if="bridgeError" role="alert">{{ bridgeError }}</p>
       </div>
-      <p v-if="busy" role="status">{{ t('creating') }}</p>
+      <p role="status">{{ busy ? t('creating') : '' }}</p>
       <div v-for="group in choiceGroups" :key="group.id" class="choice-group">
         <h3>{{ t(group.title) }}</h3>
         <ul class="choice-grid">

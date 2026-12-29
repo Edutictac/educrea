@@ -1,4 +1,3 @@
-import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,10 +9,11 @@ from ..models import Project, ProjectFile, User
 from ..models.entities import utcnow
 from ..schemas import FileCreate, FileOut, FileSummary, FileUpdate
 from ..security import current_user, require_csrf
+from ..services.brief import apply_options
 from ..services.project_files import MAX_FILES, file_for_owner, validate_content, validate_path
-from ..services.project_info import BRIEF_PATH, brief_data
+from ..services.project_info import BRIEF_PATH, brief_data, brief_of
 from ..services.projects import project_for_owner
-from ..services.templates import DATA_PATH, TEMPLATES, controls, is_sample, with_controls
+from ..services.templates import is_sample
 
 router = APIRouter(prefix="/projects/{project_id}/files", tags=["files"])
 
@@ -23,7 +23,7 @@ def list_files(project_id: UUID, user: User = Depends(current_user),
                db: Session = Depends(get_db)) -> list[FileSummary]:
     project_for_owner(db, project_id, user.id)
     files = list(db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id).order_by(ProjectFile.path)))
-    brief = next((brief_data(file.content) for file in files if file.path == BRIEF_PATH), {})
+    brief = brief_of(files)
     summaries = []
     for file in files:
         summary = FileSummary.model_validate(file)
@@ -58,27 +58,6 @@ def get_file(project_id: UUID, file_id: UUID, user: User = Depends(current_user)
     return file_for_owner(db, project_id, file_id, user.id)
 
 
-def update_controls(db: Session, project_id: UUID, brief: dict) -> None:
-    """Saving the brief applies its options, also those that an earlier version saved without any effect."""
-    template = brief.get("template")
-    if not isinstance(template, str) or template not in TEMPLATES or TEMPLATES[template].kind != "interactiva":
-        return
-    new = controls(template, brief)
-    new_lang = "ca-ES-valencia" if new["language"] == "va" else new["language"]
-    rows = db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id,
-                                               ProjectFile.path.in_((DATA_PATH, "index.html"))))
-    for row in rows:
-        if row.path == DATA_PATH:
-            content = with_controls(row.content, new)
-        else:
-            # Only replace the template's language tag, never rebuild a customised page.
-            content = re.sub(r'<html lang="(?:es|ca|ca-ES-valencia|en)">', f'<html lang="{new_lang}">', row.content, count=1)
-        if content != row.content:
-            validate_content(content)
-            row.content = content
-            row.version += 1
-
-
 @router.put("/{file_id}", response_model=FileOut)
 def update_file(project_id: UUID, file_id: UUID, data: FileUpdate,
                 user: User = Depends(require_csrf), db: Session = Depends(get_db)) -> ProjectFile:
@@ -90,7 +69,7 @@ def update_file(project_id: UUID, file_id: UUID, data: FileUpdate,
     if file.version != data.expected_version:
         raise HTTPException(409, "El archivo ha cambiado. Recarga antes de guardar")
     if file.path == BRIEF_PATH:
-        update_controls(db, project_id, brief_data(data.content))
+        apply_options(db, project_id, brief_data(data.content))
     file.content = data.content
     file.version += 1
     project.updated_at = utcnow()

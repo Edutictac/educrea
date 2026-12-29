@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { START_LOCATION, useRoute, useRouter } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import AppFooter from './components/AppFooter.vue'
 import EduTicTacAccount from './components/EduTicTacAccount.vue'
 import { locale, t } from './i18n'
 import { guideText, guideUi } from './i18n/guideUi'
 import { bancExamplesUrl } from './services/bancExamples'
+import { pageName, pageTitle } from './services/pageTitle'
 import { includedStatus } from './services/ai'
 import { startAiChoice, clearAiChoice } from './services/aiChoice'
 import { accountReturnPath, centralTeacherSession, claimAccountConnection, clearAccountConnection, isCentralTeacher, type CentralSession } from './services/account'
@@ -20,7 +21,27 @@ watch(() => [auth.user?.id, auth.user?.included_ai_authorized] as const, ([id, a
 const router = useRouter()
 const route = useRoute()
 const menuOpen = ref(false)
-function closeOnLink(event: MouseEvent) { if ((event.target as HTMLElement).closest('a')) menuOpen.value = false }
+watchEffect(() => { document.title = pageTitle(route.path) })
+// A new page inside the application: the browser neither moves the focus nor says where we are.
+const moved = ref(false)
+const stopFollowing = router.afterEach(async (to, from, failure) => {
+  if (failure || from === START_LOCATION || to.path === from.path) return
+  moved.value = true
+  await nextTick()
+  const main = document.getElementById('contenido')
+  if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true })
+})
+onBeforeUnmount(stopFollowing)
+// The menu comes before its button in the page: without this, Tab would skip what has just been opened.
+const menuToggle = ref<HTMLButtonElement | null>(null)
+async function toggleMenu() {
+  menuOpen.value = !menuOpen.value
+  if (!menuOpen.value) return
+  await nextTick()
+  document.querySelector<HTMLElement>('#menu-principal a')?.focus()
+}
+function closeMenu() { if (menuOpen.value) { menuOpen.value = false; menuToggle.value?.focus() } }
+function closeOnLink(event: MouseEvent) { if ((event.target as HTMLElement).closest('a')) closeMenu() }
 const error = ref('')
 const accountReady = ref(false)
 const centralAuthenticated = ref(false)
@@ -102,12 +123,13 @@ async function logout() {
 <template>
   <div class="shell" :class="{ 'home-shell': route.meta.home }">
     <a class="sr-only" href="#contenido">{{ t('skipToContent') }}</a>
+    <p class="sr-only" role="status">{{ moved ? pageName(route.path) : '' }}</p>
     <header class="topbar">
       <RouterLink to="/" class="brand" @click="menuOpen = false">
         <span class="brand-mark"><AppIcon name="sparkles" :size="20" /></span><span>EduCrea</span>
       </RouterLink>
       <div class="topbar-end">
-      <nav id="menu-principal" :class="{ open: menuOpen }" :aria-label="t('mainMenu')" @click="closeOnLink">
+      <nav id="menu-principal" :class="{ open: menuOpen }" :aria-label="t('mainMenu')" @click="closeOnLink" @keydown.esc="closeMenu">
         <RouterLink v-if="auth.user || route.meta.public" to="/projects"><AppIcon name="folder" :size="18" />{{ t('projects') }}</RouterLink>
         <RouterLink to="/guia"><AppIcon name="circle-help" :size="18" />{{ guideText(guideUi.nav, locale) }}</RouterLink>
         <a :href="bancExamplesUrl(locale)" target="_blank" rel="noopener"><AppIcon name="book-open" :size="18" />{{ t('examples') }}</a>
@@ -118,8 +140,8 @@ async function logout() {
         <button v-if="accountFallback && auth.user && !auth.user.is_guest" type="button" class="text-button" @click="logout"><AppIcon name="log-out" :size="18" />{{ t('logout') }}</button>
       </nav>
       <EduTicTacAccount @state="accountState" />
-      <button type="button" class="ghost icon-only menu-toggle" :aria-expanded="menuOpen" aria-controls="menu-principal"
-        :aria-label="menuOpen ? t('closeMenu') : t('openMenu')" @click="menuOpen = !menuOpen"><AppIcon :name="menuOpen ? 'x' : 'menu'" :size="22" /></button>
+      <button ref="menuToggle" type="button" class="ghost icon-only menu-toggle" :aria-expanded="menuOpen" aria-controls="menu-principal" @keydown.esc="closeMenu"
+        :aria-label="menuOpen ? t('closeMenu') : t('openMenu')" @click="toggleMenu"><AppIcon :name="menuOpen ? 'x' : 'menu'" :size="22" /></button>
       </div>
     </header>
     <p v-if="auth.user?.is_guest && !route.meta.home" class="workspace-notice hint"><AppIcon name="lightbulb" :size="17" /><span>{{ t('openWorkspaceNotice') }}</span></p>

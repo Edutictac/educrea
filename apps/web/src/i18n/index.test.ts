@@ -59,6 +59,7 @@ describe('translation coverage', () => {
     expect(apiMessage('la redacción se ha detenido: se ha cancelado o se ha cortado la conexión')).toContain('la redacció s’ha aturat')
     expect(apiMessage('no se han podido redactar: Avaluació, Sabers bàsics (se conserva el texto anterior)'))
       .toBe('no s’han pogut redactar: Avaluació, Sabers bàsics (es conserva el text anterior)')
+    expect(apiMessage('Credenciales no válidas')).toBe('Credencials no vàlides')
     locale.value = 'es'
     expect(apiMessage('La propuesta supera el límite de archivos')).toBe('La propuesta supera el límite de archivos')
     expect(apiMessage('Proyecto no encontrado')).toBe('Proyecto no encontrado')

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type * as Monaco from 'monaco-editor/editor/editor.api.js'
+import { t } from '../i18n'
 
 const props = defineProps<{ modelValue: string; path: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; diagnostics: [messages: string[]] }>()
@@ -32,6 +33,8 @@ onMounted(async () => {
     import('monaco-editor/language/css/monaco.contribution.js'),
     import('monaco-editor/language/json/monaco.contribution.js'),
     import('monaco-editor/language/typescript/monaco.contribution.js'),
+    // Ctrl+M: Tab leaves the editor. Without it the keyboard cannot get out (WCAG 2.1.2).
+    import('monaco-editor/features/toggleTabFocusMode/register.js'),
   ])
   monaco = api
   self.MonacoEnvironment = { getWorker(_moduleId: string, label: string) {
@@ -46,7 +49,7 @@ onMounted(async () => {
   editor = api.editor.create(container.value, {
     model, automaticLayout: true,
     minimap: { enabled: false }, fontSize: 14, tabSize: 2,
-    ariaLabel: `Editor de ${props.path}`,
+    ariaLabel: `${t('editorLabel')} ${props.path}. ${t('editorLeave')}`,
   })
   editor.onDidChangeModelContent(() => emit('update:modelValue', editor?.getValue() ?? ''))
   const publishMarkers = () => {
@@ -70,5 +73,5 @@ watch(() => props.path, path => {
 onBeforeUnmount(() => { markerSubscription?.dispose(); editor?.dispose(); model?.dispose() })
 </script>
 
-<template><div ref="container" class="monaco-host" /></template>
+<template><div ref="container" class="monaco-host" /><p class="hint">{{ t('editorLeave') }}</p></template>
 

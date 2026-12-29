@@ -1,4 +1,3 @@
-import json
 import re
 import unicodedata
 from typing import Literal
@@ -13,6 +12,7 @@ from ..models import Project, ProjectFile, User
 from ..security import current_user
 from ..services import assets, audios, cards_print, converter, fonts, materials, paper_games, render, scorm, versions, worksheet
 from ..services.project_files import file_for_owner
+from ..services.project_info import BRIEF_PATH, brief_data, brief_of
 from ..services.projects import project_for_owner
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["materials"])
@@ -26,12 +26,8 @@ def markdown_for_owner(db: Session, project_id: UUID, file_id: UUID, user: User)
 
 
 def project_brief(db: Session, project_id: UUID) -> dict:
-    file = db.scalar(select(ProjectFile).where(ProjectFile.project_id == project_id, ProjectFile.path == "activity.json"))
-    try:
-        value = json.loads(file.content) if file else {}
-    except ValueError:
-        value = {}
-    return value if isinstance(value, dict) else {}
+    return brief_data(db.scalar(select(ProjectFile.content).where(
+        ProjectFile.project_id == project_id, ProjectFile.path == BRIEF_PATH)))
 
 
 def project_language(db: Session, project_id: UUID) -> str:
@@ -73,9 +69,10 @@ def render_file(project_id: UUID, file_id: UUID, user: User = Depends(current_us
     title = document_title(db, project_id, file)
     if is_worksheet(file):
         html = worksheet.worksheet_body(file.path, file.content, project_language(db, project_id), assets.assets_for(db, project_id), title)
-        return {"html": html, "title": materials.title_of(file.path, file.content, title), "version": file.version, "style": worksheet.style(project_font(db, project_id))}
+        return {"html": html, "title": materials.title_of(file.path, file.content, title), "version": file.version,
+                "language": project_language(db, project_id), "style": worksheet.style(project_font(db, project_id))}
     return {"html": materials.render_markdown(file.content, assets.assets_for(db, project_id)), "title": materials.title_of(file.path, file.content, title),
-            "version": file.version}
+            "version": file.version, "language": project_language(db, project_id)}
 
 
 def worksheet_name(answers: bool) -> str:
@@ -167,19 +164,13 @@ COMPLETED_TEMPLATES = ("tarjetas", "lectura")  # no score: their engine says whe
 @router.get("/export.scorm.zip")
 def export_scorm(project_id: UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
     """SCORM 1.2 package for Aules/Moodle: score (scored templates) or completion goes to the gradebook."""
-    import json
-
     project = project_for_owner(db, project_id, user.id)
     rows = list(db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id).order_by(ProjectFile.path)))
-    brief_row = next((row for row in rows if row.path == "activity.json"), None)
-    try:
-        brief = json.loads(brief_row.content) if brief_row else {}
-    except ValueError:
-        brief = {}
-    template = brief.get("template") if isinstance(brief, dict) else None
+    brief = brief_of(rows)
+    template = brief.get("template")
     engine = next((row.content for row in rows if row.path == "script.js"), "")
     reports = template in SCORED_TEMPLATES or (template in COMPLETED_TEMPLATES and "E.complete()" in engine)
-    title = str(brief.get("title") or project.title) if isinstance(brief, dict) else project.title
+    title = str(brief.get("title") or project.title)
     data = scorm.package(project.slug, title, [(row.path, row.content) for row in rows],
                          assets.assets_for(db, project_id), reports, audios.audios_for(db, project_id))
     # Older slugs split words at accents (Qüestionari → q-estionari). Keep the manifest identifier stable.

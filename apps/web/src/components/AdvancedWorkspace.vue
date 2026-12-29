@@ -3,6 +3,7 @@ import { checked } from '../services/http'
 import { computed, onMounted, ref } from 'vue'
 import MonacoEditor from './MonacoEditor.vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { buildPreview } from '../services/preview'
 import { assetImages } from '../services/assets'
 import { audioResources } from '../services/audios'
@@ -56,11 +57,15 @@ async function openFile(id: string) {
   } catch (cause) { showError(cause) }
 }
 function onEdit(value: string) { if (activeId.value) drafts.value[activeId.value] = value }
-function closeTab(id: string) {
+// Closing or deleting a file takes its button away: go on from the file that is open now or from the list.
+const NEXT = ['.advanced-panel [role=tab][aria-selected=true]', '.advanced-panel .file-button', '.advanced-panel summary']
+async function closeTab(id: string) {
   if (documents.value[id] && drafts.value[id] !== documents.value[id].content && !confirm(t('discardChanges'))) return
+  const restoreFocus = keepFocus()
   tabs.value = tabs.value.filter(tab => tab !== id)
   delete documents.value[id]; delete drafts.value[id]
   if (activeId.value === id) activeId.value = tabs.value.at(-1) ?? null
+  await restoreFocus(...NEXT)
 }
 async function createFile() {
   error.value = ''; status.value = ''
@@ -80,8 +85,8 @@ async function toggleReading() {
   try {
     const response = await fetch(`/api/projects/${props.projectId}/files/${activeFile.value.id}/render`, { credentials: 'same-origin' })
     await checked(response)
-    const data = await response.json() as { html: string }
-    readingHtml.value = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>img{max-width:100%;height:auto}body{font-family:system-ui,sans-serif;line-height:1.6;margin:1rem}table{border-collapse:collapse}th,td{border:1px solid #888;padding:.3rem .6rem}pre{background:#f3f3f3;padding:.6rem;overflow:auto}</style>${data.html}`
+    const data = await response.json() as { html: string; language: string }
+    readingHtml.value = `<!doctype html><html lang="${data.language}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>img{max-width:100%;height:auto}body{font-family:system-ui,sans-serif;line-height:1.6;margin:1rem}table{border-collapse:collapse}th,td{border:1px solid #888;padding:.3rem .6rem}pre{background:#f3f3f3;padding:.6rem;overflow:auto}</style>${data.html}`
     reading.value = true
   } catch (cause) { showError(cause) }
 }
@@ -125,10 +130,12 @@ async function saveFile() {
 }
 async function deleteFile() {
   if (!activeFile.value || !activeId.value || !confirm(t('confirmDeleteFile'))) return
+  const restoreFocus = keepFocus()
   error.value = ''; status.value = ''
   try { const id = activeId.value; await files.remove(props.projectId, activeFile.value); tabs.value = tabs.value.filter(tab => tab !== id)
     delete documents.value[id]; delete drafts.value[id]; activeId.value = tabs.value.at(-1) ?? null
   } catch (cause) { showError(cause) }
+  await restoreFocus(...NEXT)
 }
 </script>
 
@@ -151,7 +158,7 @@ async function deleteFile() {
         </div></div>
         <template v-if="activeFile">
           <div class="editor-actions"><strong>{{ activeFile.path }}</strong><span v-if="activeDirty">{{ t('unsaved') }}</span>
-            <button type="button" :disabled="!activeDirty" @click="saveFile">{{ t('save') }}</button>
+            <button type="button" :aria-disabled="!activeDirty" @click="activeDirty && saveFile()">{{ t('save') }}</button>
             <button v-if="isMarkdown" type="button" class="secondary" @click="toggleReading">{{ reading ? t('editView') : t('readingView') }}</button>
             <a v-if="isMarkdown" class="button secondary" :href="`/api/projects/${projectId}/files/${activeFile.id}/export.html`">{{ t('exportHtml') }}</a>
             <button v-if="isHtml" type="button" class="secondary" @click="togglePreview">{{ previewing ? t('editView') : t('activityPreview') }}</button>
@@ -171,7 +178,7 @@ async function deleteFile() {
         </template>
         <p v-else class="empty-editor">{{ t('selectFile') }}</p>
         <section class="error-panel" aria-live="polite"><h3>{{ t('errors') }}</h3>
-          <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+          <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
           <ul v-if="diagnostics.length"><li v-for="(item, index) in diagnostics" :key="index">{{ item }}</li></ul>
           <p v-if="!error && !diagnostics.length">{{ t('noErrors') }}</p>
         </section>

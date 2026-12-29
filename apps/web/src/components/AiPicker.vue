@@ -59,5 +59,5 @@ onMounted(async () => {
 .ai-picker { display: inline-flex; align-items: center; gap: .35rem; color: var(--c-brand); }
 .ai-picker select { width: auto; max-width: 17rem; margin: 0; min-height: 38px; padding: .3rem .6rem; font-size: .9rem; }
 .ai-picker .icon-only { min-height: 38px; min-width: 38px; padding: .3rem; }
-@media (max-width: 760px) { .ai-picker { width: 100%; } .ai-picker select { flex: 1; max-width: none; } }
+@media (max-width: 760px) { .ai-picker { width: 100%; } .ai-picker select { flex: 1; min-width: 0; max-width: none; } }
 </style>

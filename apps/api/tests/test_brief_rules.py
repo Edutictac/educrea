@@ -173,3 +173,38 @@ def test_an_unreadable_brief_never_blocks_the_project(client: TestClient, broken
     assert "<title>Rius</title>" in manifest  # the project keeps the name that its brief gave it
     note = client.post(f"{base}/files", headers=headers, json={"path": "ficha.md", "content": "Hola"}).json()
     assert client.get(f"{base}/files/{note['id']}/render").json()["html"].count("Rius") >= 1
+
+
+def propose(client: TestClient, base: str, headers: dict, changes: list[dict], paths: list[str]) -> dict:
+    app.dependency_overrides[get_gemini_provider] = lambda: StubGemini(json.dumps({"summary": "A", "changes": changes}))
+    made = client.post(f"{base}/ai/proposals", headers=headers, json={"instruction": "Cambia solo el encargo", "context_paths": paths,
+                                                                              "model": "gemini-test-free"})
+    assert made.status_code == 201, made.text
+    return made.json()
+
+
+def test_a_proposal_that_only_changes_the_brief_brings_its_options_to_the_activity(client: TestClient):
+    headers, base = start(client, "cuestionario", {"title": "Aigua", "language": "va"})
+    files = ("activity.json", "datos.js", "index.html")
+    before = {path: content(client, base, path)["content"] for path in files}
+    brief = json.dumps({**json.loads(before["activity.json"]), "language": "en"})
+    body = propose(client, base, headers, [{"path": "activity.json", "content": brief}], ["activity.json"])
+    # The teacher sees every file that will change before accepting, and that the exercises are not translated.
+    assert [change["path"] for change in body["changes"]] == ["activity.json", "datos.js", "index.html"]
+    assert body["status"] == "pending" and body["grounding"]["template_problems"] == [
+        "cambia el idioma del encargo, pero los ejercicios siguen en el idioma anterior"]
+    route = f"{base}/ai/proposals/{body['id']}"
+    assert client.post(f"{route}/apply", headers=headers).status_code == 200
+    data = templates.parse_data(content(client, base, "datos.js")["content"])
+    old = templates.parse_data(before["datos.js"])
+    assert data["language"] == "en" and data["labels"] != old["labels"] and data["questions"] == old["questions"]
+    assert '<html lang="en">' in content(client, base, "index.html")["content"]
+    assert client.post(f"{route}/restore", headers=headers).status_code == 200
+    assert {path: content(client, base, path)["content"] for path in files} == before
+
+
+def test_a_proposal_with_the_same_options_adds_no_files(client: TestClient):
+    headers, base = start(client, "cuestionario", {"title": "Aigua", "language": "va"})
+    brief = json.dumps({**json.loads(content(client, base, "activity.json")["content"]), "instructions": "Més curt"})
+    body = propose(client, base, headers, [{"path": "activity.json", "content": brief}], ["activity.json"])
+    assert [change["path"] for change in body["changes"]] == ["activity.json"]

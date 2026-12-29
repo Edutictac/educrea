@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...models import AiProposal, Project, ProjectFile, Source
 from ...models.entities import utcnow
-from ..brief import brief_template, interactive_options
+from ..brief import brief_template, interactive_options, option_changes
 from ..project_files import MAX_FILES, validate_content, validate_path
 from ..project_info import BRIEF_PATH, brief_data
 from ..projects import project_for_owner
@@ -525,6 +525,12 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
             if options is not None:
                 change.content = template_service.with_controls(change.content, options)
     changes = check_draft(draft, snapshot, selected)
+    if new_brief:
+        # As when the teacher saves the brief. In the proposal, so it can be reviewed first and «Deshacer» covers it.
+        proposed = {change["path"] for change in changes}
+        changes += [{"path": row.path, "before_content": row.content, "after_content": content,
+                     "base_version": row.version}
+                    for row, content in option_changes(db, project_id, options) if row.path not in proposed]
     kind = brief_kind(brief)
     if dua_target:
         grounding = dua_grounding(draft, dua_target)
@@ -536,6 +542,12 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
         report = template_service.check_proposal(template, draft.changes,
                                                  audio_service.for_prompt(audio_service.metadata_for(db, project_id)),
                                                  brief)
+        missing = f"no modifica {template_service.DATA_PATH}"
+        if missing in report["template_problems"] and new_brief and options is not None \
+                and options["language"] != interactive_options(template, brief or {})["language"]:
+            report["template_problems"] = [
+                "cambia el idioma del encargo, pero los ejercicios siguen en el idioma anterior" if problem == missing
+                else problem for problem in report["template_problems"]]
         if grounding is None:
             grounding = report
         else:  # both apply: the sources or the DUA report, and the template

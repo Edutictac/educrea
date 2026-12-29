@@ -80,14 +80,15 @@ def interactive_options(template: str | None, brief: dict) -> dict | None:
     return controls(template, brief) if template and TEMPLATES[template].kind == "interactiva" else None
 
 
-def apply_options(db: Session, project_id: UUID, brief: dict) -> None:
-    """Saving the brief applies its options, also those that an earlier version saved without any effect."""
-    new = interactive_options(brief_template(brief), brief)
+def option_changes(db: Session, project_id: UUID, new: dict | None) -> list[tuple[ProjectFile, str]]:
+    """The files that the options of a brief change, with their new content. It writes nothing."""
     if new is None:
-        return
+        return []
+    changes = []
     new_lang = "ca-ES-valencia" if new["language"] == "va" else new["language"]
     rows = db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id,
-                                               ProjectFile.path.in_((DATA_PATH, "index.html"))))
+                                               ProjectFile.path.in_((DATA_PATH, "index.html")))
+                      .order_by(ProjectFile.path))
     for row in rows:
         if row.path == DATA_PATH:
             content = with_controls(row.content, new)
@@ -96,5 +97,12 @@ def apply_options(db: Session, project_id: UUID, brief: dict) -> None:
             content = re.sub(r'<html lang="(?:es|ca|ca-ES-valencia|en)">', f'<html lang="{new_lang}">', row.content, count=1)
         if content != row.content:
             validate_content(content)
-            row.content = content
-            row.version += 1
+            changes.append((row, content))
+    return changes
+
+
+def apply_options(db: Session, project_id: UUID, brief: dict) -> None:
+    """Saving the brief applies its options, also those that an earlier version saved without any effect."""
+    for row, content in option_changes(db, project_id, interactive_options(brief_template(brief), brief)):
+        row.content = content
+        row.version += 1

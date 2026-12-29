@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...models import AiProposal, Project, ProjectFile, Source
 from ...models.entities import utcnow
+from ..brief import brief_template, interactive_options, option_changes
 from ..project_files import MAX_FILES, validate_content, validate_path
 from ..project_info import BRIEF_PATH, brief_data
 from ..projects import project_for_owner
@@ -279,11 +280,6 @@ def document_rules(path: str, brief: dict | None) -> str:
     return rules
 
 
-def brief_template(brief: dict | None) -> str | None:
-    value = (brief or {}).get("template")
-    return value if isinstance(value, str) and value in template_service.TEMPLATES else None
-
-
 ILLUSTRATIONS_RULE = ("\n\nEl docente ha generado ilustraciones para este recurso: están en available_images. Úsalas todas, "
                      "cada una una sola vez y donde mejor apoyen el contenido (en una plantilla, en el campo image del "
                      "elemento que representan, con su alt; en una infografía o página HTML, como <img src=\"ruta\" "
@@ -522,13 +518,19 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
     template = brief_template(brief)
     # A proposal that also changes the brief (another language, for instance) brings its own options.
     new_brief = next((brief_data(change.content) for change in draft.changes if change.path == BRIEF_PATH), None)
+    options = interactive_options(template, new_brief or brief or {})
     for change in draft.changes:
         if template and change.path == template_service.DATA_PATH:
             change.content = template_service.balance_answers(template_service.repair_strings(change.content))
-            if template_service.TEMPLATES[template].kind == "interactiva":
-                options = template_service.controls(template, new_brief or brief)
+            if options is not None:
                 change.content = template_service.with_controls(change.content, options)
     changes = check_draft(draft, snapshot, selected)
+    if new_brief:
+        # As when the teacher saves the brief. In the proposal, so it can be reviewed first and «Deshacer» covers it.
+        proposed = {change["path"] for change in changes}
+        changes += [{"path": row.path, "before_content": row.content, "after_content": content,
+                     "base_version": row.version}
+                    for row, content in option_changes(db, project_id, options) if row.path not in proposed]
     kind = brief_kind(brief)
     if dua_target:
         grounding = dua_grounding(draft, dua_target)
@@ -536,19 +538,19 @@ def persist(db: Session, project_id: UUID, user_id: UUID, model: str, text: str,
         grounding = build_grounding(db, project_id, source_ids or [], draft, passages_used or [], kind)
     else:
         grounding = None
-    if template and dua_target == template_service.DATA_PATH:
+    if template and (dua_target == template_service.DATA_PATH or (not dua_target and kind != "situacion")):
         report = template_service.check_proposal(template, draft.changes,
                                                  audio_service.for_prompt(audio_service.metadata_for(db, project_id)),
                                                  brief)
-        grounding["template_problems"] = report["template_problems"]
-        grounding["supported"] = grounding["supported"] and report["supported"]
-    elif template and not dua_target and kind != "situacion":
-        report = template_service.check_proposal(template, draft.changes,
-                                                 audio_service.for_prompt(audio_service.metadata_for(db, project_id)),
-                                                 brief)
+        missing = f"no modifica {template_service.DATA_PATH}"
+        if missing in report["template_problems"] and new_brief and options is not None \
+                and options["language"] != interactive_options(template, brief or {})["language"]:
+            report["template_problems"] = [
+                "cambia el idioma del encargo, pero los ejercicios siguen en el idioma anterior" if problem == missing
+                else problem for problem in report["template_problems"]]
         if grounding is None:
             grounding = report
-        else:  # sources and template checks both apply
+        else:  # both apply: the sources or the DUA report, and the template
             grounding["template_problems"] = report["template_problems"]
             grounding["supported"] = grounding["supported"] and report["supported"]
     # Last, so template checks above cannot overwrite it.
@@ -741,9 +743,7 @@ def restore(db: Session, project_id: UUID, proposal_id: UUID, user_id: UUID) -> 
     current = {file.path: file for file in db.scalars(
         select(ProjectFile).where(ProjectFile.project_id == project_id))}
     brief = read_brief(db, project_id)
-    template = brief_template(brief)
-    options = (template_service.controls(template, brief)
-               if template and template_service.TEMPLATES[template].kind == "interactiva" else None)
+    options = interactive_options(brief_template(brief), brief or {})
     before = {}
     for change in proposal.changes:
         file = current.get(change["path"])

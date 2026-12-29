@@ -4,6 +4,9 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { locale, t } from '../i18n'
 import { apiMessage } from '../i18n/apiErrors'
+import { keepFocus } from '../services/keepFocus'
+import { CALC_CARRIES, CALC_FORMATS, CALC_OPS, EXERCISE_TYPES, PRINT_FONTS, activityFrom, briefToStore, calcKey, isCalcBrief, parseBrief,
+  type Activity, type StoredBrief } from '../services/brief'
 import { LEVELS, courseExample } from '../services/levels'
 import { changeProposal, type Proposal, AiError, streamTeacherAction } from '../services/ai'
 import { useAuthStore } from '../stores/auth'
@@ -31,21 +34,9 @@ const missingSections = ref<string[]>([])
 const cancelling = ref(false)  // cancelled, looking for what the server kept
 const keptAfterCancel = ref(false)
 const files = useFilesStore()
-type Activity = { kind: 'actividad' | 'situacion' | 'ficha'; title: string; instructions: string; language: string; level: string;
-  activity_type: string; accessibility: { large_text: boolean; high_contrast: boolean; font: PrintFont }; answer_key: boolean
-  exercise_types: ExerciseType[]; exercise_count: number | null; levels: 1 | 3; reading: boolean
-  calc_ops: CalcOp[]; calc_digits: number; calc_count: number; calc_problems: number
-  calc_format: CalcFormat; calc_carry: CalcCarry; calc_remainder: boolean; calc_multiplier: 1 | 2
-  area: string; course: string; sessions: number; context: string; challenge: string; final_product: string;
-  evaluation: string; diversity: string }
-const defaults: Activity = { kind: 'actividad', title: '', instructions: '', language: 'es', level: 'primaria',
-  activity_type: 'cuestionario', accessibility: { large_text: false, high_contrast: false, font: 'normal' }, answer_key: false, exercise_types: [], exercise_count: null, levels: 1, reading: false,
-  calc_ops: ['add', 'sub'], calc_digits: 2, calc_count: 12, calc_problems: 3,
-  calc_format: 'line', calc_carry: 'any', calc_remainder: false, calc_multiplier: 1,
-  area: '', course: '', sessions: 4, context: '', challenge: '', final_product: '', evaluation: '', diversity: '' }
-const activity = ref<Activity>(structuredClone(defaults))
-const baseline = ref(JSON.stringify(defaults))
-const original = ref<Record<string, unknown>>({})
+const activity = ref<Activity>(activityFrom({}))
+const baseline = ref(JSON.stringify(activity.value))
+const original = ref<StoredBrief>({})
 const file = ref<ProjectFile | null>(null)
 const error = ref('')
 const success = ref('')
@@ -54,28 +45,15 @@ const loading = ref(true)
 const dirty = computed(() => JSON.stringify(activity.value) !== baseline.value)
 const templates = ref<TemplateInfo[]>([])
 const template = computed(() => templates.value.find(item => item.id === original.value.template) ?? null)
-// Exercise types of a printable worksheet (same ids as the API's FICHA_EXERCISES).
-const PRINT_FONTS = ['normal', 'cursive', 'dyslexia'] as const
-type PrintFont = typeof PRINT_FONTS[number]
-const EXERCISE_TYPES = ['choice', 'true_false', 'gap', 'order', 'match', 'classify', 'open', 'calc'] as const
-type ExerciseType = typeof EXERCISE_TYPES[number]
-// Calculation worksheet («calculo» template): the API generates the operations from these settings.
-const CALC_OPS = ['add', 'sub', 'mul', 'div', 'mixed'] as const
-type CalcOp = typeof CALC_OPS[number]
-const CALC_FORMATS = ['line', 'column'] as const
-type CalcFormat = typeof CALC_FORMATS[number]
-const CALC_CARRIES = ['any', 'with', 'without'] as const
-type CalcCarry = typeof CALC_CARRIES[number]
-const isCalc = computed(() => original.value.template === 'calculo')
-const calcKey = (value: Activity) => JSON.stringify([value.calc_ops, value.calc_digits, value.calc_count,
-  value.calc_format, value.calc_carry, value.calc_remainder, value.calc_multiplier])
+const isCalc = computed(() => isCalcBrief(original.value))
 const calcBusy = ref(false)
 async function newOperations(fresh: boolean) {
   if (calcBusy.value) return
   calcBusy.value = true; error.value = ''
+  const restoreFocus = keepFocus()
   try { await regenerateCalc(props.projectId, auth.csrf, fresh); success.value = t('calcUpdated'); emit('generated') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { calcBusy.value = false }
+  finally { calcBusy.value = false; await restoreFocus(RESULT) }
 }
 const documentKind = computed(() => activity.value.kind === 'situacion' || activity.value.kind === 'ficha')
 // «Desarrollar por secciones»: canonical (API) names with the title in the document language.
@@ -109,6 +87,8 @@ async function updateEngine() {
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 const verified = defineModel<number>('verified', { default: 0 })
+const outcome = defineModel<string>('outcome', { default: '' })
+const readyText = computed(() => t(activity.value.kind === 'situacion' ? 'situationReady' : activity.value.kind === 'ficha' ? 'worksheetReady' : 'firstVersionReady'))
 // The project was renamed from its settings, which also renames the brief: take the new name and file version, keep the
 // rest of the unsaved changes.
 async function renamed() {
@@ -121,7 +101,10 @@ async function renamed() {
 }
 defineExpose({ hasUnsavedChanges: () => dirty.value, renamed, proposalDecided })
 
+// The workspace is built again after generating: whoever pressed the button continues from the new one.
+const RESULT = '#pane-work .first-version button'
 onMounted(async () => {
+  const restoreFocus = keepFocus()
   try {
     await files.load(props.projectId)
     templates.value = await listTemplates().catch(() => [])
@@ -129,73 +112,25 @@ onMounted(async () => {
     const summary = files.items.find(item => item.path === 'activity.json')
     if (summary) {
       file.value = await files.get(props.projectId, summary.id)
-      const parsed: unknown = file.value.content.trim() ? JSON.parse(file.value.content) : {}
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error(t('invalidActivity'))
-      original.value = parsed as Record<string, unknown>
-      const source = original.value
-      const accessibility = typeof source.accessibility === 'object' && source.accessibility !== null
-        ? source.accessibility as Record<string, unknown> : {}
-      activity.value = {
-        kind: source.kind === 'situacion' || source.kind === 'ficha' ? source.kind : 'actividad',
-        title: typeof source.title === 'string' ? source.title : '',
-        instructions: typeof source.instructions === 'string' ? source.instructions : '',
-        language: typeof source.language === 'string' ? source.language : 'es',
-        level: typeof source.level === 'string' ? source.level : 'primaria',
-        activity_type: typeof source.activity_type === 'string' ? source.activity_type : 'cuestionario',
-        accessibility: { large_text: accessibility.large_text === true, high_contrast: accessibility.high_contrast === true,
-          font: PRINT_FONTS.includes(accessibility.font as PrintFont) ? accessibility.font as PrintFont : 'normal' },
-        answer_key: source.answer_key === true,
-        exercise_types: Array.isArray(source.exercise_types)
-          ? source.exercise_types.filter((kind): kind is ExerciseType => (EXERCISE_TYPES as readonly unknown[]).includes(kind)) : [],
-        exercise_count: typeof source.exercise_count === 'number' ? source.exercise_count : null,
-        levels: source.levels === 3 ? 3 : 1,
-        reading: source.reading === true,
-        calc_ops: Array.isArray(source.calc_ops) && source.calc_ops.some(op => (CALC_OPS as readonly unknown[]).includes(op))
-          ? source.calc_ops.filter((op): op is CalcOp => (CALC_OPS as readonly unknown[]).includes(op)) : ['add', 'sub'],
-        calc_digits: typeof source.calc_digits === 'number' ? source.calc_digits : 2,
-        calc_count: typeof source.calc_count === 'number' ? source.calc_count : 12,
-        calc_problems: typeof source.calc_problems === 'number' ? source.calc_problems : 3,
-        calc_format: source.calc_format === 'column' ? 'column' : 'line',
-        calc_carry: CALC_CARRIES.includes(source.calc_carry as CalcCarry) ? source.calc_carry as CalcCarry : 'any',
-        calc_remainder: source.calc_remainder === true,
-        calc_multiplier: source.calc_multiplier === 2 ? 2 : 1,
-        area: typeof source.area === 'string' ? source.area : '',
-        course: typeof source.course === 'string' ? source.course : '',
-        sessions: typeof source.sessions === 'number' ? source.sessions : 4,
-        context: typeof source.context === 'string' ? source.context : '',
-        challenge: typeof source.challenge === 'string' ? source.challenge : '',
-        final_product: typeof source.final_product === 'string' ? source.final_product : '',
-        evaluation: typeof source.evaluation === 'string' ? source.evaluation : '',
-        diversity: typeof source.diversity === 'string' ? source.diversity : '',
-      }
+      original.value = parseBrief(file.value.content)
+      activity.value = activityFrom(original.value)
       baseline.value = JSON.stringify(activity.value)
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('error')
     blocked.value = true
-  } finally { loading.value = false }
+  } finally { loading.value = false; if (generated.value) await restoreFocus(RESULT) }
 })
 
 async function save() {
   error.value = ''; success.value = ''
-  const saved: Record<string, unknown> = { ...original.value, ...activity.value,
-    accessibility: { ...(typeof original.value.accessibility === 'object' && original.value.accessibility !== null
-      ? original.value.accessibility as Record<string, unknown> : {}), ...activity.value.accessibility },
-    // An emptied number input gives '': store «let the AI decide» as null.
-    exercise_count: Number.isInteger(activity.value.exercise_count) ? activity.value.exercise_count : null,
-  }
-  // Calculation settings only belong to calculation worksheets; the worksheet fields not to interactive activities.
-  if (!isCalc.value) for (const key of ['calc_ops', 'calc_digits', 'calc_count', 'calc_problems', 'calc_format', 'calc_carry', 'calc_remainder', 'calc_multiplier']) delete saved[key]
-  if (activity.value.kind !== 'ficha') for (const key of ['answer_key', 'exercise_types', 'exercise_count']) delete saved[key]
-  if (activity.value.kind !== 'ficha' || isCalc.value || activity.value.levels !== 3) delete saved.levels
-  if (activity.value.kind !== 'ficha' || isCalc.value || !activity.value.reading) delete saved.reading
-  const content = JSON.stringify(saved, null, 2) + '\n'
+  const content = JSON.stringify(briefToStore(original.value, activity.value), null, 2) + '\n'
   try {
     file.value = file.value
       ? await files.save(props.projectId, file.value, content)
       : await files.create(props.projectId, 'activity.json', content)
     const calcChanged = isCalc.value && calcKey(JSON.parse(baseline.value) as Activity) !== calcKey(activity.value)
-    original.value = JSON.parse(content) as Record<string, unknown>
+    original.value = JSON.parse(content) as StoredBrief
     baseline.value = JSON.stringify(activity.value)
     generated.value = false; needsProvider.value = false
     if (calcChanged) await newOperations(false)
@@ -212,6 +147,7 @@ function showProposal(proposal: Proposal): boolean {
   verified.value = proposal.grounding?.verified ?? 0
   const applied = proposal.status === 'applied'  // the model only changes when the parent renders
   generated.value = applied
+  outcome.value = applied ? readyText.value : t(keptAfterCancel.value ? 'generationCancelledKept' : 'proposalNeedsReview')
   emit('proposalsChanged')
   return applied
 }
@@ -223,18 +159,20 @@ function proposalDecided(id: string) {
 async function applyAnyway() {
   if (!lastProposal.value) return
   error.value = ''; generating.value = true
+  const restoreFocus = keepFocus()
   try {
     const applied = showProposal(await changeProposal(props.projectId, lastProposal.value.id, 'apply', auth.csrf))
     if (applied) { emit('generated'); emit('openMaterials') }
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { generating.value = false }
+  finally { generating.value = false; await restoreFocus(RESULT) }
 }
 const task = computed(() => creationTask({ kind: activity.value.kind, template: original.value.template }, sectionRequest.value.sections ?? []))
 const wait = computed(() => estimateWait(task.value))
 const running = ref<ReturnType<typeof estimateWait>>(null)  // fixed at the start: it must not change while it runs
 async function generateFirstVersion() {
   if (dirty.value) { error.value = t('saveBeforeGenerating'); return }
-  error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true; keptAfterCancel.value = false
+  error.value = ''; success.value = ''; needsProvider.value = false; generating.value = true; keptAfterCancel.value = false; outcome.value = ''
+  const restoreFocus = keepFocus()
   let known: Set<string> | null = null
   try {
     resetProgress(); controller = new AbortController(); running.value = wait.value
@@ -252,15 +190,15 @@ async function generateFirstVersion() {
     const text = describeAiError(cause)
     needsProvider.value = /proveedor|modelo/i.test(text) && !(cause instanceof AiError)
     error.value = text
-  } finally { generating.value = false; controller = null; sectionRequest.value = {} }
+  } finally { generating.value = false; controller = null; sectionRequest.value = {}; await restoreFocus(RESULT) }
 }
 async function recoverCancelled(known: Set<string> | null) {
   cancelling.value = true
   const saved = await savedAfterCancelling(props.projectId, known)
   cancelling.value = false
   if (!saved) { error.value = t('generationCancelled'); return }
+  keptAfterCancel.value = saved.status !== 'applied'
   if (showProposal(saved)) { emit('generated'); if (documentKind.value) emit('openMaterials') }
-  else keptAfterCancel.value = true
 }
 </script>
 
@@ -270,15 +208,14 @@ async function recoverCancelled(known: Set<string> | null) {
     <h2>{{ t('teacherMode') }}</h2>
     <p>{{ t('teacherIntro') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="success" role="status">{{ success }}</p>
-    <p v-if="cancelling" role="status">{{ t('generationCancelling') }}</p>
-    <AiProgress v-else-if="generating" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" :wait="running" />
+    <p role="status">{{ cancelling ? t('generationCancelling') : success }}</p>
+    <AiProgress v-if="generating && !cancelling" :stage="progress.stage" :ai="progress.ai" :passages="progress.passages" :chars="progress.chars" :retry="progress.retry" :section="progress.section" :wait="running" />
     <div v-if="generating && !cancelling" class="actions"><button type="button" class="secondary" @click="controller?.abort()">{{ t('cancel') }}</button></div>
-    <p v-if="generated" class="notice ok" role="status">{{ activity.kind === 'situacion' ? t('situationReady') : activity.kind === 'ficha' ? t('worksheetReady') : t('firstVersionReady') }}
+    <p v-if="generated" class="notice ok">{{ readyText }}
       <button v-if="documentKind" type="button" class="secondary" @click="emit('openMaterials')">{{ t('openMaterials') }}</button></p>
     <p v-if="generated && verified" class="hint">{{ t('basedOnMaterial') }}: {{ verified }} {{ t('citationsVerified') }}</p>
     <div v-if="!generated && (keptAfterCancel || missingSections.length || problems.length || unsupported)" class="notice">
-      <p :role="keptAfterCancel ? 'status' : undefined"><strong>{{ t(keptAfterCancel ? 'generationCancelledKept' : 'proposalNeedsReview') }}</strong></p>
+      <p><strong>{{ t(keptAfterCancel ? 'generationCancelledKept' : 'proposalNeedsReview') }}</strong></p>
       <p v-if="missingSections.length">{{ t('missingSections') }}: {{ missingSections.join(', ') }}</p>
       <p v-if="unsupported">{{ t('materialUnsupported') }}</p>
       <template v-if="problems.length"><p v-if="!keptAfterCancel">{{ t('templateProblems') }}</p><ul><li v-for="(item, index) in problems" :key="index">{{ apiMessage(item) }}</li></ul></template>
@@ -296,7 +233,7 @@ async function recoverCancelled(known: Set<string> | null) {
         <button type="button" class="ghost" @click="chosenSections = chosenSections.length === SECTIONS.length ? [] : [...SECTIONS]">{{ t('selectAll') }}</button></div>
     </details>
     <AudioPanel v-if="template?.id === 'escucha'" :project-id="projectId" @changed="generated = false; emit('resourceChanged')" />
-    <form v-if="!loading && !blocked" class="form-grid" @submit.prevent="save">
+    <form v-if="!loading && !blocked" class="form-grid" @submit.prevent="(dirty || !file) && save()">
       <p v-if="template" class="full notice ok"><strong>{{ t('templateLabel') }}: {{ template.names[locale] }}</strong> · {{ template.descriptions[locale] }}</p>
       <template v-else>
         <label class="full">{{ t('productionKind') }}<select v-model="activity.kind" :disabled="!!file">
@@ -375,8 +312,8 @@ async function recoverCancelled(known: Set<string> | null) {
           </select>
           <span class="hint">{{ t('printFontHint') }}</span></label>
       </details>
-      <div class="full actions"><button type="submit" :disabled="!dirty && !!file">{{ t('saveActivity') }}</button>
-        <span v-if="dirty">{{ t('unsaved') }}</span><span v-else-if="file" role="status">{{ t('saved') }}</span></div>
+      <div class="full actions"><button type="submit" :aria-disabled="!dirty && !!file">{{ t('saveActivity') }}</button>
+        <span v-if="dirty">{{ t('unsaved') }}</span><span v-else-if="file">{{ t('saved') }}</span></div>
     </form>
     <BriefImages v-if="!loading && !blocked && file" :project-id="projectId" :brief="activity" :disabled="generating"
       @changed="emit('resourceChanged')" />

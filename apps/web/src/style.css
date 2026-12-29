@@ -2,6 +2,7 @@
 :root {
   --c-brand: #194e50; --c-brand-600: #103a3d; --c-brand-700: #173f43; --c-brand-50: #edf2e9; --c-brand-100: #dce6d7;
   --c-accent: #ae5837; --c-ink: #173f43; --c-ink-2: #385554; --c-muted: #526569; --c-line: #e0e5db; --c-line-2: #c4cfc3;
+  --c-field: #7f927c;  /* the edge of a field needs 3:1 (WCAG 1.4.11); the other lines are decorative */
   --c-bg: #faf9f5; --c-surface: #fffefa; --c-surface-2: #f4f5ef;
   --c-sage: #edf2e9; --c-sand: #f6efe5; --c-mist: #eaf0f2; --c-terracotta: #ae5837;
   --c-sand-line: #e8dfd0; --c-mist-line: #dce3e6; --font-editorial: Georgia, "Times New Roman", serif;
@@ -14,16 +15,21 @@
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
+/* The focus must not end up behind the header or the fixed navigation of the project. */
+html:not(:has(.home-shell)) { scroll-padding: calc(var(--header-h) + .5rem) 0 .5rem; }  /* the cover has its own margins */
+html:has(.has-bottom-bar) { scroll-padding-bottom: 84px; }
 body { margin: 0; background: var(--c-bg); }
 h1, h2, h3, h4 { line-height: 1.25; color: var(--c-ink); letter-spacing: -.01em; }
 h1 { font-weight: 550; letter-spacing: -.045em; font-size: clamp(1.8rem, 1.3rem + 1.6vw, 2.7rem); margin: 0 0 .4rem; }
 h2 { font-weight: 550; letter-spacing: -.025em; font-size: 1.3rem; margin: 0 0 .8rem; }
 h3 { font-size: 1.05rem; margin: 1rem 0 .5rem; }
 p { margin: .5rem 0; }
+[role=status]:empty { margin: 0; }  /* waiting for a message: it must already be in the page to be read aloud */
 a { color: var(--c-brand-600); text-underline-offset: 2px; }
 .icon { display: inline-flex; flex: none; }
 .icon svg { display: block; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+a.sr-only:focus { z-index: 40; top: .5rem; left: .5rem; width: auto; height: auto; clip: auto; padding: .6rem 1rem; background: var(--c-surface); border-radius: var(--radius-sm); }
 
 /* Controls */
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -33,9 +39,9 @@ button, a.button {
   padding: .55rem 1rem; font-weight: 600; cursor: pointer; text-decoration: none; line-height: 1.2;
   transition: background .15s, border-color .15s, box-shadow .15s, transform .05s;
 }
-button:hover:not(:disabled), a.button:hover { background: var(--c-brand-600); }
-button:active:not(:disabled) { transform: translateY(1px); }
-button:disabled { opacity: .5; cursor: not-allowed; }
+button:hover:not(:disabled, [aria-disabled=true]), a.button:hover { background: var(--c-brand-600); }
+button:active:not(:disabled, [aria-disabled=true]) { transform: translateY(1px); }
+button:disabled, button[aria-disabled=true] { opacity: .5; cursor: not-allowed; }  /* aria-disabled: keeps the focus */
 button.secondary, a.button.secondary, a.button { background: var(--c-surface); color: var(--c-brand-700); border-color: var(--c-line-2); }
 button.secondary:hover:not(:disabled), a.button:hover { background: var(--c-brand-50); border-color: var(--c-brand-100); }
 button.danger { background: var(--c-danger); }
@@ -44,16 +50,19 @@ button.text-button, button.ghost, a.button.ghost { background: transparent; colo
 button.text-button:hover:not(:disabled), button.ghost:hover:not(:disabled), a.button.ghost:hover { background: var(--c-brand-50); }
 button.icon-only { padding: .5rem; min-width: 42px; }
 :focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+main:focus-visible { outline: none; }  /* only a starting point for the keyboard, not a control */
 label { display: block; font-weight: 600; font-size: .95rem; margin: .9rem 0; color: var(--c-ink-2); }
 input, textarea, select {
   display: block; width: 100%; margin-top: .35rem; padding: .6rem .75rem; min-height: 42px;
-  background: var(--c-surface); border: 1px solid var(--c-line-2); border-radius: var(--radius-sm); font-weight: 400; color: var(--c-ink);
+  background: var(--c-surface); border: 1px solid var(--c-field); border-radius: var(--radius-sm); font-weight: 400; color: var(--c-ink);
   transition: border-color .15s, box-shadow .15s;
 }
-input:hover, textarea:hover, select:hover { border-color: #93a78f; }
-input:focus, textarea:focus, select:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-100); outline: none; }
-input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+input:hover, textarea:hover, select:hover { border-color: #5f735d; }
+input:focus, textarea:focus, select:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-100); }
+/* Transparent, not «none»: high contrast modes drop the shadow and paint this outline. */
+input:focus, textarea:focus, select:focus { outline: 3px solid transparent; }
 input[type=checkbox], input[type=radio] { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--c-brand); }
+input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline-color: var(--c-accent); }  /* its border does not show the focus */
 input[type=file] { padding: .45rem; }
 textarea { resize: vertical; min-height: 84px; }
 nav select, .compact select { width: auto; margin: 0; min-height: 38px; padding: .35rem .6rem; }
@@ -173,7 +182,7 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
 .diff-stat.add { color: var(--c-ok); }
 .diff-stat.remove { color: var(--c-danger); }
 .diff-versions { color: var(--c-muted); font-weight: 600; }
-.diff-line { display: grid; grid-template-columns: 3.2rem 3.2rem 1.4rem minmax(0, 1fr); align-items: start; line-height: 1.45; }
+.diff-line { position: relative; display: grid; grid-template-columns: 3.2rem 3.2rem 1.4rem minmax(0, 1fr); align-items: start; line-height: 1.45; }
 .diff-line .diff-num { padding: 0 .45rem; text-align: right; color: var(--c-muted); background: var(--c-surface-2); border-right: 1px solid var(--c-line); user-select: none; }
 .diff-sign { text-align: center; user-select: none; }
 .diff-code { padding: 0 .6rem; white-space: pre; }
@@ -199,7 +208,7 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
 
 /* Legacy panel classes kept for the components */
 .teacher-panel, .advanced-panel { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow-sm); }
-.teacher-panel > h2:first-child, .advanced-panel > h2:first-child { display: none; }
+.teacher-panel > h2:first-child, .advanced-panel > h2:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }  /* only for screen readers */
 .first-version { margin-top: 1rem; padding: 1rem; background: var(--c-brand-50); border: 1px solid var(--c-brand-100); border-radius: var(--radius); }
 .first-version button:first-child { min-height: 48px; padding: .7rem 1.3rem; font-size: 1.02rem; }
 .mode-switch { display: none; }
@@ -247,7 +256,6 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
 .guide .mark { width: 1.7rem; height: 1.7rem; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--c-line); font-weight: 700; }
 .guide li.done .mark { background: var(--c-ok); color: #fff; }
 .guide li.current .mark { background: var(--c-brand); color: #fff; }
-.guide li.todo { opacity: .7; }
 .new-file { margin-top: 1rem; border-top: 1px solid var(--c-line); padding-top: .5rem; }
 .new-file label { margin: .5rem 0; }
 .panel-embedded { border: 0; box-shadow: none; padding: 0; background: transparent; }
@@ -276,10 +284,15 @@ p[role=alert] { color: var(--c-danger); background: var(--c-danger-50); border: 
   .project-bar h1 { flex-basis: 100%; order: -1; white-space: normal; }
   .viewer-stage { padding: .4rem; }
   .device-toggle { display: none; }
-  .advanced-panel > h2:first-child { display: none; }
   .viewer-frame { min-height: 70vh; }
   button, a.button { min-height: 44px; }
 }
+/* Very low windows, such as 400 % zoom: the header takes the space of the text. Relative, because the menu hangs from it. */
+@media (max-height: 400px) {
+  .topbar { position: relative; }
+  html:not(:has(.home-shell)) { scroll-padding-top: .5rem; }
+}
+@media (max-height: 400px) and (min-width: 1100px) { .viewer-column { top: 1rem; height: calc(100vh - 2rem); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media print { .topbar, footer, .tabbar, .viewer-head { display: none; } }
 

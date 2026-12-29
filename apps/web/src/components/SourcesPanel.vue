@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { addSourceFromUrl, deleteSource, listSources, refreshSource, searchSource, uploadSource,
   type Passage, type Source } from '../services/sources'
 import { useAuthStore } from '../stores/auth'
@@ -24,6 +25,7 @@ onMounted(async () => { try { sources.value = await listSources(props.projectId)
 function toggle() { open.value = !open.value }
 function fail(cause: unknown) { error.value = cause instanceof Error ? cause.message : t('error') }
 async function pick(event: Event) {
+  const restoreFocus = keepFocus()
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -34,9 +36,10 @@ async function pick(event: Event) {
     sources.value.push(created); title.value = ''
     status.value = `${t('sourceAdded')}: ${created.title} (${created.chunk_count} ${t('fragments')})`
     emit('changed')
-  } catch (cause) { fail(cause) } finally { busy.value = false }
+  } catch (cause) { fail(cause) } finally { busy.value = false; await restoreFocus() }
 }
 async function addUrl() {
+  const restoreFocus = keepFocus()
   if (!rights.value) return
   busy.value = true; error.value = ''; status.value = ''
   try {
@@ -44,22 +47,25 @@ async function addUrl() {
     sources.value.push(created); url.value = ''; title.value = ''
     status.value = `${t('sourceAdded')}: ${created.title} (${created.chunk_count} ${t('fragments')})`
     emit('changed')
-  } catch (cause) { fail(cause) } finally { busy.value = false }
+  } catch (cause) { fail(cause) } finally { busy.value = false; await restoreFocus('#pane-tools input[type=url]') }
 }
 async function refresh(source: Source) {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; status.value = ''
   try {
     const updated = await refreshSource(props.projectId, source.id, auth.csrf)
     sources.value = sources.value.map(item => item.id === updated.id ? updated : item)
     status.value = `${t('sourceRefreshed')}: ${updated.title} (${updated.chunk_count} ${t('fragments')})`
     emit('changed')
-  } catch (cause) { fail(cause) } finally { busy.value = false }
+  } catch (cause) { fail(cause) } finally { busy.value = false; await restoreFocus() }
 }
 async function remove(source: Source) {
   if (!confirm(t('confirmDeleteSource'))) return
+  const restoreFocus = keepFocus()
   try { await deleteSource(props.projectId, source.id, auth.csrf)
     sources.value = sources.value.filter(item => item.id !== source.id); passages.value = []; emit('changed')
   } catch (cause) { fail(cause) }
+  await restoreFocus('#pane-tools .history-list button', '#pane-tools input[type=checkbox]')
 }
 async function test() {
   error.value = ''; passages.value = []
@@ -78,8 +84,8 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
       <ul class="history-list"><li v-for="source in sources" :key="source.id"><strong>{{ source.title }}</strong> ·
         {{ source.kind.toUpperCase() }}{{ source.pages ? ` · ${source.pages} ${t('pages')}` : '' }} · {{ source.chunk_count }} {{ t('fragments') }}
         <a v-if="source.url" :href="source.url" target="_blank" rel="noopener noreferrer" class="hint">{{ t('sourceFromUrl') }}</a>
-        <button v-if="source.url" type="button" class="secondary" :disabled="busy" @click="refresh(source)">{{ t('refreshSource') }}</button>
-        <button type="button" class="danger" @click="remove(source)">{{ t('delete') }}</button></li></ul>
+        <button v-if="source.url" type="button" class="secondary" :disabled="busy" @click="refresh(source)">{{ t('refreshSource') }}<span class="sr-only">: {{ source.title }}</span></button>
+        <button type="button" class="danger" @click="remove(source)">{{ t('delete') }}<span class="sr-only">: {{ source.title }}</span></button></li></ul>
       <p v-if="!sources.length">{{ t('noSources') }}</p>
       <label class="check"><input v-model="rights" type="checkbox" />{{ t('sourceRights') }}</label>
       <label>{{ t('sourceTitle') }}<input v-model="title" maxlength="200" :placeholder="t('sourceTitlePlaceholder')" /></label>
@@ -88,14 +94,14 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
         <button type="submit" class="secondary" :disabled="busy || !rights || url.length < 10">{{ t('addFromUrl') }}</button></form>
       <p class="hint">{{ t('sourceUrlNote') }}</p>
       <label>{{ t('sourceFile') }}<input type="file" accept=".pdf,.docx,.odt,.epub,.html,.htm,.md,.txt,.rtf" :disabled="busy || !rights" @change="pick" /></label>
-      <p v-if="busy" role="status">{{ t('extracting') }}</p>
+      <p role="status">{{ busy ? t('extracting') : '' }}</p>
       <form v-if="sources.length" class="icon-form" @submit.prevent="test">
         <label>{{ t('probeSource') }}<select v-model="probeSource"><option v-for="source in sources" :key="source.id" :value="source.id">{{ source.title }}</option></select></label>
         <label>{{ t('probeQuery') }}<input v-model="probe" minlength="2" maxlength="300" required /></label>
         <button type="submit" class="secondary">{{ t('probe') }}</button></form>
       <details v-for="passage in passages" :key="passage.label"><summary>{{ passage.label }}{{ passage.page ? ` · ${t('page')} ${passage.page}` : '' }} · {{ passage.heading }}</summary>
-        <pre class="history-view">{{ passage.text }}</pre></details>
-      <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+        <pre class="history-view" tabindex="0" role="group" :aria-label="passage.label">{{ passage.text }}</pre></details>
+      <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
     </div>
   </section>
 </template>

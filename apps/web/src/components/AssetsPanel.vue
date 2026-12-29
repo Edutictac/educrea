@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { assetUrl, deleteAsset, htmlSnippet, listAssets, markdownSnippet, MAX_IMAGE_BYTES, updateAsset, uploadAsset, type Asset } from '../services/assets'
 import { IMAGE_BANKS, bankNoticeKey, importBankItem, searchImageBank, type BankItem, type BankProvider } from '../services/imageBanks'
 import { importedBankKeys } from '../services/imageSuggestions'
@@ -48,6 +49,7 @@ function pick(event: Event) {
   file.value = chosen
 }
 async function upload() {
+  const restoreFocus = keepFocus()
   if (!file.value) return
   error.value = ''; status.value = ''; busy.value = true
   try {
@@ -57,9 +59,12 @@ async function upload() {
     file.value = null; alt.value = ''; credit.value = ''; rights.value = false
     if (input.value) input.value.value = ''
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('#pane-tools input[type=file]') }
 }
-function edit(asset: Asset) { editing.value = { ...editing.value, [asset.id]: { alt: asset.alt, credit: asset.credit } } }
+async function edit(asset: Asset) {
+  editing.value = { ...editing.value, [asset.id]: { alt: asset.alt, credit: asset.credit } }
+  await nextTick(); document.getElementById(`asset-alt-${asset.id}`)?.focus()
+}
 async function save(asset: Asset) {
   const draft = editing.value[asset.id]
   if (!draft?.alt.trim()) { error.value = t('imageAltRequired'); return }
@@ -67,12 +72,15 @@ async function save(asset: Asset) {
     const updated = await updateAsset(props.projectId, asset.id, draft.alt, draft.credit, auth.csrf)
     items.value = items.value.map(item => item.id === updated.id ? updated : item)
     const { [asset.id]: _, ...rest } = editing.value; editing.value = rest
+    await nextTick(); document.getElementById(`asset-edit-${asset.id}`)?.focus()
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
 }
 async function remove(asset: Asset) {
   if (!confirm(`${t('confirmDeleteImage')} ${asset.path}`)) return
+  const restoreFocus = keepFocus()
   try { await deleteAsset(props.projectId, asset.id, auth.csrf); items.value = items.value.filter(item => item.id !== asset.id) }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
+  await restoreFocus('.asset-list button', '#pane-tools input[type=file]')
 }
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); status.value = t('copied') } catch { status.value = text }
@@ -91,6 +99,7 @@ async function searchBank() {
   } finally { bankBusy.value = false }
 }
 async function addFromBank(item: BankItem) {
+  const restoreFocus = keepFocus()
   bankError.value = ''; bankStatus.value = ''; bankBusy.value = true
   try {
     const asset = await importBankItem(props.projectId, item, item.title, auth.csrf)
@@ -98,7 +107,7 @@ async function addFromBank(item: BankItem) {
     imported.value = new Set(imported.value).add(`${item.provider}:${item.id}`)
     bankStatus.value = `${t('imageBankAdded')}: ${asset.path}`
   } catch (cause) { bankError.value = cause instanceof Error ? cause.message : t('error') }
-  finally { bankBusy.value = false }
+  finally { bankBusy.value = false; await restoreFocus('#pane-tools form input') }
 }
 onMounted(() => { if (props.embedded && !open.value) void toggle() })
 </script>
@@ -120,7 +129,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
           <label class="check full"><input v-model="rights" type="checkbox" required />{{ t('imageRights') }}</label>
           <div class="actions full"><button type="submit" :disabled="busy || !file || !alt.trim() || !rights">{{ t('addImage') }}</button></div>
         </form>
-        <p v-if="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
+        <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ status }}</p>
         <p v-if="!items.length" class="hint">{{ t('noImages') }}</p>
         <ul v-else class="asset-list">
           <li v-for="asset in items" :key="asset.id">
@@ -128,17 +137,17 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
             <div>
               <strong>{{ asset.path }}</strong> · {{ Math.ceil(asset.size / 1024) }} KB
               <template v-if="editing[asset.id]">
-                <label>{{ t('imageAlt') }}<input v-model="editing[asset.id].alt" maxlength="300" /></label>
+                <label>{{ t('imageAlt') }}<input :id="`asset-alt-${asset.id}`" v-model="editing[asset.id].alt" maxlength="300" /></label>
                 <label>{{ t('imageCredit') }}<input v-model="editing[asset.id].credit" maxlength="300" /></label>
                 <div class="actions"><button type="button" @click="save(asset)">{{ t('save') }}</button></div>
               </template>
               <template v-else>
                 <p>{{ asset.alt }}<span v-if="asset.credit" class="hint"> — {{ asset.credit }}</span></p>
                 <div class="actions">
-                  <button type="button" class="secondary" @click="copy(htmlSnippet(asset))">{{ t('copyHtml') }}</button>
-                  <button type="button" class="secondary" @click="copy(markdownSnippet(asset))">{{ t('copyMarkdown') }}</button>
-                  <button type="button" class="secondary" @click="edit(asset)">{{ t('edit') }}</button>
-                  <button type="button" class="danger" @click="remove(asset)">{{ t('delete') }}</button>
+                  <button type="button" class="secondary" @click="copy(htmlSnippet(asset))">{{ t('copyHtml') }}<span class="sr-only">: {{ asset.path }}</span></button>
+                  <button type="button" class="secondary" @click="copy(markdownSnippet(asset))">{{ t('copyMarkdown') }}<span class="sr-only">: {{ asset.path }}</span></button>
+                  <button :id="`asset-edit-${asset.id}`" type="button" class="secondary" @click="edit(asset)">{{ t('edit') }}<span class="sr-only">: {{ asset.path }}</span></button>
+                  <button type="button" class="danger" @click="remove(asset)">{{ t('delete') }}<span class="sr-only">: {{ asset.path }}</span></button>
                 </div>
               </template>
             </div>
@@ -161,7 +170,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
         </form>
         <p v-if="bankInfo" class="hint"><a :href="bankInfo.license_url" target="_blank" rel="noopener noreferrer">{{ bankInfo.license }}</a><span v-if="!bankInfo.commercial_use"> · {{ t('imageBankNoCommercial') }}</span> · {{ t('imageBankLicense') }}</p>
         <p v-if="bankNoticeKey(bankProvider) && (bankProvider !== 'openverse' || bankBusy)" class="hint" role="status">{{ t(bankNoticeKey(bankProvider)!) }}</p>
-        <p v-if="bankError" role="alert">{{ bankError }}</p><p v-if="bankStatus" role="status">{{ bankStatus }}</p>
+        <p v-if="bankError" role="alert">{{ bankError }}</p><p role="status">{{ bankStatus }}</p>
         <p v-if="!bankResults.length && !bankBusy" class="hint">{{ t('imageBankEmpty') }}</p>
         <ul v-else class="asset-list">
           <li v-for="item in bankResults" :key="item.id">
@@ -170,7 +179,7 @@ onMounted(() => { if (props.embedded && !open.value) void toggle() })
               <strong>{{ item.title }}</strong>
               <p class="hint">{{ item.keywords.join(' · ') }}</p>
               <p class="hint">{{ item.license }} · <a :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ providerName(item) }}</a></p>
-              <button type="button" :disabled="bankBusy || isImported(item)" @click="addFromBank(item)">{{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}</button>
+              <button type="button" :disabled="bankBusy" :aria-disabled="isImported(item)" @click="isImported(item) || addFromBank(item)">{{ isImported(item) ? t('imageBankAddedShort') : t('imageBankAdd') }}<span class="sr-only">: {{ item.title }}</span></button>
             </div>
           </li>
         </ul>

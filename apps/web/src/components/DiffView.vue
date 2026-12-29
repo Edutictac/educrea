@@ -17,8 +17,7 @@ const props = defineProps<{
 
 const diff = computed(() => diffLines(props.before, props.after))
 const sign = (line: DiffLine) => line.kind === 'add' ? '+' : line.kind === 'remove' ? '−' : ' '
-const label = (line: DiffLine) => line.kind === 'add' ? `${t('diffAdded')}: ${line.text}`
-  : line.kind === 'remove' ? `${t('diffRemoved')}: ${line.text}` : line.text
+const change = (line: DiffLine) => line.kind === 'add' ? `${t('diffAdded')}: ` : line.kind === 'remove' ? `${t('diffRemoved')}: ` : ''
 </script>
 
 <template>
@@ -34,13 +33,12 @@ const label = (line: DiffLine) => line.kind === 'add' ? `${t('diffAdded')}: ${li
       </p>
       <p v-if="newFile" class="hint">{{ t('viewerDiffNew') }}</p>
       <p v-if="!diff.lines.length" class="hint">{{ t('viewerDiffNone') }}</p>
-      <div v-else class="diff-lines" role="table" :aria-label="`${t('viewerDiff')}: ${path}`">
-        <div v-for="(line, index) in diff.lines" :key="index" class="diff-line" :class="line.kind" role="row"
-          :aria-label="label(line)">
+      <div v-else class="diff-lines" role="list" :aria-label="`${t('viewerDiff')}: ${path}`">
+        <div v-for="(line, index) in diff.lines" :key="index" class="diff-line" :class="line.kind" role="listitem">
           <span class="diff-num" aria-hidden="true">{{ line.before ?? '' }}</span>
           <span class="diff-num" aria-hidden="true">{{ line.after ?? '' }}</span>
           <span class="diff-sign" aria-hidden="true">{{ sign(line) }}</span>
-          <span class="diff-code" aria-hidden="true">{{ line.text || '\u00a0' }}</span>
+          <span v-if="change(line)" class="sr-only">{{ change(line) }}</span><span class="diff-code">{{ line.text || '\u00a0' }}</span>
         </div>
       </div>
     </template>

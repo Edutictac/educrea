@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { useAuthStore } from '../stores/auth'
 import { betaWaitlistStatus, joinBetaWaitlist, type BetaWaitlistStatus } from '../services/ai'
 
@@ -26,10 +27,11 @@ function checkStatus() {
   void load()
 }
 async function submit() {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''
   try { status.value = await joinBetaWaitlist(teachingContext.value, intendedUse.value, auth.csrf) }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus('main button') }
 }
 </script>
 
@@ -37,8 +39,7 @@ async function submit() {
   <section :aria-label="t('betaWaitlist')">
     <h3>{{ t('betaWaitlist') }}</h3>
     <p>{{ t('betaWaitlistPurpose') }}</p>
-    <p v-if="status?.status === 'pending'" role="status">{{ t('betaWaitlistPending') }}</p>
-    <p v-if="status?.status === 'accepted'" role="status">{{ t('betaWaitlistAccepted') }}</p>
+    <p role="status">{{ status?.status === 'pending' ? t('betaWaitlistPending') : status?.status === 'accepted' ? t('betaWaitlistAccepted') : '' }}</p>
     <button v-if="status?.status === 'pending'" type="button" class="secondary" @click="checkStatus">{{ t('betaCheckStatus') }}</button>
     <form v-if="loaded && status?.status !== 'pending' && status?.status !== 'accepted'" @submit.prevent="submit">
       <label>{{ t('betaTeachingContext') }}

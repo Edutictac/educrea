@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { downloadFile } from '../services/download'
 import { GAMES, gameUrl, type Game } from '../services/paperGames'
 import AppIcon from './AppIcon.vue'
@@ -16,11 +17,12 @@ const valid = computed(() => Number.isInteger(seed.value) && Number(seed.value) 
   && (game.value !== 'bingo' || (Number.isInteger(cards.value) && Number(cards.value) >= 2 && Number(cards.value) <= 40)))
 
 async function download(format: 'pdf' | 'html') {
+  const restoreFocus = keepFocus()
   if (busy.value || !valid.value) return
   busy.value = true; error.value = ''; done.value = false
   try { await downloadFile(gameUrl(props.projectId, format, game.value, Number(seed.value), Number(cards.value))); done.value = true }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus() }
 }
 </script>
 
@@ -38,7 +40,7 @@ async function download(format: 'pdf' | 'html') {
     <div class="actions"><button type="button" class="secondary" :disabled="busy || !valid" @click="download('pdf')">
       <AppIcon name="puzzle" :size="18" />{{ busy ? t('gamesWorking') : t('gamesPdf') }}</button>
       <button type="button" class="secondary" :disabled="busy || !valid" @click="download('html')">HTML</button></div>
-    <p v-if="done" class="notice ok" role="status">{{ t('gamesReady') }}</p>
+    <div role="status"><p v-if="done" class="notice ok">{{ t('gamesReady') }}</p></div>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>
 </template>

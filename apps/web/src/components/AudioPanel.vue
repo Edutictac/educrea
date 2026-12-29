@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { t } from '../i18n'
+import { keepFocus } from '../services/keepFocus'
 import { useAuthStore } from '../stores/auth'
 import { AUDIO_ACCEPT, MAX_AUDIO_BYTES, audioUrl, deleteAudio, listAudios, updateAudio, uploadAudio, type ProjectAudio } from '../services/audios'
 const props = defineProps<{ projectId: string }>()
@@ -13,7 +14,9 @@ const description = ref(''), transcript = ref(''), credit = ref('')
 const rights = ref(false), busy = ref(false), error = ref(''), success = ref('')
 async function load() { audios.value = await listAudios(props.projectId) }
 onMounted(() => void load().catch(cause => { error.value = String(cause) }))
+const FORM = '.audio-panel input[type=checkbox]'  // next to the upload button, which is disabled once the form is empty
 async function upload() {
+  const restoreFocus = keepFocus()
   if (!file.value) return
   error.value = ''; success.value = ''
   if (file.value.size > MAX_AUDIO_BYTES) { error.value = t('audioTooLarge'); return }
@@ -24,27 +27,29 @@ async function upload() {
     description.value = ''; transcript.value = ''; credit.value = ''; rights.value = false
     await load(); emit('changed'); success.value = t('audioSaved')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus(FORM) }
 }
 async function save(audio: ProjectAudio) {
+  const restoreFocus = keepFocus()
   busy.value = true; error.value = ''; success.value = ''
   try { await updateAudio(props.projectId, audio, auth.csrf); emit('changed'); success.value = t('audioSaved') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus() }
 }
 async function remove(audio: ProjectAudio) {
+  const restoreFocus = keepFocus()
   if (!confirm(t('audioDeleteConfirm'))) return
   busy.value = true; error.value = ''; success.value = ''
   try { await deleteAudio(props.projectId, audio.id, auth.csrf); await load(); emit('changed') }
   catch (cause) { error.value = cause instanceof Error ? cause.message : t('error') }
-  finally { busy.value = false }
+  finally { busy.value = false; await restoreFocus(FORM) }
 }
 </script>
 
 <template>
-  <section class="card">
+  <section class="card audio-panel">
     <h2>{{ t('projectAudio') }}</h2><p class="hint">{{ t('audioIntro') }}</p>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="success" role="status">{{ success }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p role="status">{{ success }}</p>
     <form class="form-grid" @submit.prevent="upload">
       <label class="full">{{ t('audioFile') }}<input ref="input" type="file" :accept="AUDIO_ACCEPT" required :disabled="busy" @change="file = ($event.target as HTMLInputElement).files?.[0] ?? null" /></label>
       <label class="full">{{ t('audioTitle') }}<input v-model="description" maxlength="300" required :disabled="busy" /></label>

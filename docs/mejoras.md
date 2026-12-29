@@ -54,7 +54,7 @@ Lista acordada con el usuario el 2026-11-06 para ir implementando poco a poco. M
 
 ## Otras notas de la revisión
 
-- Las filas del diff (`DiffView.vue`) usan `role="row"` sin celdas `role="cell"`; revisarlo en la auditoría de accesibilidad.
+- [x] (2026-12-26) **Accesibilidad de la interfaz docente:** teclado, foco, avisos y ampliación. Al añadir código: `services/keepFocus.ts` si una acción desactiva o quita el botón pulsado; los `role="status"` están siempre en la página y solo cambia su texto; cada página nueva necesita nombre en `services/pageTitle.ts`. Falta probarla con lectores de pantalla reales.
 - La exportación PNG elimina los scripts: solo sirve para la infografía, no para las plantillas interactivas.
 
 - [x] (2026-11-07; pendiente de commit) **Zona de administración de la beta:** rol por cuenta, admisión/revocación y envío SMTP de invitaciones con aceptación por correo SSO verificado. Configuración de remitente/SMTP necesaria para envíos reales; ver [beta-admin.md](beta-admin.md).

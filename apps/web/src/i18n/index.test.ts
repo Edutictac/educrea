@@ -51,6 +51,7 @@ describe('translation coverage', () => {
     expect(apiMessage('Configura tu clave de Gemini antes de generar')).toBe('Set up your Gemini key before generating')
     expect(apiMessage('IA EduCrea no está disponible ahora. Puedes utilizar tu propia API.')).toContain('EduCrea AI is unavailable')
     expect(apiMessage('Provider returned code X-123')).toBe('Provider returned code X-123')
+    expect(apiMessage('cambia el idioma del encargo, pero los ejercicios siguen en el idioma anterior')).toContain('still in the previous language')
     expect(apiMessage(null)).toBe(t('error'))
     expect(apiMessage('Sin cuenta puedes tener hasta 20 proyectos. Entra con tu cuenta.')).toContain('up to 20 projects')
     locale.value = 'va'

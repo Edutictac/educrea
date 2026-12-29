@@ -106,6 +106,9 @@ const WITH_VALUES: [RegExp, string, string][] = [
   [/^Hay un texto demasiado largo para este juego \(máximo (\d+) caracteres\): («.*»)$/s,
     'Hi ha un text massa llarg per a este joc (màxim $1 caràcters): $2',
     'One text is too long for this game (maximum $1 characters): $2'],
+  [/^cambia el idioma del encargo, pero los ejercicios siguen en el idioma anterior$/,
+    'canvia l’idioma de l’encàrrec, però els exercicis continuen en l’idioma anterior',
+    'it changes the language of the brief, but the exercises are still in the previous language'],
   // Notes of a learning situation that was not finished.
   [/^la redacción se ha detenido: se ha cancelado o se ha cortado la conexión$/,
     'la redacció s’ha aturat: s’ha cancel·lat o s’ha tallat la connexió', 'the writing stopped: it was cancelled or the connection was cut'],

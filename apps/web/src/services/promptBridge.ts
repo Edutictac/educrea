@@ -1,7 +1,7 @@
 import { LEVEL_CODES } from './levels'
 export const MAX_INSTRUCTIONS = 20000
 export const MAX_HANDOFF_PAYLOAD = 48000
-export const PROMPT_APP_URL = 'https://pages.edutictac.es/Edutictac/edutictac-prompt/'
+export const PROMPT_APP_URL = 'https://prompts.edutictac.es/'
 export const HANDOFF_STORAGE_KEY = 'eduprompt.handoff'
 export const HANDOFF_PARAMS_KEY = 'eduprompt.handoff.params'
 
